@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SettingsDialog } from './SettingsDialog'
 import { Providers } from '@/features/app/Providers'
@@ -128,60 +128,53 @@ describe('SettingsDialog — Import tab', () => {
   })
 })
 
-describe('SettingsDialog — Calendar tab', () => {
-  it('edits the current semester calendar settings', async () => {
+describe('SettingsDialog — Week tab', () => {
+  const week = (session: ReturnType<typeof createSession>) =>
+    session.appStore.getState().data.semesters[0]!.calendarSettings
+
+  it('saves hours and days as soon as they are picked', async () => {
     const user = userEvent.setup()
-    const { session } = setup((s) => {
-      s.appStore.getState().addSemester('Spring 2026')
-    })
-    await user.click(screen.getByRole('tab', { name: 'Calendar' }))
+    const { session } = setup((s) => s.appStore.getState().addSemester('Spring 2026'))
+    await user.click(screen.getByRole('tab', { name: 'Week' }))
 
-    const start = screen.getByLabelText('Start hour')
-    await user.clear(start)
-    await user.type(start, '9')
+    await user.selectOptions(screen.getByLabelText('Day starts at'), '09:00')
+    expect(week(session).startHour).toBe(9)
     await user.click(screen.getByRole('checkbox', { name: 'Sat' }))
-    await user.click(screen.getByRole('button', { name: 'Save calendar settings' }))
-
-    const semester = session.appStore.getState().data.semesters[0]!
-    expect(semester.calendarSettings.startHour).toBe(9)
-    expect(semester.calendarSettings.visibleDays).toContain(6)
+    await user.click(screen.getByRole('checkbox', { name: 'Sun' }))
+    expect(week(session).visibleDays).toEqual([1, 2, 3, 4, 5, 6])
   })
 
-  it('rejects an end hour before the start hour', async () => {
+  it('offers no end before the start', async () => {
     const user = userEvent.setup()
-    const { session } = setup((s) => {
-      s.appStore.getState().addSemester('Spring 2026')
-    })
-    await user.click(screen.getByRole('tab', { name: 'Calendar' }))
-    const end = screen.getByLabelText('End hour')
-    await user.clear(end)
-    await user.type(end, '5')
-    await user.click(screen.getByRole('button', { name: 'Save calendar settings' }))
-    expect(screen.getByText(/must be after/i)).toBeInTheDocument()
-    expect(session.appStore.getState().data.semesters[0]!.calendarSettings.endHour).toBe(20)
+    setup((s) => s.appStore.getState().addSemester('Spring 2026'))
+    await user.click(screen.getByRole('tab', { name: 'Week' }))
+    await user.selectOptions(screen.getByLabelText('Day starts at'), '18:00')
+    const ends = within(screen.getByLabelText('Day ends at')).getAllByRole('option')
+    expect(ends.map((o) => o.textContent)).toEqual([
+      '19:00',
+      '20:00',
+      '21:00',
+      '22:00',
+      '23:00',
+      '24:00',
+    ])
+  })
+
+  it('keeps the last day', async () => {
+    const user = userEvent.setup()
+    const { session } = setup((s) => s.appStore.getState().addSemester('Spring 2026'))
+    await user.click(screen.getByRole('tab', { name: 'Week' }))
+    for (const label of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+      await user.click(screen.getByRole('checkbox', { name: label }))
+    }
+    expect(week(session).visibleDays).toEqual([5])
+    expect(screen.getByRole('checkbox', { name: 'Fri' })).toBeDisabled()
   })
 
   it('shows a hint when no semester exists', async () => {
     const user = userEvent.setup()
     setup()
-    await user.click(screen.getByRole('tab', { name: 'Calendar' }))
-    expect(screen.getByText(/create a semester/i)).toBeInTheDocument()
-  })
-
-  it('rejects saving with no visible days selected', async () => {
-    const user = userEvent.setup()
-    const { session } = setup((s) => s.appStore.getState().addSemester('Spring 2026'))
-    await user.click(screen.getByRole('tab', { name: 'Calendar' }))
-    // Uncheck every default-visible day (Sun–Fri).
-    for (const label of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
-      await user.click(screen.getByRole('checkbox', { name: label }))
-    }
-    await user.click(screen.getByRole('button', { name: 'Save calendar settings' }))
-
-    expect(screen.getByText(/select at least one day/i)).toBeInTheDocument()
-    // The stored visible-days set is left untouched (no empty-grid save).
-    expect(session.appStore.getState().data.semesters[0]!.calendarSettings.visibleDays).toEqual([
-      0, 1, 2, 3, 4, 5,
-    ])
+    await user.click(screen.getByRole('tab', { name: 'Week' }))
+    expect(screen.getByText(/add a semester first/i)).toBeInTheDocument()
   })
 })
