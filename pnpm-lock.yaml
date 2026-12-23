@@ -14,6 +14,9 @@ importers:
       '@fontsource/pacifico':
         specifier: ^5.3.1
         version: 5.3.1
+      '@formkit/auto-animate':
+        specifier: 0.11.0
+        version: 0.11.0
       '@radix-ui/react-checkbox':
         specifier: ^1.4.6
         version: 1.4.6(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -688,6 +691,9 @@ packages:
 
   '@fontsource/pacifico@5.3.1':
     resolution: {integrity: sha512-t6Eh849ji8bdklgZONk3s2ycykL5cBwzFInPBtAgoEOBZDwzRxj44xw93nP8FfORqc5k3GNIJe/8N1rMNVKPuQ==}
+
+  '@formkit/auto-animate@0.11.0':
+    resolution: {integrity: sha512-UgxBCHi9eh+PvDbuh+E8tLuqIjhewypZ6ueDFSu8cf3BjdGmTUcrt0AGQzKzoZ/TADlX0vS1xQftZpKx084Wpw==}
 
   '@grpc/grpc-js@1.14.7':
     resolution: {integrity: sha512-W4W/fcBMGRVtG6dW2c7cw2mnpS3hvbBd+oQXjh2iYFTZDk1JJmcNqkM5KSaPubQpamlUUurrlb7G1s9NJeERmQ==}
@@ -3391,6 +3397,8 @@ snapshots:
   '@fontsource-variable/rubik@5.3.1': {}
 
   '@fontsource/pacifico@5.3.1': {}
+
+  '@formkit/auto-animate@0.11.0': {}
 
   '@grpc/grpc-js@1.14.7':
     dependencies:
