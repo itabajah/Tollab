@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { resolveExamViewMode } from '@/domain/examMode'
 import { useAppState } from '@/hooks/session'
 import { useNow } from '@/hooks/useNow'
@@ -117,10 +117,22 @@ function RightPane() {
 /**
  * A floating shortcut (mobile only, where the panes stack into one long column)
  * that jumps to the homework list — otherwise it can sit far below the calendar.
+ * It floats on the left, because the view switch passes by on the right, and
+ * leaves once the list is on screen, so it never covers the checkboxes there.
  */
 function ScrollToHomeworkButton() {
   const isMobile = useMediaQuery('(max-width: 1023px)')
-  if (!isMobile) return null
+  const [listOnScreen, setListOnScreen] = useState(false)
+  useEffect(() => {
+    const list = document.getElementById('homework-list')
+    if (!list || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver((entries) =>
+      setListOnScreen(entries.at(-1)?.isIntersecting ?? false),
+    )
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [])
+  if (!isMobile || listOnScreen) return null
   return (
     <button
       type="button"
@@ -128,7 +140,7 @@ function ScrollToHomeworkButton() {
       onClick={() =>
         document.getElementById('homework-list')?.scrollIntoView({ behavior: 'smooth' })
       }
-      className="fixed right-4 bottom-4 z-30 inline-flex items-center gap-1.5 rounded-full border border-line bg-panel px-4 py-2 text-xs font-medium text-ink shadow-md transition-[box-shadow,transform] duration-150 hover:shadow-lg active:scale-95"
+      className="fixed bottom-4 left-4 z-30 inline-flex items-center gap-1.5 rounded-full border border-line bg-panel px-4 py-2 text-xs font-medium text-ink shadow-md transition-[box-shadow,transform] duration-150 hover:shadow-lg active:scale-95"
     >
       <svg
         width="14"
