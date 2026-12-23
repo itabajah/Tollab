@@ -23,6 +23,8 @@ export interface SyncController {
   store: SyncStore
   notifyLocalChange: () => void
   flush: () => Promise<void>
+  /** Call when a sign-in button appears. */
+  prepareSignIn: () => void
   signIn: () => Promise<void>
   signOut: () => Promise<void>
   /** Replaces a cloud copy that can't be read with this browser's data. */
@@ -106,6 +108,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     flush: async () => {
       if (engine) await engine.flush()
     },
+    prepareSignIn: () => auth.prepare?.(),
     signIn: async () => {
       await auth.signIn()
       await startPromise

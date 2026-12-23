@@ -9,6 +9,8 @@ export const STORAGE_KEYS = {
   UNREADABLE: 'tollab:v3:unreadable',
   /** The account the profiles in this browser belong to. */
   SYNC_OWNER: 'tollab:v3:sync-owner',
+  /** '1' or '0': whether someone was signed in when the app last checked. */
+  SIGNED_IN: 'tollab:v3:signed-in',
 } as const
 
 export function profileKey(profileId: string): string {

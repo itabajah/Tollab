@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSyncController, useSyncState } from '@/hooks/syncContext'
 import { useToast } from '@/components/ui/Toast'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
@@ -78,6 +78,7 @@ export function CloudStatus() {
   const toast = useToast()
   const confirm = useConfirm()
   const [pending, setPending] = useState(false)
+  useEffect(() => controller?.prepareSignIn(), [controller])
 
   if (!controller || status === 'unavailable') {
     return (

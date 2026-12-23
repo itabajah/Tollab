@@ -22,6 +22,7 @@ export default defineConfig({
         // Thin Firebase adapters (SDK glue, side-effectful) stay excluded, but
         // config.ts holds real Zod validation logic with its own test, so count it.
         'src/services/firebase/app.ts',
+        'src/services/firebase/cloud.ts',
         'src/services/firebase/auth.ts',
         'src/services/sync/firebaseBackend.ts',
         'src/**/*.d.ts',
