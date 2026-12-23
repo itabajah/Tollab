@@ -16,10 +16,18 @@ function liveKeys(storage: StorageLike): string[] {
   return [...SHARED_KEYS, ...loadProfiles(storage).map((p) => profileKey(p.id))]
 }
 
+type Stored = Record<string, string | null>
+
+function replaceKeys(storage: StorageLike, old: Stored, next: Stored): void {
+  for (const key of Object.keys(old)) storage.removeItem(key)
+  for (const [key, raw] of Object.entries(next)) if (raw !== null) storage.setItem(key, raw)
+}
+
 /**
  * Makes `uid` the owner of the live data. Data without an owner (saved before
  * the first sign-in) becomes theirs. Returns true when the live data was swapped
- * and must be read again. Throws, changing nothing, when storage has no room.
+ * and must be read again. Throws, with everything back as it was, when storage has
+ * no room: half a swap would leave one account's data under the other's name.
  */
 export function claimStorage(storage: StorageLike, uid: string): boolean {
   const owner = loadSyncOwner(storage)
@@ -29,18 +37,20 @@ export function claimStorage(storage: StorageLike, uid: string): boolean {
     return false
   }
 
-  const keys = liveKeys(storage)
-  const live = Object.fromEntries(keys.map((key) => [key, storage.getItem(key)]))
+  const stash = JSON.parse(storage.getItem(accountStashKey(uid)) ?? '{}') as Stored
+  const live: Stored = Object.fromEntries(
+    liveKeys(storage).map((key) => [key, storage.getItem(key)]),
+  )
   storage.setItem(accountStashKey(owner), JSON.stringify(live))
-  for (const key of keys) storage.removeItem(key)
-
-  const stash = storage.getItem(accountStashKey(uid))
-  if (stash !== null) {
-    for (const [key, raw] of Object.entries(JSON.parse(stash) as Record<string, string | null>)) {
-      if (raw !== null) storage.setItem(key, raw)
-    }
-    storage.removeItem(accountStashKey(uid))
+  try {
+    replaceKeys(storage, live, stash)
+    storage.setItem(STORAGE_KEYS.SYNC_OWNER, uid)
+  } catch (error) {
+    // Fits: all of this was in storage together a moment ago.
+    replaceKeys(storage, stash, live)
+    storage.removeItem(accountStashKey(owner))
+    throw error
   }
-  storage.setItem(STORAGE_KEYS.SYNC_OWNER, uid)
+  storage.removeItem(accountStashKey(uid))
   return true
 }

@@ -44,4 +44,31 @@ describe('claimStorage', () => {
     expect(storage.getItem(STORAGE_KEYS.SYNC_OWNER)).toBe('A')
     expect(loadProfiles(storage)).toHaveLength(1)
   })
+
+  it('puts everything back when room runs out halfway through a switch', () => {
+    const storage = withProfile('p')
+    claimStorage(storage, 'A')
+    claimStorage(storage, 'B')
+    saveProfiles(storage, [{ id: 'q', name: 'q' }])
+    storage.setItem(profileKey('q'), 'data of q')
+    const stashOfA = storage.getItem(accountStashKey('A'))
+
+    // B is signed in and A comes back, but the last of A's data doesn't fit.
+    const realSet = storage.setItem.bind(storage)
+    storage.setItem = (key, value) => {
+      if (key === profileKey('p')) throw new DOMException('quota', 'QuotaExceededError')
+      realSet(key, value)
+    }
+    expect(() => claimStorage(storage, 'A')).toThrow()
+    expect(loadSyncOwner(storage)).toBe('B')
+    expect(loadProfiles(storage).map((p) => p.id)).toEqual(['q'])
+    expect(storage.getItem(profileKey('q'))).toBe('data of q')
+    expect(storage.getItem(profileKey('p'))).toBeNull()
+    expect(storage.getItem(accountStashKey('A'))).toBe(stashOfA)
+    expect(storage.getItem(accountStashKey('B'))).toBeNull()
+
+    storage.setItem = realSet
+    expect(claimStorage(storage, 'A')).toBe(true)
+    expect(storage.getItem(profileKey('p'))).toBe('data of p')
+  })
 })
