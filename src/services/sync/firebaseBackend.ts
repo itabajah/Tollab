@@ -1,7 +1,6 @@
-import { getDatabase, ref, get, set, onValue, type Database } from 'firebase/database'
+import { getDatabase, ref, get, onValue, runTransaction, type Database } from 'firebase/database'
 import type { FirebaseApp } from 'firebase/app'
 import type { CloudBackend } from './backend'
-import type { CloudRecordV3 } from './protocol'
 
 /**
  * Thin Firebase Realtime Database adapter for the sync engine. One node per
@@ -20,8 +19,10 @@ export function createFirebaseBackend(app: FirebaseApp, uid: string): CloudBacke
       const snapshot = await get(nodeRef)
       return snapshot.exists() ? (snapshot.val() as unknown) : null
     },
-    async save(record: CloudRecordV3) {
-      await set(nodeRef, record)
+    async update(change) {
+      // applyLocally: false keeps guesses made before the server's value is known
+      // from reaching the listener as if they were real.
+      await runTransaction(nodeRef, change, { applyLocally: false })
     },
     subscribe(onValueChange, onError) {
       return onValue(

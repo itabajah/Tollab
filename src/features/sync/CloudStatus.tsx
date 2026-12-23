@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSyncController, useSyncState } from '@/hooks/syncContext'
 import { useToast } from '@/components/ui/Toast'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 
@@ -74,6 +75,7 @@ export function CloudStatus() {
   const status = useSyncState((s) => s.status)
   const email = useSyncState((s) => s.userEmail)
   const toast = useToast()
+  const confirm = useConfirm()
   const [pending, setPending] = useState(false)
 
   if (!controller || status === 'unavailable') {
@@ -96,6 +98,26 @@ export function CloudStatus() {
       if (!isPopupCancel(error)) {
         toast.error('Couldn’t reach Google — check your connection and try again.')
       }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const replaceCloud = async () => {
+    const ok = await confirm({
+      title: 'Replace Cloud Data?',
+      message: 'Replace the unreadable cloud copy with the data on this device?',
+      description:
+        'Your other devices will sync with it. The old cloud copy can be downloaded under Local Data.',
+      confirmLabel: 'Replace',
+      dangerous: true,
+    })
+    if (!ok) return
+    setPending(true)
+    try {
+      await controller.replaceCloud()
+    } catch {
+      toast.error('Couldn’t replace the cloud copy. Nothing was changed.')
     } finally {
       setPending(false)
     }
@@ -130,6 +152,11 @@ export function CloudStatus() {
         )}
       </p>
       {signedIn && meta.help ? <p className="text-xs text-ink-muted">{meta.help}</p> : null}
+      {signedIn && status === 'unreadable' ? (
+        <Button variant="danger" loading={pending} onClick={() => void replaceCloud()}>
+          Replace cloud copy with this device’s data
+        </Button>
+      ) : null}
       {signedIn ? (
         <Button variant="secondary" loading={pending} onClick={() => void disconnect()}>
           Disconnect

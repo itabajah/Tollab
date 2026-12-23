@@ -36,6 +36,12 @@ export const cloudRecordSchema = z.object({
   updatedAt: z.string(),
   clientId: z.string(),
   writeId: z.string(),
+  /**
+   * The write this one was merged on top of ('' for the first one). Older builds
+   * don't send it, and they can drop data by mistake, so something missing from
+   * a record without it is not taken as deleted.
+   */
+  parentWriteId: nullableString,
   payload: cloudPayloadSchema,
 })
 
@@ -46,14 +52,16 @@ export function buildCloudRecord(
   clientId: string,
   writeId: string,
   now: Date,
+  parentWriteId: string | null = null,
 ): CloudRecordV3 {
-  return { v: 3, updatedAt: now.toISOString(), clientId, writeId, payload }
+  return { v: 3, updatedAt: now.toISOString(), clientId, writeId, parentWriteId, payload }
 }
 
 export interface NormalizedRecord {
   payload: CloudPayload
   clientId: string | null
   writeId: string | null
+  parentWriteId: string | null
 }
 
 export type CloudRead =
@@ -73,6 +81,6 @@ export function readCloudRecord(raw: unknown): CloudRead {
   if (isFromNewerVersion(raw)) return { status: 'newer' }
   const result = cloudRecordSchema.safeParse(raw)
   if (!result.success) return { status: 'damaged' }
-  const { payload, clientId, writeId } = result.data
-  return { status: 'ok', record: { payload, clientId, writeId } }
+  const { payload, clientId, writeId, parentWriteId } = result.data
+  return { status: 'ok', record: { payload, clientId, writeId, parentWriteId } }
 }

@@ -17,7 +17,7 @@ describe('createStorageSyncHost', () => {
     const storage = createMemoryStorage()
     const session = createSession({ storage, now: () => NOW })
     const activeId = session.profilesStore.getState().activeProfileId
-    const host = createStorageSyncHost(storage, session)
+    const host = createStorageSyncHost(storage, session, 'u1')
 
     const payload = host.getLocalPayload()
     expect(payload.activeProfileId).toBe(activeId)
@@ -30,7 +30,7 @@ describe('createStorageSyncHost', () => {
     const storage = createMemoryStorage()
     const session = createSession({ storage, now: () => NOW })
     const activeId = session.profilesStore.getState().activeProfileId
-    const host = createStorageSyncHost(storage, session)
+    const host = createStorageSyncHost(storage, session, 'u1')
 
     const remoteData = createEmptyAppData(NOW.toISOString())
     remoteData.semesters.push(createSemester('Winter 2026-2027', 'rs'))
@@ -61,7 +61,7 @@ describe('createStorageSyncHost', () => {
     data.semesters.push(createSemester('Spring 2026', 's'))
     saveProfileData(storage, 'x', data, data.lastModified)
     const session = createSession({ storage, now: () => NOW })
-    const host = createStorageSyncHost(storage, session)
+    const host = createStorageSyncHost(storage, session, 'u1')
 
     host.applyRemotePayload({
       activeProfileId: 'ghost',

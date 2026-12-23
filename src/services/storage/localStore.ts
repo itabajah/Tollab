@@ -81,6 +81,7 @@ export function inspectProfile(storage: StorageLike, profileId: string): StoredP
 }
 
 export interface UnreadableCopy {
+  /** The profile it belonged to, or 'cloud'. */
   profileId: string
   /** The exact stored bytes. */
   raw: string
@@ -98,7 +99,10 @@ export function loadUnreadableCopies(storage: StorageLike): UnreadableCopy[] {
 /** Sets a profile's stored bytes aside so they can be overwritten. Throws when storage is full. */
 export function keepUnreadableCopy(storage: StorageLike, profileId: string): void {
   const raw = storage.getItem(profileKey(profileId))
-  if (raw === null) return
+  if (raw !== null) addUnreadableCopy(storage, profileId, raw)
+}
+
+export function addUnreadableCopy(storage: StorageLike, profileId: string, raw: string): void {
   const copies = loadUnreadableCopies(storage)
   if (copies.some((copy) => copy.raw === raw)) return
   storage.setItem(STORAGE_KEYS.UNREADABLE, JSON.stringify([...copies, { profileId, raw }]))

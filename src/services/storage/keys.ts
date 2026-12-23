@@ -12,3 +12,8 @@ export const STORAGE_KEYS = {
 export function profileKey(profileId: string): string {
   return `tollab:v3:profile:${profileId}`
 }
+
+/** The last cloud copy merged into this browser, per signed-in account. */
+export function syncBaseKey(uid: string): string {
+  return `tollab:v3:sync-base:${uid}`
+}

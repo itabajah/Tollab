@@ -5,6 +5,7 @@ import {
   type ProfileMeta,
 } from '@/domain/model'
 import { newId } from '@/domain/ids'
+import { DEFAULT_PROFILE_NAME } from '@/domain/merge'
 import { mergeAppData } from '@/domain/merge3'
 import { deepEqual } from '@/lib/deepEqual'
 import {
@@ -94,7 +95,7 @@ export function createSession(options: SessionOptions): Session {
   // --- bootstrap ------------------------------------------------------------
   let profiles = loadProfiles(storage)
   if (profiles.length === 0) {
-    const meta: ProfileMeta = { id: newId(), name: 'Default Profile' }
+    const meta: ProfileMeta = { id: newId(), name: DEFAULT_PROFILE_NAME }
     profiles = [meta]
     const empty = createEmptyAppData(now().toISOString())
     persist(() => {
@@ -315,7 +316,7 @@ export function createSession(options: SessionOptions): Session {
       persist(() => deleteProfileData(storage, id))
 
       if (remaining.length === 0) {
-        const meta: ProfileMeta = { id: newId(), name: 'Default Profile' }
+        const meta: ProfileMeta = { id: newId(), name: DEFAULT_PROFILE_NAME }
         const empty = createEmptyAppData(now().toISOString())
         profilesStore.getState().setProfiles([meta])
         persist(() => {
@@ -383,6 +384,7 @@ export function createSession(options: SessionOptions): Session {
     },
 
     refreshFromStorage() {
+      const previousActive = profilesStore.getState().activeProfileId
       const nextProfiles = loadProfiles(storage)
       if (nextProfiles.length > 0) profilesStore.getState().setProfiles(nextProfiles)
 
@@ -393,7 +395,13 @@ export function createSession(options: SessionOptions): Session {
           : profilesStore.getState().activeProfileId
       profilesStore.getState().setActiveProfileId(nextActive)
 
-      setDataSilently(openProfile(nextActive))
+      // An edit that couldn't be saved (e.g. storage is full) exists only here.
+      const unsaved =
+        dirty && nextActive === previousActive
+          ? { base: seenData, data: appStore.getState().data }
+          : null
+      const stored = openProfile(nextActive)
+      setDataSilently(unsaved ? mergeAppData(unsaved.base, unsaved.data, stored, now()) : stored)
     },
 
     flush: writePending,

@@ -89,11 +89,12 @@ describe('createSyncController', () => {
 
   it('forwards debounced local changes to the engine', async () => {
     vi.useFakeTimers()
-    const { controller, getBackend } = setup()
+    const { controller, session, getBackend } = setup()
     await controller.signIn()
     const backend = getBackend()!
     backend.saved.length = 0
 
+    session.appStore.getState().addSemester('Spring 2026')
     controller.notifyLocalChange()
     await vi.advanceTimersByTimeAsync(500)
     expect(backend.saved).toHaveLength(1)
@@ -202,7 +203,7 @@ describe('createSyncController', () => {
   })
 
   it('does not leak account A’s engine when switching directly to account B', async () => {
-    const { controller, emitUser, getBackends } = setup()
+    const { controller, session, emitUser, getBackends } = setup()
 
     emitUser({ uid: 'A', email: 'a@technion.ac.il' })
     await vi.waitFor(() => expect(controller.store.getState().status).toBe('synced'))
@@ -219,6 +220,7 @@ describe('createSyncController', () => {
     // A local change + flush now reaches ONLY B's engine; A's was torn down first.
     backendA.saved.length = 0
     backendB.saved.length = 0
+    session.appStore.getState().addSemester('Spring 2026')
     controller.notifyLocalChange()
     await controller.flush()
     expect(backendB.saved.length).toBeGreaterThanOrEqual(1)

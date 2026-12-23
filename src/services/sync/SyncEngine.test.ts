@@ -26,11 +26,19 @@ function payloadWith(id: string, name: string): CloudPayload {
 function makeHost(initial: CloudPayload) {
   let local = initial
   const applied: CloudPayload[] = []
+  let base: CloudPayload | null = null
+  const cloudCopies: unknown[] = []
   const host: SyncHost = {
     getLocalPayload: () => local,
-    applyRemotePayload: (p) => applied.push(p),
+    applyRemotePayload: (p) => {
+      applied.push(p)
+      local = p
+    },
+    loadBase: () => base,
+    saveBase: (p) => (base = p),
+    keepCloudCopy: (raw) => cloudCopies.push(raw),
   }
-  return { host, applied, setLocal: (p: CloudPayload) => (local = p) }
+  return { host, applied, cloudCopies, setLocal: (p: CloudPayload) => (local = p) }
 }
 
 afterEach(() => {
@@ -53,7 +61,7 @@ describe('createSyncEngine', () => {
   it('debounces rapid local changes into a single push', async () => {
     vi.useFakeTimers()
     const backend = createFakeBackend()
-    const { host } = makeHost(payloadWith('a', 'Alpha'))
+    const { host, setLocal } = makeHost(payloadWith('a', 'Alpha'))
     const engine = createSyncEngine({
       backend,
       host,
@@ -64,6 +72,7 @@ describe('createSyncEngine', () => {
     await engine.start()
     backend.saved.length = 0 // ignore the start push
 
+    setLocal(payloadWith('a', 'Renamed'))
     engine.notifyLocalChange()
     engine.notifyLocalChange()
     engine.notifyLocalChange()
@@ -84,18 +93,6 @@ describe('createSyncEngine', () => {
 
     expect(applied).toHaveLength(appliedAfterStart) // not applied
     expect(backend.saved).toHaveLength(0) // not re-pushed
-  })
-
-  it('ignores an echoed own write by writeId even from a different clientId label', async () => {
-    const backend = createFakeBackend()
-    const { host, applied } = makeHost(payloadWith('a', 'Alpha'))
-    const engine = createSyncEngine({ backend, host, clientId: 'me', now: () => NOW })
-    await engine.start()
-    const ownWriteId = backend.saved[0]!.writeId
-    const before = applied.length
-
-    backend.emitRemote(buildCloudRecord(payloadWith('a', 'X'), 'other', ownWriteId, NOW))
-    expect(applied).toHaveLength(before)
   })
 
   it('merges a genuine remote write with local state and propagates the recovered union', async () => {
@@ -164,7 +161,7 @@ describe('createSyncEngine', () => {
 
   it('retries a transient load failure and still starts sync (subscribe + push)', async () => {
     const backend = createFakeBackend()
-    backend.setStored(buildCloudRecord(payloadWith('a', 'Alpha'), 'other', 'w0', NOW))
+    backend.setStored(buildCloudRecord(payloadWith('b', 'Beta'), 'other', 'w0', NOW))
     backend.failNextLoads(2) // first two loads throw, third succeeds
     const { host } = makeHost(payloadWith('a', 'Alpha'))
     const statuses: string[] = []
@@ -228,7 +225,7 @@ describe('createSyncEngine', () => {
   it('flush() pushes immediately, cancelling any pending debounce', async () => {
     vi.useFakeTimers()
     const backend = createFakeBackend()
-    const { host } = makeHost(payloadWith('a', 'Alpha'))
+    const { host, setLocal } = makeHost(payloadWith('a', 'Alpha'))
     const engine = createSyncEngine({
       backend,
       host,
@@ -239,6 +236,10 @@ describe('createSyncEngine', () => {
     await engine.start()
     backend.saved.length = 0
 
+    await engine.flush() // nothing changed, nothing to send
+    expect(backend.saved).toHaveLength(0)
+
+    setLocal(payloadWith('a', 'Renamed'))
     engine.notifyLocalChange()
     await engine.flush()
     expect(backend.saved).toHaveLength(1)
@@ -337,6 +338,65 @@ describe('createSyncEngine', () => {
       await engine.flush()
       expect(backend.saved).toHaveLength(0)
       expect(statuses.at(-1)).toBe('outdated')
+    })
+  })
+
+  it('tries a failed write again by itself', async () => {
+    vi.useFakeTimers()
+    const backend = createFakeBackend()
+    const { host, setLocal } = makeHost(payloadWith('a', 'Alpha'))
+    const statuses: string[] = []
+    const engine = createSyncEngine({
+      backend,
+      host,
+      clientId: 'me',
+      now: () => NOW,
+      onStatus: (s) => statuses.push(s),
+    })
+    await engine.start()
+    const realUpdate = backend.update
+    backend.update = () => Promise.reject(new Error('denied'))
+    setLocal(payloadWith('a', 'Renamed'))
+    await engine.flush()
+    expect(statuses.at(-1)).toBe('error')
+
+    backend.update = realUpdate
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(statuses.at(-1)).toBe('synced')
+    expect(backend.saved.at(-1)!.payload.profiles[0]!.name).toBe('Renamed')
+  })
+
+  describe('replaceCloud', () => {
+    const start = async (stored: unknown) => {
+      const backend = createFakeBackend()
+      backend.setStored(stored)
+      const helper = makeHost(payloadWith('a', 'Alpha'))
+      const engine = createSyncEngine({
+        backend,
+        host: helper.host,
+        clientId: 'me',
+        now: () => NOW,
+      })
+      await engine.start()
+      return { backend, engine, ...helper }
+    }
+
+    it('replaces damaged data after keeping a copy, then syncs normally', async () => {
+      const { backend, engine, cloudCopies, setLocal } = await start({ v: 2, junk: 1 })
+      await engine.replaceCloud()
+      expect(cloudCopies).toEqual([{ v: 2, junk: 1 }])
+      expect(backend.saved.at(-1)!.payload.profiles[0]!.name).toBe('Alpha')
+      setLocal(payloadWith('a', 'Renamed'))
+      await engine.flush()
+      expect(backend.saved.at(-1)!.payload.profiles[0]!.name).toBe('Renamed')
+    })
+
+    it('never replaces readable data or data from a newer version', async () => {
+      for (const stored of [buildCloudRecord(payloadWith('a', 'Alpha'), 'x', 'w', NOW), { v: 9 }]) {
+        const { backend, engine } = await start(stored)
+        await engine.replaceCloud()
+        expect(backend.saved).toHaveLength(0)
+      }
     })
   })
 

@@ -24,6 +24,8 @@ export interface SyncController {
   flush: () => Promise<void>
   signIn: () => Promise<void>
   signOut: () => Promise<void>
+  /** Replaces a cloud copy that can't be read with this browser's data. */
+  replaceCloud: () => Promise<void>
   dispose: () => void
 }
 
@@ -36,7 +38,6 @@ export interface SyncController {
 export function createSyncController(options: SyncControllerOptions): SyncController {
   const { session, storage, clientId, auth, createBackend } = options
   const store = createSyncStore('idle')
-  const host = createStorageSyncHost(storage, session)
 
   let engine: SyncEngine | null = null
   // Identifies the current engine so a torn-down engine's late onStatus
@@ -53,7 +54,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     const backend = createBackend(uid)
     engine = createSyncEngine({
       backend,
-      host,
+      host: createStorageSyncHost(storage, session, uid),
       clientId,
       ...(options.debounceMs !== undefined ? { debounceMs: options.debounceMs } : {}),
       ...(options.now ? { now: options.now } : {}),
@@ -96,6 +97,9 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       await startPromise
     },
     signOut: () => auth.signOut(),
+    replaceCloud: async () => {
+      if (engine) await engine.replaceCloud()
+    },
     dispose: () => {
       unsubscribe()
       stopEngine()
