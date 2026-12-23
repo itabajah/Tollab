@@ -47,6 +47,9 @@ export interface ExamNode {
   /** Course color, or the custom exam's color ('' lets the renderer fall back). */
   color: string
   moed: Moed | null
+  /** 'HH:MM', or '' when unknown. */
+  start: string
+  end: string
 }
 
 export interface CollectExamsOptions {
@@ -98,6 +101,8 @@ export function collectExams(semester: Semester, opts: CollectExamsOptions = {})
         date,
         color: course.color,
         moed,
+        start: course.exams[`moed${moed}Start`],
+        end: course.exams[`moed${moed}End`],
       })
     }
   }
@@ -114,6 +119,8 @@ export function collectExams(semester: Semester, opts: CollectExamsOptions = {})
       date: exam.date,
       color: exam.color,
       moed: null,
+      start: '',
+      end: '',
     })
   }
 

@@ -51,6 +51,8 @@ function bareNode(id: string, date: string, over: Partial<ExamNode> = {}): ExamN
     date,
     color: '#3b82f6',
     moed: 'A',
+    start: '',
+    end: '',
     ...over,
   }
 }
@@ -71,6 +73,8 @@ function makeAnnotated(count: number): AnnotatedExamNode[] {
       date: formatYmd(new Date(2026, 1, 1 + offset)),
       color: '#3b82f6',
       moed: 'A' as const,
+      start: '',
+      end: '',
       state: 'upcoming' as const,
       isNext: i === 0,
       daysUntil: offset,
@@ -127,6 +131,8 @@ describe('collectExams', () => {
       date: '2026-02-05',
       color: 'hsl(200, 45%, 50%)',
       moed: 'A',
+      start: '',
+      end: '',
     })
     expect(nodes[1]).toMatchObject({ id: 'c1:B', label: 'Moed B', moed: 'B', date: '2026-03-01' })
   })
@@ -156,6 +162,8 @@ describe('collectExams', () => {
         date: '2026-02-05',
         color: '',
         moed: null,
+        start: '',
+        end: '',
       },
     ])
   })

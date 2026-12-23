@@ -1,6 +1,8 @@
 import type { Course, Homework } from '@/domain/model'
 import { cssColor } from '@/domain/examMode'
-import { semesterPhase } from '@/domain/semester'
+import { classRoom } from '@/domain/course'
+import { hasClassesOn } from '@/domain/semester'
+import { semesterPhase } from '@/domain/semesterPhase'
 import { formatYmd } from '@/lib/dates'
 import {
   CLASS_NEAR_BONUS,
@@ -20,7 +22,6 @@ import {
   findCurrentAndNextClass,
   findTomorrowClasses,
   hasClassOn,
-  isExamPeriodUnderway,
   listHomeworkWithoutDueDate,
   listRecordingsBacklogs,
   pickHomework,
@@ -171,7 +172,8 @@ function calmSignal(kind: RadarKind, badge: string, title: string, meta: MetaPar
 function classSignal(hit: ClassHit, kind: RadarKind, nowMin: number, vars: Vars): Draft {
   const { course, slot } = hit
   const range = `${slot.start}–${slot.end}`
-  const meta: MetaPart[] = course.location ? [user(course.location)] : []
+  const room = classRoom(course, slot)
+  const meta: MetaPart[] = room ? [user(room)] : []
   let tone: RadarTone = 'info'
   let badge = 'NEXT'
   let score: number
@@ -223,7 +225,8 @@ function tomorrowSignal(first: ClassHit, count: number): Draft {
   const { course, slot } = first
   const brief = `tomorrow at ${slot.start}`
   const meta: MetaPart[] = [plain(brief)]
-  if (course.location) meta.push(user(course.location))
+  const room = classRoom(course, slot)
+  if (room) meta.push(user(room))
   if (count > 1) meta.push(plain(`${count} classes tomorrow`))
   return {
     id: `class_tomorrow:${course.id}:${slot.day}:${slot.start}`,
@@ -244,13 +247,18 @@ function tomorrowSignal(first: ClassHit, count: number): Draft {
 }
 
 function homeworkSignal(candidate: HomeworkCandidate, free: string): Draft {
-  const { course, hw, diff } = candidate
-  const kind: RadarKind =
-    diff < 0 ? 'hw_overdue' : diff === 0 ? 'hw_today' : diff === 1 ? 'hw_tomorrow' : 'hw_soon'
-  const tone: RadarTone = diff < 0 ? 'critical' : diff <= 1 ? 'warn' : 'info'
-  const badge = diff < 0 ? 'HW!!' : diff <= 1 ? 'HW!' : 'HW'
+  const { course, hw, diff, overdue } = candidate
+  const kind: RadarKind = overdue
+    ? 'hw_overdue'
+    : diff === 0
+      ? 'hw_today'
+      : diff === 1
+        ? 'hw_tomorrow'
+        : 'hw_soon'
+  const tone: RadarTone = overdue ? 'critical' : diff <= 1 ? 'warn' : 'info'
+  const badge = overdue ? 'HW!!' : diff <= 1 ? 'HW!' : 'HW'
   const score = kind === 'hw_soon' ? SCORE.hw_soon - 2 * diff : SCORE[kind]
-  const due = dueMeta(diff)
+  const due = dueMeta(diff, hw.dueTime, overdue)
   return {
     id: homeworkId(course, hw),
     kind,
@@ -303,6 +311,7 @@ function examSignal(exam: ExamCandidate): Draft {
   if (node.moed) meta.push(plain(`Moed ${node.moed}`))
   else if (node.label) meta.push(user(node.label))
   meta.push(plain(formatWeekdayDate(node.date)), countdown)
+  if (node.start) meta.push(plain(node.end ? `${node.start}–${node.end}` : `at ${node.start}`))
   // Pacing insight: spread the course's unwatched recordings over the days left.
   const unwatched = course ? unwatchedCount(course) : 0
   const pace = formatPace(unwatched, diff)
@@ -419,10 +428,14 @@ export function buildRadar(ctx: RadarContext): RadarSnapshot {
   // 1) Classes: the one running now, the next one today, tomorrow's preview.
   // Outside the teaching weeks — in the exam period, or in another part of the
   // year altogether — nothing is derived from the schedule at all.
-  const phase = semesterPhase(semester.name, now)
-  const teachingEnded = phase === 'over' || isExamPeriodUnderway(semester, now)
-  const teaching = phase === 'running' && !teachingEnded
-  const { current, next } = teaching
+  const phase = semesterPhase(semester, now)
+  const teaching = phase === 'classes'
+  const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+  const classesTomorrow =
+    semesterPhase(semester, tomorrowDate) === 'classes' &&
+    hasClassesOn(semester, formatYmd(tomorrowDate))
+  const classesToday = teaching && hasClassesOn(semester, formatYmd(now))
+  const { current, next } = classesToday
     ? findCurrentAndNextClass(semester, nowDay, nowMin)
     : { current: null, next: null }
   const hasSchedule = semester.courses.some((course) => course.schedule.length > 0)
@@ -437,11 +450,12 @@ export function buildRadar(ctx: RadarContext): RadarSnapshot {
     // The free-time quip only makes sense when there is homework to spend it on.
     live.push(classSignal(next, kind, nowMin, { free: hwCandidates.length > 0 ? free : '' }))
   }
-  if (teaching && !current && !next && hour >= CLASS_TOMORROW_FROM_HOUR) {
+  if (classesTomorrow && !current && !next && hour >= CLASS_TOMORROW_FROM_HOUR) {
     const tomorrow = findTomorrowClasses(semester, nowDay)
     if (tomorrow.first) live.push(tomorrowSignal(tomorrow.first, tomorrow.count))
   }
-  if (!hasSchedule && !teachingEnded) live.push(setupSignal('no_schedule', 'No class times yet'))
+  if (!hasSchedule && (teaching || phase === 'before'))
+    live.push(setupSignal('no_schedule', 'No class times yet'))
 
   // 2) Homework: up to two urgent items, a pile nudge, an undated nudge.
   for (const candidate of pickHomework(hwCandidates)) live.push(homeworkSignal(candidate, free))
@@ -495,7 +509,7 @@ export function buildRadar(ctx: RadarContext): RadarSnapshot {
 
   // Both of these describe the teaching week, so they say nothing useful
   // outside of it.
-  const classToday = teaching && hasClassOn(semester, nowDay)
+  const classToday = classesToday && hasClassOn(semester, nowDay)
   if (teaching && hasSchedule && !classToday && !late) {
     calm.push(calmSignal('no_classes_today', 'FREE', 'No classes today'))
   }

@@ -252,6 +252,7 @@ describe('layoutWeek', () => {
         courseName: 'Calculus',
         color: '#00ff00',
         location: 'Ullman 305',
+        type: 'other',
         day: 2,
         column: 2,
         rowStart: 25,

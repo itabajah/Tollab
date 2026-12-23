@@ -34,11 +34,16 @@ export function pluralDays(days: number): string {
   return days === 1 ? '1 day' : `${days} days`
 }
 
-/** Due-date fragment for homework, tinted by urgency. `diff` is calendar days until due. */
-export function dueMeta(diff: number): MetaPart {
+/**
+ * Due-date fragment for homework, tinted by urgency. `diff` is calendar days
+ * until due; `time` is the due time, '' when there is none.
+ */
+export function dueMeta(diff: number, time = '', overdue = diff < 0): MetaPart {
   if (diff < 0) return { text: `${pluralDays(-diff)} overdue`, tone: 'critical' }
-  if (diff === 0) return { text: 'due today', tone: 'warn' }
-  if (diff === 1) return { text: 'due tomorrow', tone: 'warn' }
+  const at = time ? ` at ${time}` : ''
+  if (diff === 0 && overdue) return { text: `was due today${at}`, tone: 'critical' }
+  if (diff === 0) return { text: `due today${at}`, tone: 'warn' }
+  if (diff === 1) return { text: `due tomorrow${at}`, tone: 'warn' }
   return { text: `due in ${pluralDays(diff)}` }
 }
 

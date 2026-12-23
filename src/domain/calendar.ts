@@ -1,4 +1,5 @@
-import type { Course, ScheduleSlot, Semester } from '@/domain/model'
+import type { ClassType, Course, ScheduleSlot, Semester } from '@/domain/model'
+import { classRoom } from '@/domain/course'
 import type { Moed } from '@/domain/ids'
 import { collectExams } from '@/domain/examMode'
 import { hhmmToMinutes, parseYmd, weekRangeFor } from '@/lib/dates'
@@ -77,6 +78,7 @@ export interface PositionedSlot {
   courseName: string
   color: string
   location: string
+  type: ClassType
   day: number
   column: number
   rowStart: number
@@ -176,7 +178,8 @@ export function layoutWeek(courses: readonly Course[], cfg: GridConfig): Positio
         courseId: course.id,
         courseName: course.name,
         color: course.color,
-        location: course.location,
+        location: classRoom(course, slot),
+        type: slot.type,
         day: slot.day,
         column: pos.column,
         rowStart: pos.rowStart,
