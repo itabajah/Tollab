@@ -1,3 +1,5 @@
+import { safeHref } from './safeHref'
+
 export type VideoPlatform = 'youtube' | 'panopto' | 'unknown'
 
 export function detectVideoPlatform(url: string): VideoPlatform {
@@ -57,7 +59,7 @@ export function getVideoEmbedInfo(url: string): VideoEmbedInfo {
  */
 function panoptoOrigin(url: string): string | null {
   try {
-    const { hostname, origin } = new URL(url)
+    const { hostname, origin } = new URL(safeHref(url) ?? url)
     const h = hostname.toLowerCase()
     const ok =
       h === 'panopto.com' ||

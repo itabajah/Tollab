@@ -58,6 +58,13 @@ describe('getVideoEmbedInfo', () => {
     expect(info.embedUrl).toBeNull()
   })
 
+  it('embeds Panopto links typed without https://', () => {
+    const id = 'aaaabbbb-cccc-dddd-eeee-ffff00001111'
+    expect(
+      getVideoEmbedInfo(`panopto.technion.ac.il/Panopto/Pages/Viewer.aspx?id=${id}`).embedUrl,
+    ).toContain(`https://panopto.technion.ac.il/Panopto/Pages/Embed.aspx?id=${id}`)
+  })
+
   it('returns null embed for youtube urls without a video id', () => {
     expect(getVideoEmbedInfo('https://www.youtube.com/playlist?list=PL123').embedUrl).toBeNull()
   })
