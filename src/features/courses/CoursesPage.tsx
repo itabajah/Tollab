@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Course, Semester } from '@/domain/model'
-import { classRoom } from '@/domain/course'
+import { classRoom, courseProgress } from '@/domain/course'
 import { isOverdue } from '@/domain/homework'
 import { courseMeeting } from '@/domain/meetings'
 import { unwatched, upcomingExams } from '@/domain/today'
@@ -98,6 +98,7 @@ function CourseCard({ course, semester, now }: { course: Course; semester: Semes
     open.length > late ? `${open.length - late} to do` : '',
     toWatch > 0 ? `${toWatch} to watch` : '',
   ].filter(Boolean)
+  const progress = courseProgress(course)
   const days = next ? daysBetween(now, next.meeting.start) : 0
   const day =
     days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : WEEKDAY_NAMES[next!.meeting.start.getDay()]
@@ -122,6 +123,15 @@ function CourseCard({ course, semester, now }: { course: Course; semester: Semes
               , <bdi>{room}</bdi>
             </>
           ) : null}
+        </span>
+      ) : null}
+      {progress.length > 0 ? (
+        <span className="flex flex-wrap gap-x-3 text-sm">
+          {progress.map(({ id, name, done, total }) => (
+            <span key={id}>
+              <bdi>{name}</bdi> {done}/{total}
+            </span>
+          ))}
         </span>
       ) : null}
       <span className="mt-auto flex justify-between gap-3">

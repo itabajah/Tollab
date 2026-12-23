@@ -90,3 +90,28 @@ export function moveCourseInList(courses: readonly Course[], id: string, delta: 
   ;[next[index], next[target]] = [next[target]!, next[index]!]
   return next
 }
+
+export interface Progress {
+  id: string
+  name: string
+  done: number
+  total: number
+}
+
+/** How far along a course is: its homework, then each group of recordings. Empty lists are left out. */
+export function courseProgress(course: Pick<Course, 'homework' | 'recordings'>): Progress[] {
+  return [
+    {
+      id: 'homework',
+      name: 'Homework',
+      done: course.homework.filter((hw) => hw.completed).length,
+      total: course.homework.length,
+    },
+    ...course.recordings.tabs.map((tab) => ({
+      id: `recordings-${tab.id}`,
+      name: tab.name,
+      done: tab.items.filter((item) => item.watched).length,
+      total: tab.items.length,
+    })),
+  ].filter((part) => part.total > 0)
+}

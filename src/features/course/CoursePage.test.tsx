@@ -8,6 +8,16 @@ const page = (address = '#/course/calc') => {
 const section = (name: string) => within(screen.getByRole('region', { name }))
 
 describe('CoursePage', () => {
+  it('shows how much is done, and leaves out empty lists', async () => {
+    const { user, open } = renderApp({ address: '#/course/calc' })
+    const progress = () => screen.getByRole('list', { name: 'Progress' })
+    expect(progress()).toHaveTextContent('Homework1/3Lectures1/2')
+    await user.click(screen.getByRole('checkbox', { name: 'Sheet 9' }))
+    expect(progress()).toHaveTextContent('Homework2/3')
+    await open('#/course/algebra')
+    expect(progress()).toHaveTextContent(/^Homework0\/1$/)
+  })
+
   it('says what is next, and copes with a course that is gone', async () => {
     const { open } = page()
     expect(screen.getByText(/In class until 12:30/)).toBeInTheDocument()
