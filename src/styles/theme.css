@@ -324,6 +324,21 @@
   animation: settle-in 0.35s var(--ease-standard);
 }
 
+/* Draws the check mark. The path's length is set to 1. */
+@keyframes tick-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.tick-draw {
+  stroke-dasharray: 1;
+  animation: tick-draw 0.2s ease-out;
+}
+
 [data-highlight='true'] {
   animation: highlight-pulse 1.4s ease-out;
 }
