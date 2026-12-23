@@ -900,7 +900,7 @@ export const en = {
     noGoogle: 'Couldn’t reach Google — check your connection and try again.',
     popupBlocked:
       'Your browser blocked the Google window. Allow pop-ups for this site and try again.',
-    replaceTitle: 'Replace Cloud Data?',
+    replaceTitle: 'Replace the cloud data?',
     replaceQuestion: 'Replace the unreadable cloud copy with the data on this device?',
     replaceText:
       'Your other devices will sync with it. The old cloud copy can be downloaded under Backup.',
