@@ -648,6 +648,16 @@ describe('buildRadar — the exam period (issue #144)', () => {
     expect(live(build(withExams('2026-03-01'), MON(11)), 'class_now')).toBeDefined()
   })
 
+  it('keeps announcing classes after a midterm the user added', () => {
+    const semester = semesterSchema.parse({
+      ...withExams('2026-07-10', '2026-08-10'),
+      customExams: [
+        { id: 'x1', name: 'Algebra', label: 'Midterm', date: '2026-02-20', color: '#ff0000' },
+      ],
+    })
+    expect(live(build(semester, MON(11)), 'class_now')).toBeDefined()
+  })
+
   it('drops the schedule nudges that describe a teaching week', () => {
     const running = build(withExams('2026-03-01', '2026-03-10'), MON(11))
     expect(calm(running, 'done_today')).toBeUndefined()
@@ -677,6 +687,26 @@ describe('buildRadar — the exam period (issue #144)', () => {
     })
     // Only Moed B remains in the plan, and it is still ahead: classes stand.
     expect(live(build(s, MON(11)), 'class_now')).toBeDefined()
+  })
+})
+
+describe('buildRadar — a semester that is not running', () => {
+  const at = (ymd: string) => new Date(`${ymd}T11:00:00`)
+  const daily = [0, 1, 2, 3, 4].map((day) => ({ day, start: '10:30', end: '12:30' }))
+  const talksAboutClasses = (snap: RadarSnapshot) =>
+    [...kinds(snap.live), ...kinds(snap.calm)].filter((k) => /class|done_today/.test(k))
+
+  it('announces no classes of Spring 2026 in December or in January', () => {
+    const semester = withSlot({ schedule: daily })
+    expect(talksAboutClasses(build(semester, at('2026-12-23')))).toEqual([])
+    expect(talksAboutClasses(build(semester, at('2026-01-12')))).toEqual([])
+    expect(live(build(semester, at('2026-04-15')), 'class_now')).toBeDefined()
+  })
+
+  it('still asks for class times before the semester, but not after it', () => {
+    const semester = withSlot({ schedule: [] })
+    expect(live(build(semester, at('2026-02-12')), 'no_schedule')).toBeDefined()
+    expect(live(build(semester, at('2026-12-23')), 'no_schedule')).toBeUndefined()
   })
 })
 

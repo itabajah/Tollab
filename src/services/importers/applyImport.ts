@@ -6,45 +6,36 @@
 
 import {
   courseSchema,
+  VALIDATION_LIMITS,
   type AppData,
   type Course,
+  type ScheduleSlot,
   type Semester,
   type Settings,
 } from '@/domain/model'
 import { createClass } from '@/domain/course'
+import { mergeAppData } from '@/domain/merge3'
 import { newId } from '@/domain/ids'
 import { nextCourseColor } from '@/domain/colors'
 import { createSemester } from '@/domain/semester'
+import { isSameCourse, splitCourseNumber } from './courseIdentity'
 import { translateSemesterName, type ImportedCourse, type ImportedSchedule } from './ics'
 
 export interface ImportReport {
   createdSemester: boolean
   createdCourses: string[]
   updatedCourses: string[]
+  /** Saved class times of imported courses that the new schedule doesn't have. */
+  outdatedTimes: OutdatedTime[]
 }
 
-/** "234247 - אלגוריתמים 1" → number "234247", name "אלגוריתמים 1". */
-const NUMBER_PREFIX_RE = /^(\d{6,8})\s*[-–]\s*(.+)/
-
-/** Mirrors legacy findExistingCourse: number match first, then name substring. */
-function findExistingCourse(
-  courses: readonly Course[],
-  imported: ImportedCourse,
-): Course | undefined {
-  if (imported.number) {
-    const byNumber = courses.find(
-      (c) => c.name.includes(imported.number) || c.number === imported.number,
-    )
-    if (byNumber) return byNumber
-  }
-  if (!imported.name) return undefined
-  return courses.find((c) => c.name.includes(imported.name) || c.name === imported.name)
+export interface OutdatedTime {
+  courseId: string
+  courseName: string
+  slot: ScheduleSlot
 }
 
-function isDuplicateSlot(
-  schedule: readonly { day: number; start: string; end: string }[],
-  slot: ImportedSchedule,
-): boolean {
+function hasSlot(schedule: readonly ImportedSchedule[], slot: ImportedSchedule): boolean {
   return schedule.some((s) => s.day === slot.day && s.start === slot.start && s.end === slot.end)
 }
 
@@ -67,7 +58,7 @@ function mergeImportedCourse(course: Course, imported: ImportedCourse): Course |
 
   const schedule = [...course.schedule]
   for (const slot of imported.schedule) {
-    if (!isDuplicateSlot(schedule, slot)) {
+    if (!hasSlot(schedule, slot)) {
       schedule.push(createClass({ ...slot, source: 'import' }))
       changed = true
     }
@@ -76,29 +67,28 @@ function mergeImportedCourse(course: Course, imported: ImportedCourse): Course |
   return changed ? { ...course, exams, schedule } : null
 }
 
+/** Joins as many whole entries as fit; a big course can list dozens of lecturers. */
+function joinWhole(entries: readonly string[], max: number): string {
+  return entries.reduce((text, entry) => {
+    const next = text ? `${text}, ${entry}` : entry
+    return next.length <= max || !text ? next : text
+  }, '')
+}
+
 function createImportedCourse(
   imported: ImportedCourse,
   existingColors: string[],
   settings: Settings,
 ): Course {
-  let number = imported.number
-  let name = imported.name
-
-  if (!number) {
-    const parts = NUMBER_PREFIX_RE.exec(name)
-    if (parts?.[1] && parts[2]) {
-      number = parts[1]
-      name = parts[2]
-    }
-  }
+  const { number, name } = splitCourseNumber(imported)
 
   return courseSchema.parse({
     id: newId(),
     name,
     color: nextCourseColor(existingColors, settings),
     number,
-    lecturer: imported.lecturers.join(', '),
-    location: imported.locations.join(', '),
+    lecturer: joinWhole(imported.lecturers, VALIDATION_LIMITS.COURSE_DETAIL_MAX),
+    location: joinWhole(imported.locations, VALIDATION_LIMITS.COURSE_DETAIL_MAX),
     schedule: imported.schedule.map((slot) => ({ ...slot, source: 'import' })),
     exams: imported.exams,
   })
@@ -107,8 +97,8 @@ function createImportedCourse(
 /**
  * Imports courses into the semester named `semesterName` (Hebrew season names
  * are translated first, matching legacy; lookup is case-insensitive and the
- * semester is created when missing). Existing courses — matched by number or
- * name substring — get empty exam dates filled and missing schedule slots
+ * semester is created when missing). Existing courses — matched by number or by
+ * their whole name — get empty exam dates filled and missing schedule slots
  * added; the rest are created with the next palette color and schema
  * defaults. `lastModified` is set to `nowIso`.
  */
@@ -125,10 +115,14 @@ export function applyImportedCourses(
   const courses = [...semester.courses]
   const createdCourses: string[] = []
   const updatedCourses: string[] = []
+  /** What the file says about each course that was there before, by course id. */
+  const importedTimes = new Map<string, ImportedSchedule[]>()
 
   for (const importedCourse of imported) {
-    const match = findExistingCourse(courses, importedCourse)
+    const match = courses.find((c) => isSameCourse(c, importedCourse))
     if (match) {
+      const times = importedTimes.get(match.id) ?? []
+      importedTimes.set(match.id, [...times, ...importedCourse.schedule])
       const merged = mergeImportedCourse(match, importedCourse)
       if (merged) {
         courses[courses.indexOf(match)] = merged
@@ -145,6 +139,14 @@ export function applyImportedCourses(
     }
   }
 
+  const outdatedTimes = semester.courses.flatMap((course) => {
+    const times = importedTimes.get(course.id) ?? []
+    if (times.length === 0) return []
+    return course.schedule
+      .filter((slot) => !hasSlot(times, slot))
+      .map((slot) => ({ courseId: course.id, courseName: course.name, slot }))
+  })
+
   // A re-import into an existing semester that created/updated nothing must
   // return the input `data` by reference (like runCatalogEnrichment does on a
   // no-op). Otherwise a fresh semester clone defeats reconcileImport's identity
@@ -153,7 +155,7 @@ export function applyImportedCourses(
   if (existing && createdCourses.length === 0 && updatedCourses.length === 0) {
     return {
       data,
-      report: { createdSemester: false, createdCourses, updatedCourses },
+      report: { createdSemester: false, createdCourses, updatedCourses, outdatedTimes },
       semesterId: existing.id,
     }
   }
@@ -165,33 +167,45 @@ export function applyImportedCourses(
 
   return {
     data: { ...data, semesters, lastModified: nowIso },
-    report: { createdSemester: !existing, createdCourses, updatedCourses },
+    report: { createdSemester: !existing, createdCourses, updatedCourses, outdatedTimes },
     semesterId: semester.id,
+  }
+}
+
+/**
+ * Removes class times an import reported as outdated. A separate step, because
+ * nothing in the saved data tells a class that moved from one the user typed in.
+ */
+export function removeOutdatedTimes(data: AppData, outdated: readonly OutdatedTime[]): AppData {
+  const isOutdated = (courseId: string, slot: ScheduleSlot) =>
+    outdated.some((o) => o.courseId === courseId && hasSlot([o.slot], slot))
+  return {
+    ...data,
+    semesters: data.semesters.map((semester) => ({
+      ...semester,
+      courses: semester.courses.map((course) => ({
+        ...course,
+        schedule: course.schedule.filter((slot) => !isOutdated(course.id, slot)),
+      })),
+    })),
   }
 }
 
 /**
  * Re-applies the result of an import onto the latest store data.
  *
- * A fetch (ICS / catalog / batch) can take seconds, during which a cloud-sync
- * update may land locally. Replacing the store wholesale with a result derived
- * from a pre-fetch snapshot would silently clobber that concurrent change. Since
- * an import only ever produces new `semesters` (it never touches settings, and
- * untouched semesters keep their reference), we overlay exactly the semesters the
- * import created or changed onto `fresh` by id — preserving every other semester,
- * plus settings and selection, that may have changed while the fetch was in
- * flight. (A concurrent edit to the *same* semester being imported is still
- * resolved last-write-wins in the import's favor — an inherent conflict.)
+ * A fetch (ICS / catalog / batch) can take seconds, during which the user keeps
+ * editing and a cloud-sync update may land. The import worked on `snapshot`, so
+ * only what it changed there is carried over to `fresh`; everything that changed
+ * meanwhile, in the imported semester too, stays.
  */
-export function reconcileImport(fresh: AppData, snapshot: AppData, imported: AppData): AppData {
-  const snapshotById = new Map(snapshot.semesters.map((s) => [s.id, s]))
-  const changed = imported.semesters.filter((s) => snapshotById.get(s.id) !== s)
-  if (changed.length === 0) return fresh
-
-  const changedById = new Map(changed.map((s) => [s.id, s]))
-  const freshIds = new Set(fresh.semesters.map((s) => s.id))
-  const semesters = fresh.semesters.map((s) => changedById.get(s.id) ?? s)
-  for (const s of changed) if (!freshIds.has(s.id)) semesters.push(s)
-
-  return { ...fresh, semesters }
+export function reconcileImport(
+  fresh: AppData,
+  snapshot: AppData,
+  imported: AppData,
+  now: Date,
+): AppData {
+  if (imported === snapshot) return fresh
+  if (fresh === snapshot) return imported
+  return mergeAppData(snapshot, fresh, imported, now)
 }

@@ -3,8 +3,10 @@ import lastSemestersRaw from './__fixtures__/last-semesters.json?raw'
 import { courseSchema, type Course } from '@/domain/model'
 import {
   TECHNION_SAP_BASE_URL,
+  catalogTermOf,
   catalogUrls,
   enrichCourse,
+  findCatalogEntry,
   matchCatalogEntry,
   parseCatalog,
   parseLastSemesters,
@@ -113,16 +115,28 @@ describe('matchCatalogEntry', () => {
     expect(matchCatalogEntry(inline, { number: '02340247', name: '' })).toBe(inline.get('2340247'))
   })
 
-  it('falls back to a contains match for 5+ digit numbers', () => {
-    expect(matchCatalogEntry(catalog, { number: '23402', name: '' })).toBe(entryOf('02340247'))
-  })
-
-  it('does not fuzzy-match numbers shorter than 5 digits', () => {
+  it('never matches on part of a number', () => {
+    expect(matchCatalogEntry(catalog, { number: '40247', name: '' })).toBeNull()
     expect(matchCatalogEntry(catalog, { number: '4031', name: 'אין כזה מקצוע' })).toBeNull()
   })
 
-  it('falls back to catalog-name-contains-local-name', () => {
-    expect(matchCatalogEntry(catalog, { number: '', name: 'אלגוריתמים' })).toBe(entryOf('02340247'))
+  it('never matches on part of a name', () => {
+    expect(matchCatalogEntry(catalog, { number: '', name: 'אלגוריתמים' })).toBeNull()
+  })
+
+  it('does not guess between courses that share a name', () => {
+    const inline = parseCatalog([
+      { general: { 'מספר מקצוע': '01040823', 'שם מקצוע': 'מערכות הפעלה' } },
+      { general: { 'מספר מקצוע': '02340123', 'שם מקצוע': 'מערכות הפעלה' } },
+    ])
+    expect(matchCatalogEntry(inline, { number: '', name: 'מערכות הפעלה' })).toBeNull()
+    expect(matchCatalogEntry(inline, { number: '234123', name: 'מערכות הפעלה' })).toBe(
+      inline.get('02340123'),
+    )
+  })
+
+  it('does not take another course of the same name when the number is unknown', () => {
+    expect(matchCatalogEntry(catalog, { number: '999999', name: 'אלגוריתמים 1' })).toBeNull()
   })
 
   it('prefers an exact name match over an earlier merely-containing entry', () => {
@@ -135,9 +149,8 @@ describe('matchCatalogEntry', () => {
     expect(matchCatalogEntry(inline, { number: '', name: 'פיזיקה 1' })).toBe(inline.get('00970002'))
   })
 
-  it('matches a legacy 6-digit number via the name fallback', () => {
-    // 234247 is not a substring of the SAP number 02340247, so only the name matches.
-    expect(matchCatalogEntry(catalog, { number: '234247', name: 'אלגוריתמים 1' })).toBe(
+  it('matches a legacy 6-digit number to its 8-digit form', () => {
+    expect(matchCatalogEntry(catalog, { number: '234247', name: 'שם אחר' })).toBe(
       entryOf('02340247'),
     )
   })
@@ -146,7 +159,7 @@ describe('matchCatalogEntry', () => {
     const inline = parseCatalog([
       { general: { 'מספר מקצוע': '01230123', 'שם מקצוע': 'Linear Algebra 1' } },
     ])
-    expect(matchCatalogEntry(inline, { number: '', name: 'linear algebra' })).toBe(
+    expect(matchCatalogEntry(inline, { number: '', name: 'linear  algebra 1' })).toBe(
       inline.get('01230123'),
     )
   })
@@ -158,6 +171,48 @@ describe('matchCatalogEntry', () => {
   it('returns null when nothing matches or the catalog is empty', () => {
     expect(matchCatalogEntry(catalog, { number: '999999', name: 'מקצוע עלום' })).toBeNull()
     expect(matchCatalogEntry(new Map(), { number: '02340247', name: 'אלגוריתמים 1' })).toBeNull()
+  })
+})
+
+describe('exam values with several lines', () => {
+  const moedA = (value: string) =>
+    parseCatalog([{ 'מספר מקצוע': '1', 'מועד א': value }]).get('1')?.moedA
+
+  it('skips a sitting that is only for some students when there is another', () => {
+    expect(moedA('11-02-2027 (עבור סטודנטים בינ"ל בלבד)\n18-02-2027')).toBe('2027-02-18')
+    expect(moedA('18-02-2027\n11-02-2027 (עבור סטודנטים בינ"ל בלבד)')).toBe('2027-02-18')
+  })
+
+  it('uses a restricted sitting when it is the only one', () => {
+    expect(moedA('02-02-2027 (עבור סטודנטים בינ"ל בלבד)')).toBe('2027-02-02')
+  })
+})
+
+describe('catalogTermOf', () => {
+  it.each([
+    ['Winter 2025-2026', 2025, 200],
+    ['Spring 2026', 2025, 201],
+    ['קיץ 2026', 2025, 202],
+  ])('files %s under %i-%i', (name, year, semester) => {
+    expect(catalogTermOf(name)).toEqual({ year, semester })
+  })
+
+  it('knows no file for a name without a season or a year', () => {
+    expect(catalogTermOf('Exchange 2026')).toBeNull()
+    expect(catalogTermOf('Spring')).toBeNull()
+  })
+})
+
+describe('findCatalogEntry', () => {
+  it('leaves a name unmatched when its own semester has it twice', () => {
+    const twice = parseCatalog([
+      { 'מספר מקצוע': '01040823', 'שם מקצוע': 'מערכות הפעלה' },
+      { 'מספר מקצוע': '02340123', 'שם מקצוע': 'מערכות הפעלה' },
+    ])
+    const once = parseCatalog([{ 'מספר מקצוע': '02340123', 'שם מקצוע': 'מערכות הפעלה' }])
+    const course = { number: '', name: 'מערכות הפעלה' }
+    expect(findCatalogEntry({ term: twice, others: once }, course)).toBeNull()
+    expect(findCatalogEntry({ term: once, others: twice }, course)?.number).toBe('02340123')
   })
 })
 

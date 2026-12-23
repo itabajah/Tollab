@@ -51,6 +51,18 @@ describe('WeekCalendar', () => {
     expect(screen.getByText('19:00')).toBeInTheDocument()
   })
 
+  it('shows classes that fall outside the configured hours and days', () => {
+    const schedule = [
+      { day: 1, start: '20:30', end: '22:00' },
+      { day: 6, start: '10:00', end: '12:00' },
+    ]
+    setup((s) => s.appStore.getState().addCourse(createCourse({ ...input, schedule }, 'colorful')))
+    expect(screen.getByRole('button', { name: /20:30–22:00/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /10:00–12:00/ })).toBeInTheDocument()
+    expect(screen.getByText('Sat')).toBeInTheDocument()
+    expect(screen.getByText('21:00')).toBeInTheDocument()
+  })
+
   it('renders a class block positioned on the grid', () => {
     setup((s) => s.appStore.getState().addCourse(createCourse(input, 'colorful')))
     const block = screen.getByRole('button', { name: /Algorithms 1.*10:00.*12:00/ })
@@ -144,6 +156,22 @@ describe('WeekCalendar', () => {
     expect(screen.getByRole('heading', { name: 'Edit Course' })).toBeInTheDocument()
     // The Details tab is active (the Moed A field only exists there).
     expect(screen.getByLabelText('Exam date — Moed A')).toBeInTheDocument()
+  })
+
+  it('shows a hand-added exam as plain text, since it has no course to open', () => {
+    setup((s) => {
+      const { data, setData } = s.appStore.getState()
+      const exam = {
+        id: 'x1',
+        name: 'Physics',
+        label: 'Midterm',
+        date: '2026-07-02',
+        color: '#ff0000',
+      }
+      setData({ ...data, semesters: [{ ...data.semesters[0]!, customExams: [exam] }] })
+    })
+    expect(screen.getByText('! Physics Midterm')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Physics/ })).not.toBeInTheDocument()
   })
 
   it('filters to a single day in mobile day mode', async () => {

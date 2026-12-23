@@ -7,6 +7,7 @@ import {
   generateSemesterOptions,
   seasonValue,
   semesterOrdinal,
+  semesterPhase,
   semesterTerm,
   sortSemesters,
 } from './semester'
@@ -63,10 +64,31 @@ describe('buildSemesterRange', () => {
     )
     expect(range).toEqual([
       { season: 'Winter', year: 2024 },
+      { season: 'Spring', year: 2025 },
+    ])
+  })
+
+  it('covers one academic year, winter to summer', () => {
+    const range = buildSemesterRange(
+      { season: 'Winter', year: 2024 },
+      { season: 'Summer', year: 2025 },
+    )
+    expect(range).toEqual([
+      { season: 'Winter', year: 2024 },
+      { season: 'Spring', year: 2025 },
+      { season: 'Summer', year: 2025 },
+    ])
+  })
+
+  it('accepts a range from spring to the winter that starts the same year', () => {
+    const range = buildSemesterRange(
+      { season: 'Spring', year: 2024 },
+      { season: 'Winter', year: 2024 },
+    )
+    expect(range).toEqual([
       { season: 'Spring', year: 2024 },
       { season: 'Summer', year: 2024 },
-      { season: 'Winter', year: 2025 },
-      { season: 'Spring', year: 2025 },
+      { season: 'Winter', year: 2024 },
     ])
   })
 
@@ -78,17 +100,39 @@ describe('buildSemesterRange', () => {
 
   it('returns [] when start is after end', () => {
     expect(
-      buildSemesterRange({ season: 'Summer', year: 2025 }, { season: 'Winter', year: 2025 }),
+      buildSemesterRange({ season: 'Winter', year: 2025 }, { season: 'Summer', year: 2025 }),
     ).toEqual([])
   })
 
-  it('orders seasons chronologically (Winter < Spring < Summer) within a year', () => {
-    expect(semesterOrdinal({ season: 'Winter', year: 2025 })).toBeLessThan(
-      semesterOrdinal({ season: 'Spring', year: 2025 }),
-    )
+  it('orders seasons chronologically (Spring < Summer < Winter) within a year number', () => {
     expect(semesterOrdinal({ season: 'Spring', year: 2025 })).toBeLessThan(
       semesterOrdinal({ season: 'Summer', year: 2025 }),
     )
+    expect(semesterOrdinal({ season: 'Summer', year: 2025 })).toBeLessThan(
+      semesterOrdinal({ season: 'Winter', year: 2025 }),
+    )
+  })
+})
+
+describe('semesterPhase', () => {
+  const day = (ymd: string) => new Date(`${ymd}T12:00:00`)
+
+  it.each([
+    ['Winter 2026-2027', '2026-09-01', 'before'],
+    ['Winter 2026-2027', '2026-12-23', 'running'],
+    ['חורף 2026-2027', '2027-01-20', 'running'],
+    ['Winter 2026-2027', '2027-04-10', 'over'],
+    ['Spring 2026', '2026-02-01', 'before'],
+    ['Spring 2026', '2026-05-01', 'running'],
+    ['Spring 2026', '2026-12-23', 'over'],
+    ['Summer 2026', '2026-10-20', 'running'],
+    ['Summer 2026', '2026-11-01', 'over'],
+  ])('%s on %s is %s', (name, ymd, phase) => {
+    expect(semesterPhase(name, day(ymd))).toBe(phase)
+  })
+
+  it('counts a semester as running when its name gives no dates', () => {
+    expect(semesterPhase('Exchange', day('2026-12-23'))).toBe('running')
   })
 })
 

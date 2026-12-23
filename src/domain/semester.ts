@@ -12,12 +12,18 @@ export function extractYear(name: string): number {
   return match ? Number(match[0]) : 0
 }
 
-export function seasonValue(name: string): number {
+export function seasonOf(name: string): Season | null {
   const lower = name.toLowerCase()
-  if (lower.includes('spring') || lower.includes('אביב')) return 1
-  if (lower.includes('summer') || lower.includes('קיץ')) return 2
-  if (lower.includes('winter') || lower.includes('חורף')) return 3
-  return 0
+  if (lower.includes('spring') || lower.includes('אביב')) return 'Spring'
+  if (lower.includes('summer') || lower.includes('קיץ')) return 'Summer'
+  if (lower.includes('winter') || lower.includes('חורף')) return 'Winter'
+  return null
+}
+
+/** Chronological rank within a year number (1-3), or 0 for a name without a season. */
+export function seasonValue(name: string): number {
+  const season = seasonOf(name)
+  return season === null ? 0 : SEASON_ORDER.indexOf(season) + 1
 }
 
 export function compareSemesters(a: { name: string }, b: { name: string }): number {
@@ -59,7 +65,7 @@ export function termCode(ref: SemesterRef): string {
 /** A semester's catalog term, from its name when it isn't saved; null when neither tells. */
 export function semesterTerm(semester: Pick<Semester, 'name' | 'term'>): string | null {
   if (semester.term) return semester.term
-  const season = ([null, 'Spring', 'Summer', 'Winter'] as const)[seasonValue(semester.name)]
+  const season = seasonOf(semester.name)
   const year = extractYear(semester.name)
   return season && year ? termCode({ season, year }) : null
 }
@@ -78,8 +84,11 @@ export function createSemester(name: string, id: string): Semester {
   return semesterSchema.parse({ id, name })
 }
 
-/** Chronological order of the seasons within one Technion academic year. */
-export const SEASON_ORDER: readonly Season[] = ['Winter', 'Spring', 'Summer']
+/**
+ * Chronological order of the seasons that share a year number. "Winter 2024"
+ * runs from autumn 2024 into 2025, so it comes after Spring and Summer 2024.
+ */
+export const SEASON_ORDER: readonly Season[] = ['Spring', 'Summer', 'Winter']
 
 export interface SemesterRef {
   season: Season
@@ -102,4 +111,36 @@ export function buildSemesterRange(start: SemesterRef, end: SemesterRef): Semest
     out.push({ season: SEASON_ORDER[ord % 3]!, year: Math.floor(ord / 3) })
   }
   return out
+}
+
+/** [from, to] as month and day; winter ends in the year after it starts. */
+const SEASON_BOUNDS: Record<Season, [from: [number, number], to: [number, number]]> = {
+  Winter: [
+    [10, 1],
+    [3, 31],
+  ],
+  Spring: [
+    [3, 1],
+    [8, 31],
+  ],
+  Summer: [
+    [7, 15],
+    [10, 31],
+  ],
+}
+
+/**
+ * Whether a semester can be holding classes, judging by its name. The bounds are
+ * wide, because the Technion moves its dates, so they only rule out a semester
+ * that is clearly over or not close yet. A name without a season and a year
+ * says nothing, and counts as running.
+ */
+export function semesterPhase(name: string, now: Date): 'before' | 'running' | 'over' {
+  const season = seasonOf(name)
+  const year = extractYear(name)
+  if (season === null || year === 0) return 'running'
+  const [from, to] = SEASON_BOUNDS[season]
+  if (now < new Date(year, from[0] - 1, from[1])) return 'before'
+  const endYear = season === 'Winter' ? year + 1 : year
+  return now < new Date(endYear, to[0] - 1, to[1] + 1) ? 'running' : 'over'
 }

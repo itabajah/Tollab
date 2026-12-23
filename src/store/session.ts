@@ -68,6 +68,11 @@ export interface Session {
   renameProfile: (id: string, name: string) => Result
   deleteProfile: (id: string) => void
   switchProfile: (id: string) => void
+  /**
+   * Changes a profile's data whether or not it is still the active one, for work
+   * that takes a while. Returns false when the profile no longer exists.
+   */
+  updateProfile: (id: string, change: (data: AppData) => AppData) => boolean
   importProfile: (parsed: ParsedImport) => { profileId: string; name: string }
   buildExport: () => ExportFileV3
   /**
@@ -365,6 +370,31 @@ export function createSession(options: SessionOptions): Session {
       writePending()
       activateProfile(id, openProfile(id))
       onDirty?.() // active-profile change is part of the synced payload
+    },
+
+    updateProfile(id, change) {
+      if (id === profilesStore.getState().activeProfileId) {
+        const data = appStore.getState().data
+        const next = change(data)
+        if (next === data) return true
+        appStore.getState().setData(next)
+        appStore.getState().touch()
+        return true
+      }
+      reloadRegistry()
+      const stored = inspectProfile(storage, id)
+      if (stored.status !== 'ok' || !profilesStore.getState().profiles.some((p) => p.id === id)) {
+        return false
+      }
+      const next = change(stored.data)
+      if (next === stored.data) return true
+      const lastModified = now().toISOString()
+      const saved = persist(() => {
+        saveProfileData(storage, id, { ...next, lastModified }, lastModified)
+        return true
+      })
+      onDirty?.()
+      return saved === true
     },
 
     importProfile(parsed) {

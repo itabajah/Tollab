@@ -2,7 +2,7 @@ import {
   runIcsImport,
   runCatalogEnrichment,
   runBatchIcsImport,
-  fetchTechnionCatalog,
+  createCatalogSource,
   enrichSemesterCourses,
   deriveIcsBaseUrl,
   icsFileName,
@@ -215,13 +215,13 @@ describe('runBatchIcsImport', () => {
     ].join('\r\n')
 
   it('imports each semester in the range into its own semester, skipping 404s', async () => {
-    // Range Winter 2024 → Summer 2024 = 3 semesters; spring-2024 404s (skipped).
+    // Range Winter 2024 → Summer 2025 = 3 semesters; spring-2025 404s (skipped).
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('spring-2024')) return new Response('', { status: 404 })
+      if (url.includes('spring-2025')) return new Response('', { status: 404 })
       if (url.includes('winter-2024-2025'))
         return new Response(ICS_FOR('קורס חורף'), { status: 200 })
-      if (url.includes('summer-2024')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
+      if (url.includes('summer-2025')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
       return new Response('', { status: 404 })
     })
 
@@ -229,28 +229,28 @@ describe('runBatchIcsImport', () => {
       baseData(),
       'https://cheesefork.cf/ical/winter-2024-2025.ics',
       { season: 'Winter', year: 2024 },
-      { season: 'Summer', year: 2024 },
+      { season: 'Summer', year: 2025 },
       { semesterName: '', nowIso: NOW, fetchImpl, delayFn: async () => {} },
     )
 
-    expect(result.imported.map((i) => i.name)).toEqual(['Winter 2024-2025', 'Summer 2024'])
-    expect(result.skipped).toEqual(['Spring 2024'])
+    expect(result.imported.map((i) => i.name)).toEqual(['Winter 2024-2025', 'Summer 2025'])
+    expect(result.skipped).toEqual(['Spring 2025'])
     expect(result.data.semesters.map((s) => s.name).sort()).toEqual([
-      'Summer 2024',
+      'Summer 2025',
       'Winter 2024-2025',
     ])
   })
 
   it('skips a semester whose ICS fetches but is empty (no blank semester created)', async () => {
-    // Spring 2024 fetches 200 OK but has no events — it must be skipped, not
+    // Spring 2025 fetches 200 OK but has no events — it must be skipped, not
     // turned into an empty semester.
     const EMPTY_ICS = ['BEGIN:VCALENDAR', 'END:VCALENDAR'].join('\r\n')
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.includes('winter-2024-2025'))
         return new Response(ICS_FOR('קורס חורף'), { status: 200 })
-      if (url.includes('spring-2024')) return new Response(EMPTY_ICS, { status: 200 })
-      if (url.includes('summer-2024')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
+      if (url.includes('spring-2025')) return new Response(EMPTY_ICS, { status: 200 })
+      if (url.includes('summer-2025')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
       return new Response('', { status: 404 })
     })
 
@@ -258,14 +258,14 @@ describe('runBatchIcsImport', () => {
       baseData(),
       'https://cheesefork.cf/ical/winter-2024-2025.ics',
       { season: 'Winter', year: 2024 },
-      { season: 'Summer', year: 2024 },
+      { season: 'Summer', year: 2025 },
       { semesterName: '', nowIso: NOW, fetchImpl, delayFn: async () => {} },
     )
 
-    expect(result.imported.map((i) => i.name)).toEqual(['Winter 2024-2025', 'Summer 2024'])
-    expect(result.skipped).toEqual(['Spring 2024'])
+    expect(result.imported.map((i) => i.name)).toEqual(['Winter 2024-2025', 'Summer 2025'])
+    expect(result.skipped).toEqual(['Spring 2025'])
     expect(result.data.semesters.map((s) => s.name).sort()).toEqual([
-      'Summer 2024',
+      'Summer 2025',
       'Winter 2024-2025',
     ])
   })
@@ -275,8 +275,8 @@ describe('runBatchIcsImport', () => {
       const url = String(input)
       if (url.includes('winter-2024-2025'))
         return new Response(ICS_FOR('קורס חורף'), { status: 200 })
-      if (url.includes('summer-2024')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
-      return new Response('', { status: 404 }) // spring-2024 + catalog
+      if (url.includes('summer-2025')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
+      return new Response('', { status: 404 }) // spring-2025 + catalog
     })
     const seen: BatchProgress[] = []
 
@@ -284,7 +284,7 @@ describe('runBatchIcsImport', () => {
       baseData(),
       'https://cheesefork.cf/ical/winter-2024-2025.ics',
       { season: 'Winter', year: 2024 },
-      { season: 'Summer', year: 2024 },
+      { season: 'Summer', year: 2025 },
       {
         semesterName: '',
         nowIso: NOW,
@@ -317,8 +317,8 @@ describe('runBatchIcsImport', () => {
       runBatchIcsImport(
         baseData(),
         'https://cheesefork.cf/ical/winter-2024-2025.ics',
-        { season: 'Summer', year: 2025 },
         { season: 'Winter', year: 2025 },
+        { season: 'Summer', year: 2025 },
         {
           semesterName: '',
           nowIso: NOW,
@@ -335,7 +335,7 @@ describe('runBatchIcsImport', () => {
       if (url.includes('courses_')) return new Response(CATALOG_COURSES, { status: 200 })
       if (url.includes('winter-2024-2025'))
         return new Response(ICS_FOR('234247 - אלגוריתמים 1'), { status: 200 })
-      if (url.includes('summer-2024')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
+      if (url.includes('summer-2025')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
       return new Response('', { status: 404 })
     })
 
@@ -343,7 +343,7 @@ describe('runBatchIcsImport', () => {
       baseData(),
       'https://cheesefork.cf/ical/winter-2024-2025.ics',
       { season: 'Winter', year: 2024 },
-      { season: 'Summer', year: 2024 },
+      { season: 'Summer', year: 2025 },
       { semesterName: '', nowIso: NOW, fetchImpl, delayFn: async () => {} },
     )
 
@@ -498,17 +498,73 @@ describe('runCatalogEnrichment', () => {
   })
 })
 
-describe('fetchTechnionCatalog', () => {
-  it('merges every listed semester file into one map', async () => {
-    const catalog = await fetchTechnionCatalog({ fetchImpl: enrichmentFetch('') })
-    expect(catalog.get('234247')?.lecturer).toBe('פרופ׳ כהן')
-    expect(catalog.get('234247')?.syllabus).toBe('תיאור הקורס')
+describe('createCatalogSource', () => {
+  it('merges the listed semesters, downloading each file once', async () => {
+    const fetchImpl = enrichmentFetch('')
+    const source = createCatalogSource({ fetchImpl })
+    expect((await source.recent()).get('234247')?.lecturer).toBe('פרופ׳ כהן')
+    await source.recent()
+    expect((await source.term({ year: 2025, semester: 200 })).get('234247')?.points).toBe('3.0')
+    expect(fetchImpl).toHaveBeenCalledTimes(2) // the index and one semester
   })
 
-  it('returns an empty catalog (never throws) when the index is unreachable', async () => {
+  it('is empty (never throws) when the server is unreachable', async () => {
     const fetchImpl = vi.fn(async () => new Response('', { status: 500 }))
-    const catalog = await fetchTechnionCatalog({ fetchImpl })
-    expect(catalog.size).toBe(0)
+    const source = createCatalogSource({ fetchImpl })
+    expect((await source.recent()).size).toBe(0)
+    expect((await source.term({ year: 2025, semester: 200 })).size).toBe(0)
+  })
+})
+
+describe('exam dates', () => {
+  const entry = (moedA: string) =>
+    JSON.stringify([
+      {
+        general: {
+          'מספר מקצוע': '234247',
+          'שם מקצוע': 'אלגוריתמים 1',
+          נקודות: '3.0',
+          'מועד א': moedA,
+        },
+      },
+    ])
+  /** Serves the given catalog files; Winter 2026-2027 is the only one listed as recent. */
+  const files = (byTerm: Record<string, string>) =>
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('last_semesters')) {
+        return new Response(JSON.stringify([{ year: 2026, semester: 200 }]), { status: 200 })
+      }
+      const term = /courses_(\d+_\d+)/.exec(url)?.[1] ?? ''
+      const body = byTerm[term]
+      return body ? new Response(body, { status: 200 }) : new Response('', { status: 404 })
+    })
+  const enrichIn = async (semester: string, byTerm: Record<string, string>) => {
+    const data = appDataSchema.parse({
+      semesters: [{ id: 's1', name: semester, courses: [createCourse(input, 'colorful')] }],
+      settings: {},
+      lastModified: NOW,
+    })
+    const result = await runCatalogEnrichment(data, 's1', {
+      fetchImpl: files(byTerm),
+      nowIso: NOW,
+    })
+    return result.data.semesters[0]!.courses[0]!
+  }
+
+  it('come from the catalog of the semester itself', async () => {
+    const byTerm = { '2024_200': entry('09-02-2025 09:00'), '2026_200': entry('02-02-2027') }
+    expect((await enrichIn('Winter 2024-2025', byTerm)).exams.moedA).toBe('2025-02-09')
+    expect((await enrichIn('חורף 2026-2027', byTerm)).exams.moedA).toBe('2027-02-02')
+  })
+
+  it('stay empty when only another semester has the course, but its details are used', async () => {
+    const byTerm = { '2026_200': entry('02-02-2027') }
+    for (const semester of ['Winter 2024-2025', 'Exchange semester']) {
+      const course = await enrichIn(semester, byTerm)
+      expect(course.points).toBe('3.0')
+      expect(course.exams).toMatchObject({ moedA: '', moedB: '' })
+    }
   })
 })
 
@@ -542,7 +598,12 @@ describe('enrichSemesterCourses', () => {
   }
 
   it('fills empty fields (including syllabus) from a pre-fetched catalog', () => {
-    const result = enrichSemesterCourses(withCourse(), 's1', catalog, NOW)
+    const result = enrichSemesterCourses(
+      withCourse(),
+      's1',
+      { term: catalog, others: new Map() },
+      NOW,
+    )
     const course = result.data.semesters[0]!.courses[0]!
     expect(course.points).toBe('3.0')
     expect(course.syllabus).toBe('תיאור הקורס')
@@ -551,14 +612,14 @@ describe('enrichSemesterCourses', () => {
 
   it('is a no-op by reference when the semester is missing', () => {
     const data = withCourse()
-    const result = enrichSemesterCourses(data, 'nope', catalog, NOW)
+    const result = enrichSemesterCourses(data, 'nope', { term: catalog, others: new Map() }, NOW)
     expect(result.data).toBe(data)
     expect(result.updatedCount).toBe(0)
   })
 
   it('is a no-op by reference for an empty catalog', () => {
     const data = withCourse()
-    const result = enrichSemesterCourses(data, 's1', new Map(), NOW)
+    const result = enrichSemesterCourses(data, 's1', { term: new Map(), others: new Map() }, NOW)
     expect(result.data).toBe(data)
     expect(result.updatedCount).toBe(0)
   })

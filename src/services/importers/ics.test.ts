@@ -98,12 +98,9 @@ describe('parseIcs — cheesefork fixture', () => {
     })
   })
 
-  it('applies an exam via partial name match in a second pass', () => {
-    // Exam summary says "מבוא למערכות"; the course is "מבוא למערכות הפעלה".
-    expect(courseByName(courses, 'מבוא למערכות הפעלה').exams).toEqual({
-      moedA: '2026-07-03',
-      moedB: '',
-    })
+  it('does not give a course the exam of a course whose name is part of its own', () => {
+    // The exam is of "מבוא למערכות"; the schedule only has "מבוא למערכות הפעלה".
+    expect(courseByName(courses, 'מבוא למערכות הפעלה').exams).toEqual({ moedA: '', moedB: '' })
   })
 
   it('reconstructs a course name folded across lines', () => {
@@ -229,13 +226,44 @@ describe('parseIcs — event filtering', () => {
   })
 })
 
+describe('parseIcs — the format Cheesefork exports', () => {
+  it('reads weekly events whose type carries a lesson number', () => {
+    const weekly = (summary: string, day: string, from: string, to: string) =>
+      vevent(
+        `SUMMARY;LANGUAGE=en-us:${summary}`,
+        `DTSTART;TZID=Asia/Jerusalem:${day}T${from}`,
+        `DTEND;TZID=Asia/Jerusalem:${day}T${to}`,
+        'RRULE:FREQ=WEEKLY;UNTIL=20270201T000000',
+        'EXDATE;TZID=Asia/Jerusalem:20261206T103000',
+        'LOCATION:טאוב 2',
+      )
+    const { courses } = parseIcs(
+      ics([
+        ...weekly('הרצאה 10 - פיסיקה 1', '20261101', '103000', '123000'),
+        ...weekly('תרגול 11 - פיסיקה 1', '20261103', '143000', '153000'),
+        ...weekly('מעבדה 12 - מעבדה לפיסיקה 1', '20261104', '083000', '103000'),
+      ]),
+    )
+    expect(courses.map((c) => [c.name, c.schedule])).toEqual([
+      [
+        'פיסיקה 1',
+        [
+          { day: 0, start: '10:30', end: '12:30' },
+          { day: 2, start: '14:30', end: '15:30' },
+        ],
+      ],
+      ['מעבדה לפיסיקה 1', [{ day: 3, start: '08:30', end: '10:30' }]],
+    ])
+  })
+})
+
 describe('parseIcs — exam events', () => {
-  it('handles a moed A summary without a dash via partial matching', () => {
+  it('handles a moed A summary without a dash', () => {
     const text = ics([
-      ...vevent('SUMMARY:הרצאה - אלגברה 1מ', 'DTSTART:20260315T103000', 'DTEND:20260315T123000'),
+      ...vevent('SUMMARY:הרצאה - אלגברה', 'DTSTART:20260315T103000', 'DTEND:20260315T123000'),
       ...vevent('SUMMARY:מועד א אלגברה', 'DTSTART:20260710'),
     ])
-    expect(courseByName(parseIcs(text).courses, 'אלגברה 1מ').exams.moedA).toBe('2026-07-10')
+    expect(courseByName(parseIcs(text).courses, 'אלגברה').exams.moedA).toBe('2026-07-10')
   })
 
   it('handles a moed B summary with a Hebrew geresh', () => {
@@ -269,12 +297,12 @@ describe('parseIcs — exam events', () => {
     expect(courseByName(parseIcs(text).courses, 'קורס').exams).toEqual({ moedA: '', moedB: '' })
   })
 
-  it('matches partially when the exam name contains the course name', () => {
+  it('does not match when the exam name only contains the course name', () => {
     const text = ics([
       ...vevent('SUMMARY:הרצאה - חשבון 1', 'DTSTART:20260315T103000', 'DTEND:20260315T123000'),
       ...vevent('SUMMARY:מועד א - חשבון 1 למדעי המחשב', 'DTSTART:20260701'),
     ])
-    expect(courseByName(parseIcs(text).courses, 'חשבון 1').exams.moedA).toBe('2026-07-01')
+    expect(courseByName(parseIcs(text).courses, 'חשבון 1').exams.moedA).toBe('')
   })
 
   it('treats a moed summary with an unparseable DTSTART as a regular event', () => {

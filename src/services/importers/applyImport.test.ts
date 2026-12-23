@@ -1,6 +1,6 @@
 import icsFixture from './__fixtures__/cheesefork.ics?raw'
 import { appDataSchema, type AppData } from '@/domain/model'
-import { applyImportedCourses, reconcileImport } from './applyImport'
+import { applyImportedCourses, reconcileImport, removeOutdatedTimes } from './applyImport'
 import { parseIcs, type ImportedCourse } from './ics'
 
 const NOW = '2026-07-05T10:00:00.000Z'
@@ -71,6 +71,7 @@ describe('applyImportedCourses — semesters', () => {
       createdSemester: true,
       createdCourses: [],
       updatedCourses: [],
+      outdatedTimes: [],
     })
     expect(result.data.semesters[0]?.courses).toEqual([])
     expect(result.data.lastModified).toBe(NOW)
@@ -114,6 +115,20 @@ describe('applyImportedCourses — creating courses', () => {
     expect(course?.id).toBeTruthy()
     expect(course?.recordings.tabs.map((t) => t.id)).toEqual(['lectures', 'tutorials'])
     expect(result.report.createdCourses).toEqual(['אלגוריתמים 1'])
+  })
+
+  it('imports a course with more lecturers and rooms than fit in the field', () => {
+    const many = Array.from({ length: 30 }, (_, i) => `פרופ׳ ישראל ישראלי ${i}`)
+    const imported = [
+      makeImported({ name: 'קורס גדול', lecturers: many, locations: many }),
+      makeImported({ name: 'קורס רגיל' }),
+    ]
+    const courses = applyImportedCourses(makeData(), 'Spring 2026', imported, NOW).data.semesters[0]
+      ?.courses
+    expect(courses?.map((c) => c.name)).toEqual(['קורס גדול', 'קורס רגיל'])
+    expect(courses?.[0]?.lecturer).toMatch(/ישראלי \d+$/)
+    expect(courses?.[0]?.lecturer.length).toBeLessThanOrEqual(200)
+    expect(courses?.[0]?.location.length).toBeLessThanOrEqual(200)
   })
 
   it('extracts a leading 6-8 digit number prefix from the name', () => {
@@ -206,6 +221,7 @@ describe('applyImportedCourses — merging into existing courses', () => {
       createdSemester: false,
       createdCourses: [],
       updatedCourses: [],
+      outdatedTimes: [],
     })
     // Reference-equal so reconcileImport treats the semester as unchanged and a
     // concurrent remote edit that synced in during the fetch isn't reverted.
@@ -241,16 +257,36 @@ describe('applyImportedCourses — merging into existing courses', () => {
     expect(result.report.updatedCourses).toEqual(['234247 - אלגוריתמים'])
   })
 
-  it('matches when the existing name contains the imported name', () => {
-    const data = makeData([springWith([algoCourse({ name: 'אלגוריתמים 1 מורחב' })])])
-    const imported = makeImported({
-      name: 'אלגוריתמים 1',
-      exams: { moedA: '2026-07-01', moedB: '' },
-    })
-    const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
+  it('keeps courses apart when one name contains the other', () => {
+    const data = makeData([springWith([algoCourse({ name: 'מעבדה לפיסיקה 1' })])])
+    const imported = [
+      makeImported({
+        name: 'פיסיקה 1',
+        schedule: [{ day: 0, start: '10:30', end: '12:30' }],
+        exams: { moedA: '2026-07-01', moedB: '' },
+      }),
+    ]
+    const result = applyImportedCourses(data, 'Spring 2026', imported, NOW)
 
-    expect(result.data.semesters[0]?.courses).toHaveLength(1)
-    expect(result.report.updatedCourses).toEqual(['אלגוריתמים 1 מורחב'])
+    const courses = result.data.semesters[0]?.courses ?? []
+    expect(courses.map((c) => c.name)).toEqual(['מעבדה לפיסיקה 1', 'פיסיקה 1'])
+    expect(courses[0]).toBe(data.semesters[0]?.courses[0])
+  })
+
+  it('keeps courses apart when they share a name but not a number', () => {
+    const data = makeData([springWith([algoCourse({ name: 'מערכות הפעלה', number: '02340123' })])])
+    const imported = [makeImported({ name: '01040823 - מערכות הפעלה' })]
+    const result = applyImportedCourses(data, 'Spring 2026', imported, NOW)
+
+    expect(result.data.semesters[0]?.courses.map((c) => c.number)).toEqual(['02340123', '01040823'])
+  })
+
+  it('matches the old and the new form of a course number', () => {
+    const data = makeData([springWith([algoCourse({ name: 'Algorithms', number: '02340247' })])])
+    const imported = [makeImported({ name: '234247 - אלגוריתמים 1' })]
+    const result = applyImportedCourses(data, 'Spring 2026', imported, NOW)
+
+    expect(result.data).toBe(data)
   })
 
   it('never overwrites an existing exam date', () => {
@@ -285,6 +321,36 @@ describe('applyImportedCourses — merging into existing courses', () => {
       { day: 3, start: '14:30', end: '15:30' },
     ])
     expect(result.report.updatedCourses).toEqual(['אלגוריתמים 1'])
+  })
+
+  it('reports the old time of a class that moved, and removes it on request', () => {
+    const typedIn = { day: 4, start: '16:00', end: '17:00' }
+    const moved = { day: 0, start: '10:30', end: '12:30' }
+    const now = { day: 1, start: '08:30', end: '10:30' }
+    const other = algoCourse({ id: 'c2', name: 'Not in the file', schedule: [moved] })
+    const data = makeData([springWith([algoCourse({ schedule: [moved, typedIn] }), other])])
+    const imported = makeImported({ name: 'אלגוריתמים 1', schedule: [now] })
+    const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
+
+    expect(result.data.semesters[0]?.courses[0]?.schedule).toMatchObject([moved, typedIn, now])
+    expect(result.report.outdatedTimes.map((o) => [o.courseId, o.slot])).toMatchObject([
+      ['c1', moved],
+      ['c1', typedIn],
+    ])
+
+    const cleaned = removeOutdatedTimes(result.data, result.report.outdatedTimes.slice(0, 1))
+    expect(cleaned.semesters[0]?.courses.map((c) => c.schedule)).toMatchObject([
+      [typedIn, now],
+      [moved],
+    ])
+  })
+
+  it('does not call class times outdated when the file has none for the course', () => {
+    const schedule = [{ day: 0, start: '10:30', end: '12:30' }]
+    const data = makeData([springWith([algoCourse({ schedule })])])
+    const imported = [makeImported({ name: 'אלגוריתמים 1' })]
+    const result = applyImportedCourses(data, 'Spring 2026', imported, NOW)
+    expect(result.report.outdatedTimes).toEqual([])
   })
 
   it('reports nothing and keeps course identity when nothing changed', () => {
@@ -386,17 +452,17 @@ describe('applyImportedCourses — end-to-end with the ICS fixture', () => {
     expect(systems?.number).toBe('236363')
   })
 
-  it('is a no-op on re-import of unprefixed courses', () => {
+  it('is a no-op on re-import', () => {
     const { courses } = parseIcs(icsFixture)
-    const unprefixed = courses.slice(0, 2)
 
-    const first = applyImportedCourses(makeData(), 'Spring 2026', unprefixed, NOW)
-    const second = applyImportedCourses(first.data, 'Spring 2026', unprefixed, NOW)
+    const first = applyImportedCourses(makeData(), 'Spring 2026', courses, NOW)
+    const second = applyImportedCourses(first.data, 'Spring 2026', courses, NOW)
 
     expect(second.report).toEqual({
       createdSemester: false,
       createdCourses: [],
       updatedCourses: [],
+      outdatedTimes: [],
     })
     expect(second.data.semesters).toEqual(first.data.semesters)
   })
@@ -421,7 +487,7 @@ describe('reconcileImport', () => {
       { id: 'sem2', name: 'Winter 2025-2026', courses: [algoCourse({ id: 'cR', name: 'Remote' })] },
     ])
 
-    const merged = reconcileImport(fresh, snapshot, imported)
+    const merged = reconcileImport(fresh, snapshot, imported, new Date(NOW))
 
     // sem1 carries the import…
     expect(merged.semesters.find((s) => s.id === 'sem1')?.courses.map((c) => c.name)).toEqual([
@@ -450,7 +516,7 @@ describe('reconcileImport', () => {
       { theme: 'dark' },
     )
 
-    const merged = reconcileImport(fresh, snapshot, imported)
+    const merged = reconcileImport(fresh, snapshot, imported, new Date(NOW))
 
     expect(merged.semesters.map((s) => s.name)).toContain('Winter 2025')
     expect(merged.semesters.find((s) => s.id === 'sem1')?.courses.map((c) => c.name)).toEqual([
@@ -459,10 +525,30 @@ describe('reconcileImport', () => {
     expect(merged.settings.theme).toBe('dark')
   })
 
+  it('keeps edits made to the imported semester while the fetch was running', () => {
+    const snapshot = makeData([springWith([algoCourse()])])
+    const imported = applyImportedCourses(
+      snapshot,
+      'Spring 2026',
+      [
+        makeImported({ name: 'אלגוריתמים 1', exams: { moedA: '2026-07-01', moedB: '' } }),
+        makeImported({ name: 'X' }),
+      ],
+      NOW,
+    ).data
+    const fresh = makeData([
+      springWith([algoCourse({ notes: 'typed meanwhile' }), algoCourse({ id: 'c2', name: 'New' })]),
+    ])
+
+    const { courses } = reconcileImport(fresh, snapshot, imported, new Date(NOW)).semesters[0]!
+    expect(courses.map((c) => c.name).sort()).toEqual(['New', 'X', 'אלגוריתמים 1'])
+    expect(courses[0]).toMatchObject({ notes: 'typed meanwhile', exams: { moedA: '2026-07-01' } })
+  })
+
   it('returns the fresh data untouched when the import changed nothing', () => {
     const snapshot = makeData([{ id: 'sem1', name: 'Spring 2026', courses: [] }])
     const fresh = makeData([{ id: 'sem1', name: 'Spring 2026', courses: [] }])
     // imported === snapshot ⇒ no semester differs by reference.
-    expect(reconcileImport(fresh, snapshot, snapshot)).toBe(fresh)
+    expect(reconcileImport(fresh, snapshot, snapshot, new Date(NOW))).toBe(fresh)
   })
 })

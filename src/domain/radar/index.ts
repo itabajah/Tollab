@@ -1,5 +1,6 @@
 import type { Course, Homework } from '@/domain/model'
 import { cssColor } from '@/domain/examMode'
+import { semesterPhase } from '@/domain/semester'
 import { formatYmd } from '@/lib/dates'
 import {
   CLASS_NEAR_BONUS,
@@ -416,12 +417,14 @@ export function buildRadar(ctx: RadarContext): RadarSnapshot {
   const live: Draft[] = []
 
   // 1) Classes: the one running now, the next one today, tomorrow's preview.
-  // Once the exam period is underway the weekly slots no longer describe a
-  // running semester, so nothing is derived from the schedule at all.
-  const examPeriod = isExamPeriodUnderway(semester, now)
-  const { current, next } = examPeriod
-    ? { current: null, next: null }
-    : findCurrentAndNextClass(semester, nowDay, nowMin)
+  // Outside the teaching weeks — in the exam period, or in another part of the
+  // year altogether — nothing is derived from the schedule at all.
+  const phase = semesterPhase(semester.name, now)
+  const teachingEnded = phase === 'over' || isExamPeriodUnderway(semester, now)
+  const teaching = phase === 'running' && !teachingEnded
+  const { current, next } = teaching
+    ? findCurrentAndNextClass(semester, nowDay, nowMin)
+    : { current: null, next: null }
   const hasSchedule = semester.courses.some((course) => course.schedule.length > 0)
   const hwCandidates = unsnoozed(collectHomework(semester, now), (c) => homeworkId(c.course, c.hw))
   // "Free for X" — the gap until the next class, when it's long enough to use.
@@ -434,11 +437,11 @@ export function buildRadar(ctx: RadarContext): RadarSnapshot {
     // The free-time quip only makes sense when there is homework to spend it on.
     live.push(classSignal(next, kind, nowMin, { free: hwCandidates.length > 0 ? free : '' }))
   }
-  if (!examPeriod && !current && !next && hour >= CLASS_TOMORROW_FROM_HOUR) {
+  if (teaching && !current && !next && hour >= CLASS_TOMORROW_FROM_HOUR) {
     const tomorrow = findTomorrowClasses(semester, nowDay)
     if (tomorrow.first) live.push(tomorrowSignal(tomorrow.first, tomorrow.count))
   }
-  if (!hasSchedule && !examPeriod) live.push(setupSignal('no_schedule', 'No class times yet'))
+  if (!hasSchedule && !teachingEnded) live.push(setupSignal('no_schedule', 'No class times yet'))
 
   // 2) Homework: up to two urgent items, a pile nudge, an undated nudge.
   for (const candidate of pickHomework(hwCandidates)) live.push(homeworkSignal(candidate, free))
@@ -490,10 +493,10 @@ export function buildRadar(ctx: RadarContext): RadarSnapshot {
   else if (weekend) calm.push(calmSignal('weekend', 'WEEKEND', 'Weekend mode'))
   else if (hour >= 5 && hour < 10) calm.push(calmSignal('morning', 'AM', 'Good morning'))
 
-  // Both of these describe the teaching week, so they say nothing useful once
-  // the exam period has started.
-  const classToday = !examPeriod && hasClassOn(semester, nowDay)
-  if (!examPeriod && hasSchedule && !classToday && !late) {
+  // Both of these describe the teaching week, so they say nothing useful
+  // outside of it.
+  const classToday = teaching && hasClassOn(semester, nowDay)
+  if (teaching && hasSchedule && !classToday && !late) {
     calm.push(calmSignal('no_classes_today', 'FREE', 'No classes today'))
   }
   if (classToday && !current && !next && !late) {

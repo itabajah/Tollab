@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   collectWeekEvents,
+  gridForWeek,
   gridRowCount,
   hourLabels,
   layoutWeek,
@@ -49,31 +50,27 @@ export function WeekCalendar({ now: nowProp }: { now?: Date }) {
   // Calendar all-day events deep-link into the course dialog: a homework chip
   // opens the Homework tab on that item, an exam chip opens Details on that moed.
   const openEvent = (event: WeekEvent) => {
-    if (event.kind === 'homework' && event.homeworkId) {
+    if (event.kind === 'homework') {
       openCourse({
         courseId: event.courseId,
         tab: 'homework',
-        highlight: { kind: 'homework', id: event.homeworkId },
+        highlight: { kind: 'homework', id: event.id },
       })
-    } else if (event.kind === 'exam' && event.moed) {
+    } else if (event.courseId !== null && event.moed !== null) {
       openCourse({
         courseId: event.courseId,
         tab: 'details',
         highlight: { kind: 'exam', moed: event.moed },
       })
-    } else {
-      openCourse({ courseId: event.courseId })
     }
   }
 
-  const cfg: GridConfig =
-    singleDay && isMobile
-      ? { ...semester.calendarSettings, visibleDays: [now.getDay()] }
-      : semester.calendarSettings
+  const week = gridForWeek(semester, now)
+  const cfg: GridConfig = singleDay && isMobile ? { ...week, visibleDays: [now.getDay()] } : week
   const visibleDays = cfg.visibleDays
 
   const slots = layoutWeek(semester.courses, cfg)
-  const events = collectWeekEvents(semester.courses, now, cfg)
+  const events = collectWeekEvents(semester, now, cfg)
   const indicator = nowIndicator(now, cfg)
   const rowCount = gridRowCount(cfg)
   const labels = hourLabels(cfg)
@@ -269,37 +266,47 @@ function AllDayRow({
           {events
             .filter((e) => e.day === day)
             .map((event) => (
-              <button
-                key={`${event.kind}-${event.courseId}-${event.moed ?? event.homeworkId}`}
-                type="button"
-                onClick={() => onOpenEvent(event)}
-                className="flex items-center gap-1 truncate rounded-control border-l-2 px-1 py-0.5 text-left text-[9px] text-ink transition-[filter] duration-150 hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                style={{
-                  borderColor:
-                    event.kind === 'exam' ? 'var(--error-border)' : 'var(--success-border)',
-                  backgroundColor: event.kind === 'exam' ? 'var(--error-bg)' : 'var(--success-bg)',
-                  textDecoration: event.completed ? 'line-through' : undefined,
-                }}
-                title={
-                  event.kind === 'exam'
-                    ? event.title
-                    : `${isolate(event.courseName)}: ${isolate(event.title)}`
+              <AllDayChip
+                key={`${event.kind}-${event.id}`}
+                event={event}
+                onOpen={
+                  // An exam added by hand has no course to open.
+                  event.courseId === null ? undefined : () => onOpenEvent(event)
                 }
-              >
-                {event.kind === 'homework' ? (
-                  <span
-                    aria-hidden="true"
-                    className="size-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: event.color }}
-                  />
-                ) : null}
-                <span className="truncate">
-                  {event.kind === 'exam' ? `! ${event.title}` : event.title}
-                </span>
-              </button>
+              />
             ))}
         </div>
       ))}
     </div>
+  )
+}
+
+function AllDayChip({ event, onOpen }: { event: WeekEvent; onOpen: (() => void) | undefined }) {
+  const isExam = event.kind === 'exam'
+  const Tag = onOpen ? 'button' : 'div'
+  return (
+    <Tag
+      {...(onOpen ? { type: 'button' as const, onClick: onOpen } : {})}
+      className={cn(
+        'flex items-center gap-1 truncate rounded-control border-l-2 px-1 py-0.5 text-left text-[9px] text-ink',
+        onOpen &&
+          'transition-[filter] duration-150 hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+      )}
+      style={{
+        borderColor: isExam ? 'var(--error-border)' : 'var(--success-border)',
+        backgroundColor: isExam ? 'var(--error-bg)' : 'var(--success-bg)',
+        textDecoration: !isExam && event.completed ? 'line-through' : undefined,
+      }}
+      title={isExam ? event.title : `${isolate(event.courseName)}: ${isolate(event.title)}`}
+    >
+      {isExam ? null : (
+        <span
+          aria-hidden="true"
+          className="size-1.5 shrink-0 rounded-full"
+          style={{ backgroundColor: event.color }}
+        />
+      )}
+      <span className="truncate">{isExam ? `! ${event.title}` : event.title}</span>
+    </Tag>
   )
 }

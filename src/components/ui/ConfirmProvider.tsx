@@ -19,6 +19,8 @@ import { Field, Input } from './Field'
 export interface ConfirmOptions {
   title: string
   message: string
+  /** What the question is about, one line each. */
+  items?: string[]
   description?: string
   confirmLabel?: string
   cancelLabel?: string
@@ -129,6 +131,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           title={confirmState.title}
         >
           <p className="text-sm text-ink">{confirmState.message}</p>
+          {confirmState.items ? (
+            <ul className="mt-2 flex max-h-48 list-disc flex-col gap-1 overflow-y-auto ps-5 text-sm text-ink">
+              {confirmState.items.map((item, i) => (
+                <li key={i}>{item}</li>
+              ))}
+            </ul>
+          ) : null}
           {confirmState.description ? (
             <p className="mt-2 text-xs text-ink-muted">{confirmState.description}</p>
           ) : null}
