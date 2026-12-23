@@ -52,6 +52,7 @@ export function WeekGrid({
   compact?: boolean
 }) {
   const narrow = useMediaQuery('(max-width: 767.98px)')
+  const halfTooNarrow = useMediaQuery('(max-width: 1279.98px)') || compact
   const sunday = weekRangeFor(weekOf).start
   const semester = inWeek(whole, sunday)
   const base = gridForWeek(semester, weekOf)
@@ -139,6 +140,7 @@ export function WeekGrid({
               slot={slot}
               narrow={narrow}
               small={narrow || compact}
+              upright={halfTooNarrow}
               // How many lines of text fit, after padding and the room.
               lines={Math.max(1, Math.floor(((slot.rowSpan / ROWS_PER_HOUR) * hour - 26) / 17))}
             />
@@ -164,11 +166,14 @@ function ClassBlock({
   slot,
   narrow,
   small,
+  upright: uprightWhenShared,
   lines,
 }: {
   slot: PositionedSlot
   narrow: boolean
   small: boolean
+  /** Whether a class that shares its hours is too narrow for whole words. */
+  upright: boolean
   lines: number
 }) {
   const type = slot.type === 'other' ? '' : CLASS_TYPE_NAMES[slot.type]
@@ -178,7 +183,7 @@ function ClassBlock({
   const shared = slot.laneCount > 1
   const longWord = slot.courseName.split(/\s+/).some((word) => word.length > PHONE_WORD_MAX)
   // Too narrow for whole words across, so the name runs along the block instead.
-  const upright = narrow && (shared || (longWord && lines > 3))
+  const upright = shared ? uprightWhenShared : narrow && longWord && lines > 3
   return (
     <a
       href={courseHref(slot.courseId)}
