@@ -4,7 +4,6 @@ import {
   dayColumnIndex,
   gridForWeek,
   gridRowCount,
-  hasWeekEvents,
   hourLabels,
   layoutWeek,
   nowIndicator,
@@ -23,6 +22,9 @@ function makeCourse(overrides: Record<string, unknown> = {}): Course {
     ...overrides,
   })
 }
+
+const semesterWith = (...courses: Course[]) =>
+  semesterSchema.parse({ id: 's1', name: 'Summer 2026', courses })
 
 // 2026-07-01 is a Wednesday (day 3); its week is Sun 2026-06-28 .. Sat 2026-07-04.
 const wednesday = (h: number, m: number) => new Date(2026, 6, 1, h, m)
@@ -77,9 +79,6 @@ describe('dayColumnIndex', () => {
 })
 
 describe('gridForWeek', () => {
-  const semesterWith = (...courses: Course[]) =>
-    semesterSchema.parse({ id: 's1', name: 'Summer 2026', courses })
-
   it('is the settings when everything fits them', () => {
     const semester = semesterWith(
       makeCourse({ schedule: [{ day: 3, start: '08:00', end: '20:00' }] }),
@@ -427,7 +426,7 @@ describe('collectWeekEvents', () => {
         { id: 'hw3', title: 'No due date', dueDate: '' },
       ],
     })
-    expect(collectWeekEvents([course], now, cfg)).toEqual([
+    expect(collectWeekEvents(semesterWith(course), now, cfg)).toEqual([
       {
         day: 3,
         column: 3,
@@ -438,7 +437,7 @@ describe('collectWeekEvents', () => {
         color: '#0000ff',
         title: 'Problem set 3',
         completed: true,
-        homeworkId: 'hw1',
+        id: 'hw1',
       },
     ])
   })
@@ -450,7 +449,7 @@ describe('collectWeekEvents', () => {
       color: '#123456',
       exams: { moedA: '2026-06-29', moedB: '2026-07-02' },
     })
-    const events = collectWeekEvents([course], now, cfg)
+    const events = collectWeekEvents(semesterWith(course), now, cfg)
     expect(events).toEqual([
       {
         day: 1,
@@ -461,7 +460,7 @@ describe('collectWeekEvents', () => {
         courseName: 'Algorithms',
         color: '#123456',
         title: 'Algorithms Moed A',
-        completed: false,
+        id: 'algo:A',
         moed: 'A',
       },
       {
@@ -473,7 +472,7 @@ describe('collectWeekEvents', () => {
         courseName: 'Algorithms',
         color: '#123456',
         title: 'Algorithms Moed B',
-        completed: false,
+        id: 'algo:B',
         moed: 'B',
       },
     ])
@@ -481,7 +480,7 @@ describe('collectWeekEvents', () => {
 
   it('excludes exams outside the current week and unset exam dates', () => {
     const course = makeCourse({ exams: { moedA: '2026-07-10', moedB: '' } })
-    expect(collectWeekEvents([course], now, cfg)).toEqual([])
+    expect(collectWeekEvents(semesterWith(course), now, cfg)).toEqual([])
   })
 
   it('skips events on days that are not visible', () => {
@@ -490,9 +489,9 @@ describe('collectWeekEvents', () => {
       exams: { moedA: '2026-07-04' },
       homework: [{ id: 'hw1', title: 'Weekend work', dueDate: '2026-07-04' }],
     })
-    expect(collectWeekEvents([course], now, cfg)).toEqual([])
+    expect(collectWeekEvents(semesterWith(course), now, cfg)).toEqual([])
     expect(
-      collectWeekEvents([course], now, { ...cfg, visibleDays: [0, 1, 2, 3, 4, 5, 6] }),
+      collectWeekEvents(semesterWith(course), now, { ...cfg, visibleDays: [0, 1, 2, 3, 4, 5, 6] }),
     ).toHaveLength(2)
   })
 
@@ -510,7 +509,7 @@ describe('collectWeekEvents', () => {
       name: 'Second Course',
       exams: { moedA: '2026-06-29' },
     })
-    const events = collectWeekEvents([hwCourse, examCourse], now, cfg)
+    const events = collectWeekEvents(semesterWith(hwCourse, examCourse), now, cfg)
     expect(events.map((e) => [e.date, e.kind])).toEqual([
       ['2026-06-28', 'homework'],
       ['2026-06-29', 'exam'],
@@ -530,7 +529,7 @@ describe('collectWeekEvents', () => {
       id: 'b',
       homework: [{ id: 'hw3', title: 'Third', dueDate: '2026-06-30' }],
     })
-    const events = collectWeekEvents([a, b], now, cfg)
+    const events = collectWeekEvents(semesterWith(a, b), now, cfg)
     expect(events.map((e) => e.title)).toEqual(['First', 'Second', 'Third'])
   })
 
@@ -538,19 +537,26 @@ describe('collectWeekEvents', () => {
     const course = makeCourse({
       homework: [{ id: 'hw1', title: 'Sunday HW', dueDate: '2026-06-28' }],
     })
-    const events = collectWeekEvents([course], now, { ...cfg, visibleDays: [3, 0] })
+    const events = collectWeekEvents(semesterWith(course), now, { ...cfg, visibleDays: [3, 0] })
     expect(events).toHaveLength(1)
     expect(events[0]).toMatchObject({ day: 0, column: 1 })
   })
 
-  it('omits homeworkId on exams and moed on homework', () => {
-    const course = makeCourse({
-      exams: { moedA: '2026-06-29' },
-      homework: [{ id: 'hw1', title: 'HW', dueDate: '2026-06-30' }],
+  it('follows the exam plan: no hidden exams, and the ones added by hand', () => {
+    const course = makeCourse({ exams: { moedA: '2026-06-29', moedB: '2026-07-02' } })
+    const semester = semesterSchema.parse({
+      ...semesterWith(course),
+      hiddenExamIds: ['c1:A'],
+      customExams: [
+        { id: 'x1', name: 'Physics', label: 'Midterm', date: '2026-06-30', color: '#ff0000' },
+        { id: 'x2', name: 'Driving test', label: '', date: '2026-07-01', color: '#ff0000' },
+      ],
     })
-    const [exam, hw] = collectWeekEvents([course], now, cfg)
-    expect(exam && 'homeworkId' in exam).toBe(false)
-    expect(hw && 'moed' in hw).toBe(false)
+    expect(collectWeekEvents(semester, now, cfg).map((e) => [e.title, e.courseId])).toEqual([
+      ['Physics Midterm', null],
+      ['Driving test', null],
+      ['Algebra Moed B', 'c1'],
+    ])
   })
 
   it('ignores unparseable dates (regex-valid but not a real day)', () => {
@@ -558,35 +564,10 @@ describe('collectWeekEvents', () => {
     const course = makeCourse({
       homework: [{ id: 'hw1', title: 'Broken', dueDate: '2026-13-45' }],
     })
-    expect(collectWeekEvents([course], now, cfg)).toEqual([])
+    expect(collectWeekEvents(semesterWith(course), now, cfg)).toEqual([])
   })
 
   it('returns an empty list for no courses', () => {
-    expect(collectWeekEvents([], now, cfg)).toEqual([])
-  })
-})
-
-describe('hasWeekEvents', () => {
-  const now = wednesday(12, 0)
-
-  it('is true when at least one event falls in the visible week', () => {
-    const course = makeCourse({
-      homework: [{ id: 'hw1', title: 'Due now', dueDate: '2026-07-01' }],
-    })
-    expect(hasWeekEvents([course], now, cfg)).toBe(true)
-  })
-
-  it('is false when there are no events this week', () => {
-    const course = makeCourse({
-      homework: [{ id: 'hw1', title: 'Far away', dueDate: '2026-08-01' }],
-      exams: { moedA: '2026-08-15' },
-    })
-    expect(hasWeekEvents([course], now, cfg)).toBe(false)
-    expect(hasWeekEvents([], now, cfg)).toBe(false)
-  })
-
-  it('is false when the only events fall on hidden days', () => {
-    const course = makeCourse({ exams: { moedA: '2026-07-04' } })
-    expect(hasWeekEvents([course], now, cfg)).toBe(false)
+    expect(collectWeekEvents(semesterWith(), now, cfg)).toEqual([])
   })
 })

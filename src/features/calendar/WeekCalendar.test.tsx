@@ -156,6 +156,22 @@ describe('WeekCalendar', () => {
     expect(screen.getByLabelText('Exam date — Moed A')).toBeInTheDocument()
   })
 
+  it('shows a hand-added exam as plain text, since it has no course to open', () => {
+    setup((s) => {
+      const { data, setData } = s.appStore.getState()
+      const exam = {
+        id: 'x1',
+        name: 'Physics',
+        label: 'Midterm',
+        date: '2026-07-02',
+        color: '#ff0000',
+      }
+      setData({ ...data, semesters: [{ ...data.semesters[0]!, customExams: [exam] }] })
+    })
+    expect(screen.getByText('! Physics Midterm')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Physics/ })).not.toBeInTheDocument()
+  })
+
   it('filters to a single day in mobile day mode', async () => {
     const original = window.matchMedia
     // Report the mobile breakpoint as matching so single-day mode engages.

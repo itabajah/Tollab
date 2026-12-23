@@ -1,5 +1,6 @@
 import type { Course, ScheduleSlot, Semester } from '@/domain/model'
 import type { Moed } from '@/domain/ids'
+import { collectExams } from '@/domain/examMode'
 import { hhmmToMinutes, parseYmd, weekRangeFor } from '@/lib/dates'
 
 /**
@@ -32,7 +33,7 @@ export function gridForWeek(semester: Semester, now: Date): GridConfig {
   const { startHour, endHour, visibleDays } = semester.calendarSettings
   const slots = semester.courses.flatMap((course) => course.schedule)
   const everyDay: GridConfig = { startHour, endHour, visibleDays: [0, 1, 2, 3, 4, 5, 6] }
-  const eventDays = collectWeekEvents(semester.courses, now, everyDay).map((event) => event.day)
+  const eventDays = collectWeekEvents(semester, now, everyDay).map((event) => event.day)
   const hiddenDays = [...slots.map((slot) => slot.day), ...eventDays].filter(
     (day) => !visibleDays.includes(day),
   )
@@ -222,80 +223,71 @@ export function nowIndicator(
   return { column, rowFraction: (minutes - gridStart) / (gridEnd - gridStart) }
 }
 
-export interface WeekEvent {
+interface WeekEventBase {
   day: number
   column: number
   date: string
-  kind: 'homework' | 'exam'
-  courseId: string
-  courseName: string
   color: string
   title: string
-  completed: boolean
-  homeworkId?: string
-  moed?: Moed
 }
 
+export type WeekEvent = WeekEventBase &
+  (
+    | { kind: 'homework'; id: string; courseId: string; courseName: string; completed: boolean }
+    /** `courseId` and `moed` are null for an exam the user added by hand. */
+    | { kind: 'exam'; id: string; courseId: string | null; courseName: string; moed: Moed | null }
+  )
+
 /**
- * Homework due in the current week plus exams (moed A/B) falling in it, on
- * visible days only, sorted by date then kind (exams before homework on the
- * same day; insertion order otherwise).
+ * Homework due in the current week plus the exams of the user's plan falling in
+ * it — the same ones the exam roadmap shows, so hidden exams stay hidden and
+ * custom ones appear. Visible days only, sorted by date then kind (exams before
+ * homework on the same day; insertion order otherwise).
  */
-export function collectWeekEvents(
-  courses: readonly Course[],
-  now: Date,
-  cfg: GridConfig,
-): WeekEvent[] {
+export function collectWeekEvents(semester: Semester, now: Date, cfg: GridConfig): WeekEvent[] {
   const events: WeekEvent[] = []
   const week = weekRangeFor(now)
 
-  const push = (date: string, base: Omit<WeekEvent, 'day' | 'column' | 'date'>) => {
+  /** Where a date sits in this week's grid; null when it doesn't. */
+  const place = (date: string) => {
     const parsed = parseYmd(date)
-    if (!parsed) return
-    if (parsed < week.start || parsed > week.end) return
+    if (!parsed || parsed < week.start || parsed > week.end) return null
     const day = parsed.getDay()
     const column = dayColumnIndex(day, cfg)
-    if (column === null) return
-    events.push({ day, column, date, ...base })
+    return column === null ? null : { day, column, date }
   }
 
-  for (const course of courses) {
-    const common = {
-      courseId: course.id,
-      courseName: course.name,
-      color: course.color,
-    }
+  for (const exam of collectExams(semester)) {
+    const at = place(exam.date)
+    if (!at) continue
+    events.push({
+      ...at,
+      kind: 'exam',
+      id: exam.id,
+      courseId: exam.courseId,
+      courseName: exam.name,
+      color: exam.color,
+      title: exam.label ? `${exam.name} ${exam.label}` : exam.name,
+      moed: exam.moed,
+    })
+  }
+  for (const course of semester.courses) {
     for (const hw of course.homework) {
-      if (!hw.dueDate) continue
-      push(hw.dueDate, {
-        ...common,
+      const at = place(hw.dueDate)
+      if (!at) continue
+      events.push({
+        ...at,
         kind: 'homework',
+        id: hw.id,
+        courseId: course.id,
+        courseName: course.name,
+        color: course.color,
         title: hw.title,
         completed: hw.completed,
-        homeworkId: hw.id,
-      })
-    }
-    for (const moed of ['A', 'B'] as const) {
-      const date = moed === 'A' ? course.exams.moedA : course.exams.moedB
-      if (!date) continue
-      push(date, {
-        ...common,
-        kind: 'exam',
-        title: `${course.name} Moed ${moed}`,
-        completed: false,
-        moed,
       })
     }
   }
 
-  const kindRank = (event: WeekEvent) => (event.kind === 'exam' ? 0 : 1)
-  return events.sort((a, b) => {
-    if (a.date !== b.date) return a.date < b.date ? -1 : 1
-    return kindRank(a) - kindRank(b)
-  })
-}
-
-/** Whether the events row should be shown at all this week. */
-export function hasWeekEvents(courses: readonly Course[], now: Date, cfg: GridConfig): boolean {
-  return collectWeekEvents(courses, now, cfg).length > 0
+  // The sort is stable, so exams stay ahead of homework on the same day.
+  return events.sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1))
 }
