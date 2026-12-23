@@ -28,6 +28,11 @@ export interface SyncEngine {
   stop(): void
   notifyLocalChange(): void
   flush(): Promise<void>
+  /**
+   * Pushes, then reads the cloud again and compares. Resolves with this browser's
+   * data when the cloud holds all of it, and with null when that isn't certain.
+   */
+  confirmInCloud(): Promise<CloudPayload | null>
   /** The user's way out of 'unreadable': keeps a copy of the cloud value, then replaces it. */
   replaceCloud(): Promise<void>
 }
@@ -294,6 +299,17 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     async flush() {
       clearPushTimer()
       if (mayWrite) await push()
+    },
+
+    async confirmInCloud() {
+      clearPushTimer()
+      if (!mayWrite || isOffline()) return null
+      await push()
+      const read = readCloudRecord(await backend.load())
+      if (stopped || read.status !== 'ok') return null
+      const local = host.getLocalPayload()
+      const readable = local.profiles.every((p) => p.data !== null)
+      return readable && samePayload(local, read.record.payload) ? local : null
     },
 
     async replaceCloud() {

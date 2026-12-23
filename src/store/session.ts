@@ -115,7 +115,8 @@ export interface Session {
   reopen: () => void
   /** Silently re-reads profiles, active id and active data from storage (post-sync). */
   refreshFromStorage: () => void
-  flush: () => void
+  /** Saves pending edits now. False when some could not be saved. */
+  flush: () => boolean
   dispose: () => void
 }
 
@@ -601,7 +602,10 @@ export function createSession(options: SessionOptions): Session {
       setDataSilently(unsaved ? mergeAppData(unsaved.base, unsaved.data, stored, now()) : stored)
     },
 
-    flush: writePending,
+    flush() {
+      writePending()
+      return !dirty
+    },
 
     dispose() {
       unsubscribe()

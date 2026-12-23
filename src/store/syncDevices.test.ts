@@ -5,7 +5,7 @@ import type { CloudBackend } from '@/services/sync/backend'
 import { buildCloudRecord } from '@/services/sync/protocol'
 import type { AuthService, AuthUser } from '@/services/firebase/auth'
 import { createMemoryStorage, type StorageLike } from '@/services/storage/localStore'
-import { profileKey } from '@/services/storage/keys'
+import { accountStashKey, profileKey, STORAGE_KEYS, syncBaseKey } from '@/services/storage/keys'
 import { createClass } from '@/domain/course'
 import { courseSchema, examDatesSchema } from '@/domain/model'
 import { applyImport } from '@/services/importers/applyImport'
@@ -55,6 +55,7 @@ function connection(cloud: FakeBackend) {
 
 function device(name: string, cloud: FakeBackend, storage: StorageLike = createMemoryStorage()) {
   let user: AuthUser | null = null
+  let duringSignOut = () => {}
   const listeners = new Set<(u: AuthUser | null) => void>()
   const setUser = (next: AuthUser | null) => {
     user = next
@@ -68,7 +69,10 @@ function device(name: string, cloud: FakeBackend, storage: StorageLike = createM
       return () => listeners.delete(cb)
     },
     signIn: async () => setUser({ uid: 'u1', email: 'me@example.com' }),
-    signOut: async () => setUser(null),
+    signOut: async () => {
+      duringSignOut()
+      setUser(null)
+    },
   }
   const net = connection(cloud)
   let controller: ReturnType<typeof createSyncController> | null = null
@@ -91,7 +95,15 @@ function device(name: string, cloud: FakeBackend, storage: StorageLike = createM
     session.dispose()
     controller.dispose()
   }
-  return { session, controller, storage, close, ...net }
+  return {
+    session,
+    controller,
+    storage,
+    close,
+    firstProfile: session.profilesStore.getState().activeProfileId,
+    beforeSignOut: (run: () => void) => (duringSignOut = run),
+    ...net,
+  }
 }
 
 const semesters = (s: Session) => s.appStore.getState().data.semesters.map((x) => x.name)
@@ -386,5 +398,99 @@ describe('sync between devices', () => {
         'tutorial-11',
       ])
     }
+  })
+
+  describe('disconnecting and removing the data from this computer', () => {
+    /** Every trace of `text` in what the app stored. */
+    const stored = (d: ReturnType<typeof device>, text: string) =>
+      [
+        ...Object.values(STORAGE_KEYS),
+        profileKey(d.firstProfile),
+        syncBaseKey('u1'),
+        accountStashKey('u1'),
+      ].filter((key) => d.storage.getItem(key)?.includes(text))
+
+    async function signedIn() {
+      const cloud = createFakeBackend()
+      const laptop = device('laptop', cloud)
+      laptop.session.appStore.getState().addSemester('Spring 2026')
+      await laptop.controller.signIn()
+      await settle()
+      return { cloud, laptop }
+    }
+
+    it('empties this browser, and the data comes back on the next sign-in', async () => {
+      const { cloud, laptop } = await signedIn()
+      expect(stored(laptop, 'Spring 2026')).not.toEqual([])
+      expect(await laptop.controller.signOutAndForget()).toBe('removed')
+      expect(semesters(laptop.session)).toEqual([])
+      expect(stored(laptop, 'Spring 2026')).toEqual([])
+      await settle()
+      expect(JSON.stringify(await cloud.load())).toContain('Spring 2026')
+
+      await laptop.controller.signIn()
+      await settle()
+      expect(semesters(laptop.session)).toEqual(['Spring 2026'])
+    })
+
+    it('keeps what the next person enters out of the account', async () => {
+      const { cloud, laptop } = await signedIn()
+      await laptop.controller.signOutAndForget()
+      laptop.session.appStore.getState().addSemester('Winter 2030')
+      await settle()
+      expect(JSON.stringify(await cloud.load())).not.toContain('Winter 2030')
+    })
+
+    it('sends an edit made just before it to the cloud first', async () => {
+      const { cloud, laptop } = await signedIn()
+      laptop.session.appStore.getState().addSemester('Summer 2026')
+      expect(await laptop.controller.signOutAndForget()).toBe('removed')
+      expect(JSON.stringify(await cloud.load())).toContain('Summer 2026')
+    })
+
+    it('removes nothing without a connection', async () => {
+      const { laptop } = await signedIn()
+      laptop.goOffline()
+      laptop.session.appStore.getState().addSemester('Summer 2026')
+      const result = laptop.controller.signOutAndForget()
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(await result).toBe('notSynced')
+      expect(laptop.controller.store.getState().userEmail).not.toBeNull()
+      expect(semesters(laptop.session)).toContain('Summer 2026')
+      laptop.goOnline()
+    })
+
+    it('removes nothing when the cloud can’t be read, or an edit can’t be saved', async () => {
+      const { cloud, laptop } = await signedIn()
+      cloud.failNextLoads(1)
+      expect(await laptop.controller.signOutAndForget()).toBe('notSynced')
+
+      const realSet = laptop.storage.setItem.bind(laptop.storage)
+      laptop.storage.setItem = () => {
+        throw new DOMException('quota', 'QuotaExceededError')
+      }
+      laptop.session.appStore.getState().addSemester('Summer 2026')
+      expect(await laptop.controller.signOutAndForget()).toBe('notSynced')
+      laptop.storage.setItem = realSet
+      expect(semesters(laptop.session).sort()).toEqual(['Spring 2026', 'Summer 2026'])
+    })
+
+    it('keeps the data when it changes while signing out', async () => {
+      const { laptop } = await signedIn()
+      laptop.beforeSignOut(() => laptop.session.appStore.getState().addSemester('Summer 2026'))
+      expect(await laptop.controller.signOutAndForget()).toBe('kept')
+      expect(semesters(laptop.session)).toContain('Summer 2026')
+    })
+
+    it('does not throw away a study session that is being timed', async () => {
+      const { laptop } = await signedIn()
+      laptop.session.studyTimer.getState().start({
+        profileId: laptop.firstProfile,
+        semesterId: 's',
+        session: { id: 'x', examId: 'e', date: '2026-07-04', hours: 1 },
+      })
+      expect(await laptop.controller.signOutAndForget()).toBe('timing')
+      expect(semesters(laptop.session)).toEqual(['Spring 2026'])
+    })
   })
 })

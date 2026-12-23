@@ -2,7 +2,8 @@ import type { StorageLike } from '@/services/storage/localStore'
 import type { CloudBackend } from '@/services/sync/backend'
 import { createSyncEngine, type SyncEngine } from '@/services/sync/SyncEngine'
 import type { AuthService } from '@/services/firebase/auth'
-import { claimStorage } from '@/services/storage/accounts'
+import { samePayload, type CloudPayload } from '@/domain/merge'
+import { claimStorage, forgetOwner } from '@/services/storage/accounts'
 import { createStorageSyncHost } from './syncHost'
 import { createSyncStore, type SyncStore } from './syncStore'
 import type { Session } from './session'
@@ -19,6 +20,18 @@ export interface SyncControllerOptions {
   delayFn?: (ms: number) => Promise<void>
 }
 
+export type ForgetResult =
+  | 'removed'
+  /** Still signed in: not everything is in the cloud, or that can't be checked. */
+  | 'notSynced'
+  /** Still signed in: a study session is being timed, which only this browser knows. */
+  | 'timing'
+  /** Signed out, but something changed at the last moment, so the data stayed. */
+  | 'kept'
+
+/** Without a connection, a cloud write waits instead of failing. */
+const CONFIRM_TIMEOUT_MS = 15_000
+
 export interface SyncController {
   store: SyncStore
   notifyLocalChange: () => void
@@ -27,6 +40,11 @@ export interface SyncController {
   prepareSignIn: () => void
   signIn: () => Promise<void>
   signOut: () => Promise<void>
+  /**
+   * Signs out and removes the account's data from this browser, but only when the
+   * cloud is sure to hold all of it. Otherwise nothing is removed.
+   */
+  signOutAndForget: () => Promise<ForgetResult>
   /** Replaces a cloud copy that can't be read with this browser's data. */
   replaceCloud: () => Promise<void>
   dispose: () => void
@@ -78,6 +96,30 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     engine = null
   }
 
+  const confirmInCloud = async (current: SyncEngine): Promise<CloudPayload | null> => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), CONFIRM_TIMEOUT_MS)
+    })
+    try {
+      return await Promise.race([current.confirmInCloud().catch(() => null), timeout])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  const isTiming = () => session.studyTimer.getState().timer !== null
+
+  /** Whether this browser still holds exactly what the cloud was confirmed to hold. */
+  const isUnchanged = (uid: string, confirmed: CloudPayload): boolean => {
+    try {
+      const local = createStorageSyncHost(storage, session, uid).getLocalPayload()
+      return session.flush() && !isTiming() && samePayload(local, confirmed)
+    } catch {
+      return false // another tab switched accounts
+    }
+  }
+
   const unsubscribe = auth.onChange((user) => {
     if (user) {
       store.getState().setUserEmail(user.email)
@@ -114,6 +156,20 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       await startPromise
     },
     signOut: () => auth.signOut(),
+    signOutAndForget: async () => {
+      if (isTiming()) return 'timing'
+      const uid = auth.currentUser()?.uid
+      if (!engine || uid === undefined || !session.flush()) return 'notSynced'
+      const confirmed = await confirmInCloud(engine)
+      if (confirmed === null || !isUnchanged(uid, confirmed)) return 'notSynced'
+      await auth.signOut()
+      // It would take the removal for deletions, and delete the cloud copy too.
+      stopEngine()
+      if (!isUnchanged(uid, confirmed)) return 'kept'
+      forgetOwner(storage)
+      session.reopen()
+      return 'removed'
+    },
     replaceCloud: async () => {
       if (engine) await engine.replaceCloud()
     },

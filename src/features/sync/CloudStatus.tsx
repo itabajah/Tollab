@@ -3,6 +3,8 @@ import { useSyncController, useSyncState } from '@/hooks/syncContext'
 import { useToast } from '@/components/ui/Toast'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Button } from '@/components/ui/Button'
+import { Dialog, DialogActions } from '@/components/ui/Dialog'
+import { useSession } from '@/hooks/session'
 import { cn } from '@/lib/cn'
 
 interface StatusMeta {
@@ -78,6 +80,7 @@ export function CloudStatus() {
   const toast = useToast()
   const confirm = useConfirm()
   const [pending, setPending] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   useEffect(() => controller?.prepareSignIn(), [controller])
 
   if (!controller || status === 'unavailable') {
@@ -129,11 +132,36 @@ export function CloudStatus() {
     setPending(true)
     try {
       await controller.signOut()
-      toast.info('Signed out of cloud sync')
+      setLeaving(false)
+      toast.info('Disconnected. Your data is still on this device.')
     } catch {
       // Mirror connect(): surface a failed sign-out instead of leaving it as an
       // unhandled rejection with no feedback.
       toast.error('Couldn’t sign out — check your connection and try again.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const disconnectAndRemove = async () => {
+    setPending(true)
+    try {
+      const result = await controller.signOutAndForget()
+      if (result === 'notSynced') {
+        toast.error('Nothing was removed: not everything is in the cloud yet.', {
+          description: 'You are still connected. Check your connection and try again.',
+        })
+      } else if (result === 'timing') {
+        toast.error('Nothing was removed: a study session is still being timed.', {
+          description: 'Finish or stop it on the Today screen first.',
+        })
+      } else {
+        setLeaving(false)
+        if (result === 'removed') toast.success('Disconnected, and removed from this device')
+        else toast.error('Disconnected, but your data changed just now, so it was not removed.')
+      }
+    } catch {
+      toast.error('Couldn’t sign out. Nothing was removed. Check your connection and try again.')
     } finally {
       setPending(false)
     }
@@ -166,7 +194,7 @@ export function CloudStatus() {
         </Button>
       ) : null}
       {signedIn ? (
-        <Button variant="secondary" loading={pending} onClick={() => void disconnect()}>
+        <Button variant="secondary" loading={pending} onClick={() => setLeaving(true)}>
           Disconnect
         </Button>
       ) : (
@@ -174,6 +202,60 @@ export function CloudStatus() {
           Sign in with Google
         </Button>
       )}
+      {leaving && signedIn ? (
+        <DisconnectDialog
+          pending={pending}
+          onKeep={() => void disconnect()}
+          onRemove={() => void disconnectAndRemove()}
+          onCancel={() => setLeaving(false)}
+        />
+      ) : null}
     </div>
+  )
+}
+
+function DisconnectDialog({
+  pending,
+  onKeep,
+  onRemove,
+  onCancel,
+}: {
+  pending: boolean
+  onKeep: () => void
+  onRemove: () => void
+  onCancel: () => void
+}) {
+  const hasUnreadable = useSession().unreadableCopies().length > 0
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && !pending && onCancel()}
+      title="Keep a copy on this device?"
+    >
+      <div className="mb-4 flex flex-col gap-3 text-body text-ink">
+        <p>
+          If other people use this device, remove your data from it. Otherwise they can see your
+          data, and what they change goes into your account the next time you connect.
+        </p>
+        <p>Your data stays in the cloud and comes back when you sign in again.</p>
+        {hasUnreadable ? (
+          <p className="text-error-text">
+            This device also has data Tollab couldn’t read. It is not in the cloud, and removing
+            deletes it for good. To keep it, first choose “Download unreadable data” in Settings.
+          </p>
+        ) : null}
+      </div>
+      <DialogActions>
+        <Button variant="ghost" disabled={pending} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="danger" loading={pending} onClick={onRemove}>
+          Remove it
+        </Button>
+        <Button variant="primary" disabled={pending} onClick={onKeep}>
+          Keep a copy
+        </Button>
+      </DialogActions>
+    </Dialog>
   )
 }

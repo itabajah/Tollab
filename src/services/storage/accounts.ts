@@ -1,4 +1,4 @@
-import { accountStashKey, profileKey, STORAGE_KEYS } from './keys'
+import { accountStashKey, profileKey, STORAGE_KEYS, syncBaseKey } from './keys'
 import { loadProfiles, type StorageLike } from './localStore'
 
 /**
@@ -53,4 +53,15 @@ export function claimStorage(storage: StorageLike, uid: string): boolean {
   }
   storage.removeItem(accountStashKey(uid))
   return true
+}
+
+/** Removes the owner's data from this browser. The caller makes sure it is safe elsewhere. */
+export function forgetOwner(storage: StorageLike): void {
+  const owner = loadSyncOwner(storage)
+  if (owner === null) return
+  for (const key of liveKeys(storage)) storage.removeItem(key)
+  storage.removeItem(STORAGE_KEYS.SELECTED_SEMESTER)
+  storage.removeItem(STORAGE_KEYS.STUDY_TIMER)
+  storage.removeItem(syncBaseKey(owner))
+  storage.removeItem(STORAGE_KEYS.SYNC_OWNER)
 }
