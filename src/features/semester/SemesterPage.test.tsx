@@ -23,6 +23,13 @@ describe('SemesterPage', () => {
     expect(map.getByRole('img', { name: 'Exam: English test, Wed 10 Feb' })).toBeInTheDocument()
   })
 
+  it('keeps the free weeks between classes and exams', () => {
+    renderApp({ address: '#/semester', semester: winter({ customExams: custom }) })
+    const starts = screen.getAllByRole('rowheader').map((row) => row.textContent)
+    // Classes end in the week of 24 January, and the first exam is in the week of 7 February.
+    expect(starts).toContain('Jan 31')
+  })
+
   it('asks for the class dates when they are missing', async () => {
     const { user } = renderApp({
       address: '#/semester',

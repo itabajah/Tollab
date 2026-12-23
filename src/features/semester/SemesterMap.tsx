@@ -24,9 +24,13 @@ export function SemesterMap({
   ]
   const isEmpty = (week: MapWeek) =>
     week.cells.every((cell) => cell.homework.length === 0 && cell.exams.length === 0)
-  // Weeks after classes only matter when they hold an exam.
+  // The free weeks before an exam show how much time there is to study.
+  const lastExam = allWeeks
+    .map((week) => week.cells.some((cell) => cell.exams.length > 0))
+    .lastIndexOf(true)
   const weeks = allWeeks.filter(
-    (week) => week.number !== null || week.isNow || !semester.endDate || !isEmpty(week),
+    (week, i) =>
+      i <= lastExam || week.number !== null || week.isNow || !semester.endDate || !isEmpty(week),
   )
   const weekLabel = (week: MapWeek) => (
     <>
