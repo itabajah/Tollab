@@ -15,6 +15,8 @@ export interface QuickAddResult {
   courseIds: string[]
   /** YYYY-MM-DD, or '' when no date was mentioned. */
   dueDate: string
+  /** HH:MM, or '' when no time was mentioned; never set without a date. */
+  dueTime: string
 }
 
 interface Token {
@@ -120,6 +122,45 @@ function calendarDate(today: Date, day: number, month: number, year?: number): D
     const date = new Date(y, month, day)
     if (date.getMonth() !== month || date.getDate() !== day) continue
     if (year !== undefined || daysBetween(today, date) >= -MAX_DAYS_LATE) return date
+  }
+  return null
+}
+
+interface TimeMatch {
+  start: number
+  end: number
+  time: string
+}
+
+const TIME_LEADS = new Set(['עד', 'בשעה', 'שעה', 'at', 'by', 'until', 'due'])
+/** "Until midnight" means the end of that day, not its first minute. */
+const MIDNIGHT = new Set(['חצות', 'midnight'])
+
+/** A clock time: "23:59", "ב-23:59", "8:30pm", "11pm". */
+function clockTime(word: string): string | null {
+  for (const name of withoutPrefix(word, 'בל')) if (MIDNIGHT.has(name)) return '23:59'
+  const match = /^(?:[בל][-־]?)?(\d{1,2})(?::(\d{2}))?(am|pm)?$/.exec(word)
+  if (!match) return null
+  const [, hourText, minuteText, half] = match
+  // A bare number is part of the title, never a time.
+  if (minuteText === undefined && half === undefined) return null
+  let hour = Number(hourText)
+  const minute = Number(minuteText ?? 0)
+  if (half) {
+    if (hour < 1 || hour > 12) return null
+    hour = (hour % 12) + (half === 'pm' ? 12 : 0)
+  }
+  if (hour > 23 || minute > 59) return null
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
+function findTime(tokens: readonly Token[]): TimeMatch | null {
+  for (let at = tokens.length - 1; at >= 0; at--) {
+    const time = clockTime(tokens[at]?.word ?? '')
+    if (time === null) continue
+    let start = at
+    while (start > 0 && TIME_LEADS.has(tokens[start - 1]?.word ?? '')) start--
+    return { start, end: at + 1, time }
   }
   return null
 }
@@ -317,6 +358,10 @@ export function parseQuickAdd(
 ): QuickAddResult {
   let tokens = tokenize(text)
 
+  // The time goes first: "ראשון 23:59" then ends with its day, like "ראשון".
+  const time = findTime(tokens)
+  if (time) tokens = [...tokens.slice(0, time.start), ...tokens.slice(time.end)]
+
   const date = findDate(tokens, today)
   if (date) tokens = [...tokens.slice(0, date.start), ...tokens.slice(date.end)]
 
@@ -329,5 +374,11 @@ export function parseQuickAdd(
     .replace(/^[\s,;:–-]+|[\s,;:–-]+$/g, '')
     .slice(0, VALIDATION_LIMITS.HOMEWORK_TITLE_MAX)
 
-  return { title, courseIds: course?.ids ?? [], dueDate: date ? formatYmd(date.date) : '' }
+  return {
+    title,
+    courseIds: course?.ids ?? [],
+    // A time on its own ("עד 23:59") means today.
+    dueDate: date ? formatYmd(date.date) : time ? formatYmd(today) : '',
+    dueTime: time?.time ?? '',
+  }
 }

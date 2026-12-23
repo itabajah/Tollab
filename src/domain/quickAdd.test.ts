@@ -21,25 +21,33 @@ describe('parseQuickAdd', () => {
       title: 'גיליון 9',
       courseIds: ['calc'],
       dueDate: '2026-12-27',
+      dueTime: '',
     })
     expect(parse('sheet 4 operating systems tomorrow')).toEqual({
       title: 'sheet 4',
       courseIds: ['os'],
       dueDate: '2026-12-24',
+      dueTime: '',
     })
   })
 
   it('leaves out what was not mentioned', () => {
-    expect(parse('')).toEqual({ title: '', courseIds: [], dueDate: '' })
+    expect(parse('')).toEqual({ title: '', courseIds: [], dueDate: '', dueTime: '' })
     expect(parse('  לקנות מחברת ')).toEqual({
       title: 'לקנות מחברת',
       courseIds: [],
       dueDate: '',
+      dueTime: '',
     })
   })
 
   it('works in any order', () => {
-    const expected = { title: 'תרגיל רטוב 3', courseIds: ['cs'], dueDate: '2026-12-24' }
+    const expected = {
+      title: 'תרגיל רטוב 3',
+      courseIds: ['cs'],
+      dueDate: '2026-12-24',
+      dueTime: '',
+    }
     expect(parse('מחר תרגיל רטוב 3 מדמ"ח')).toEqual(expected)
     expect(parse('מדמ״ח תרגיל רטוב 3 למחר')).toEqual(expected)
   })
@@ -91,6 +99,37 @@ describe('parseQuickAdd dates', () => {
   })
 })
 
+describe('parseQuickAdd times', () => {
+  it.each([
+    ['גיליון 9 חדו"א יום ראשון 23:59', '2026-12-27', '23:59'],
+    ['גיליון 9 חדו"א ראשון 23:59', '2026-12-27', '23:59'],
+    ['גיליון 9 חדו"א מחר בשעה 8:30', '2026-12-24', '08:30'],
+    ['גיליון 9 חדו"א מחר ב-14:00', '2026-12-24', '14:00'],
+    ['גיליון 9 חדו"א עד 12:00 ביום חמישי', '2026-12-24', '12:00'],
+    ['גיליון 9 חדו"א מחר עד חצות', '2026-12-24', '23:59'],
+    ['גיליון 9 calc27 tomorrow at 8:30pm', '2026-12-24', '20:30'],
+    ['גיליון 9 calc27 tomorrow 12am', '2026-12-24', '00:00'],
+  ])('%s', (text, dueDate, dueTime) => {
+    const courses = [...COURSES, { id: 'calc27', name: 'Calc27', number: '' }]
+    const result = parseQuickAdd(text, courses, TODAY)
+    expect(result).toMatchObject({ title: 'גיליון 9', dueDate, dueTime })
+    expect(result.courseIds).toHaveLength(1)
+  })
+
+  it('takes a time without a day as today', () => {
+    expect(parse('גיליון 9 עד 23:59')).toMatchObject({
+      title: 'גיליון 9',
+      dueDate: '2026-12-23',
+      dueTime: '23:59',
+    })
+  })
+
+  it('leaves impossible times and plain numbers in the title', () => {
+    expect(parse('גיליון 25:00')).toMatchObject({ title: 'גיליון 25:00', dueTime: '' })
+    expect(parse('גיליון 9 מחר')).toMatchObject({ title: 'גיליון 9', dueTime: '' })
+  })
+})
+
 describe('parseQuickAdd courses', () => {
   it.each([
     ['גיליון 9 חדוא', 'calc'],
@@ -107,7 +146,7 @@ describe('parseQuickAdd courses', () => {
     ['גיליון 9 104032', 'calc'],
     ['גיליון 9 oper', 'os'],
   ])('%s', (text, id) => {
-    expect(parse(text)).toEqual({ title: 'גיליון 9', courseIds: [id], dueDate: '' })
+    expect(parse(text)).toEqual({ title: 'גיליון 9', courseIds: [id], dueDate: '', dueTime: '' })
   })
 
   it('returns every candidate when the name is unclear', () => {
@@ -115,6 +154,7 @@ describe('parseQuickAdd courses', () => {
       title: 'גיליון 9',
       courseIds: ['phys2', 'phys3'],
       dueDate: '',
+      dueTime: '',
     })
   })
 
@@ -122,6 +162,6 @@ describe('parseQuickAdd courses', () => {
     expect(parse('תרגיל בית 2').courseIds).toEqual([])
     expect(
       parseQuickAdd('sheet 2', [{ id: 'x', name: 'Sheet Metal 2', number: '' }], TODAY),
-    ).toEqual({ title: 'sheet 2', courseIds: [], dueDate: '' })
+    ).toEqual({ title: 'sheet 2', courseIds: [], dueDate: '', dueTime: '' })
   })
 })
