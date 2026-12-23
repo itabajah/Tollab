@@ -8,6 +8,8 @@ describe('CoursesPage', () => {
     expect(card).toHaveTextContent('In class until 12:30, טאוב 2')
     expect(card).toHaveTextContent('1 late, 1 to do, 1 to watch')
     expect(card).toHaveTextContent('Exam in 46 days')
+    expect(card).toHaveTextContent('Homework 1/3')
+    expect(card).toHaveTextContent('Lectures 1/2')
     expect(screen.getByRole('link', { name: /Algebra/ })).toHaveTextContent('Today 14:30')
   })
 

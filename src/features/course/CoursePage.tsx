@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Course, Semester } from '@/domain/model'
-import { classRoom } from '@/domain/course'
+import { classRoom, courseProgress } from '@/domain/course'
 import { collectExams } from '@/domain/examMode'
 import { courseMeeting } from '@/domain/meetings'
 import { daysBetween, daysUntil, formatClock, WEEKDAY_NAMES } from '@/lib/dates'
@@ -60,6 +60,7 @@ export function CoursePage({
             <bdi>{course.name}</bdi>
           </h1>
           <CourseStatus course={course} semester={semester} now={now} />
+          <CourseProgress course={course} />
         </header>
       </div>
       <div className="mx-auto grid w-full max-w-6xl gap-x-12 px-5 pt-5 pb-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:px-8">
@@ -88,6 +89,32 @@ export function CoursePage({
         </div>
       </div>
     </div>
+  )
+}
+
+/** Done out of all, for the homework and each group of recordings. */
+function CourseProgress({ course }: { course: Course }) {
+  const parts = courseProgress(course)
+  if (parts.length === 0) return null
+  return (
+    <ul aria-label="Progress" className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-sm">
+      {parts.map(({ id, name, done, total }) => (
+        <li key={id} className="w-32">
+          <span className="flex justify-between gap-2">
+            <bdi className="truncate">{name}</bdi>
+            <span className="shrink-0 font-semibold">
+              {done}/{total}
+            </span>
+          </span>
+          <span aria-hidden="true" className="mt-1.5 block h-1 rounded-full bg-white/25">
+            <span
+              className="block h-full rounded-full bg-white"
+              style={{ width: `${(done / total) * 100}%` }}
+            />
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

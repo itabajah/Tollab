@@ -128,17 +128,28 @@ export interface TodoItem {
 
 /** Open homework of all courses, nearest first, without a date last. */
 export function openHomework(semester: Semester): TodoItem[] {
+  return homeworkOfAll(semester, false)
+}
+
+/** Finished homework of all courses, latest date first, without a date last. */
+export function doneHomework(semester: Semester): TodoItem[] {
+  return homeworkOfAll(semester, true)
+}
+
+function homeworkOfAll(semester: Semester, completed: boolean): TodoItem[] {
   // Keyed by the object: a repeated import can give two courses the same ids.
   const courseOf = new Map<Homework, Course>()
   for (const course of semester.courses) {
     for (const homework of course.homework) {
-      if (!homework.completed) courseOf.set(homework, course)
+      if (homework.completed === completed) courseOf.set(homework, course)
     }
   }
-  return sortHomework([...courseOf.keys()], 'date_asc').map((homework) => ({
-    course: courseOf.get(homework)!,
-    homework,
-  }))
+  return sortHomework([...courseOf.keys()], completed ? 'date_desc' : 'date_asc').map(
+    (homework) => ({
+      course: courseOf.get(homework)!,
+      homework,
+    }),
+  )
 }
 
 /** "1 late, 2 due by tomorrow"; the plain count when nothing presses; '' without any. */
