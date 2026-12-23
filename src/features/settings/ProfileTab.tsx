@@ -116,10 +116,10 @@ export function ProfileTab() {
       <SectionTitle>Cloud Sync</SectionTitle>
       <CloudStatus />
 
-      <SectionTitle>Local Data</SectionTitle>
+      <SectionTitle>Backup</SectionTitle>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={exportProfile}>Export Data</Button>
-        <Button onClick={() => fileInput.current?.click()}>Import Data</Button>
+        <Button onClick={exportProfile}>Export this profile</Button>
+        <Button onClick={() => fileInput.current?.click()}>Import a profile</Button>
         {unreadable.length > 0 ? (
           <Button onClick={() => downloadJson('tollab-unreadable-data.json', unreadable)}>
             Download unreadable data
