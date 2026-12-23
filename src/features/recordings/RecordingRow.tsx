@@ -157,7 +157,8 @@ export function RecordingRow({ courseId, tabId, item, sort, isFirst, isLast }: R
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100">
+        {/* Revealed by hovering the row, so only hidden on devices that can hover. */}
+        <div className="flex shrink-0 items-center gap-1 transition-opacity [@media(hover:hover)]:opacity-0 duration-150 group-focus-within:opacity-100 group-hover:opacity-100">
           {manual ? (
             <>
               <IconButton
