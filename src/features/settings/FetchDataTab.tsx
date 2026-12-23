@@ -39,7 +39,7 @@ function summarize(reports: SemesterReport[]): string | null {
   return parts.length > 0 ? `Imported ${parts.join(', ')}.` : null
 }
 
-export function FetchDataTab() {
+export function FetchDataTab({ onImported }: { onImported?: () => void }) {
   const session = useSession()
   const semester = useAppState((s) => s.data.semesters.find((x) => x.id === s.currentSemesterId))
   const activeProfileId = useProfilesState((s) => s.activeProfileId)
@@ -101,7 +101,7 @@ export function FetchDataTab() {
   const fetchSchedule = () => {
     const url = icsUrl.trim()
     if (!url) {
-      setStatus('Paste a Cheesefork ICS link first.')
+      setStatus('Paste a Cheesefork calendar link first.')
       return
     }
     void read('Fetching schedule and course details…', LINK_FAILED, async (importers) => {
@@ -124,7 +124,7 @@ export function FetchDataTab() {
 
   const fetchRange = () => {
     if (!icsUrl.trim()) {
-      setStatus('Paste one Cheesefork ICS link (any semester) first.')
+      setStatus('Paste one Cheesefork calendar link (any semester) first.')
       return
     }
     void read('Fetching semesters and course details…', LINK_FAILED, async (importers) =>
@@ -166,6 +166,7 @@ export function FetchDataTab() {
     const skipped = pending.skipped.length ? ` Skipped: ${pending.skipped.join(', ')}.` : ''
     setStatus(`${summarize(reports) ?? 'Everything was up to date.'}${skipped}`)
     toast.success('Import finished')
+    onImported?.()
   }
 
   return (
@@ -181,14 +182,12 @@ export function FetchDataTab() {
         />
       ) : null}
       <div>
-        <SectionTitle>Import Schedule (Cheesefork)</SectionTitle>
+        <SectionTitle>Schedule from Cheesefork</SectionTitle>
         {!semester ? (
-          <p className="mb-2 text-xs text-ink-faint">
-            No semester yet — fetching a schedule creates one automatically from the link.
-          </p>
+          <p className="mb-2 text-sm text-ink-muted">The semester is created from the schedule.</p>
         ) : null}
         <Field
-          label="Cheesefork ICS link"
+          label="Cheesefork calendar link"
           hint="Export your calendar in Cheesefork. Signed in there you get a link; otherwise it downloads a file you can open here."
         >
           {(id) => (
@@ -207,15 +206,15 @@ export function FetchDataTab() {
           disabled={batch}
           onClick={fetchSchedule}
         >
-          Fetch Schedule
+          Import from link
         </Button>
         <Button
-          className="mt-2 ml-2"
+          className="ms-2 mt-2"
           variant="secondary"
           disabled={busy}
           onClick={() => fileInput.current?.click()}
         >
-          Open File
+          Open a file
         </Button>
         <input
           ref={fileInput}
@@ -239,12 +238,12 @@ export function FetchDataTab() {
             onChange={(e) => setBatch(e.target.checked)}
             className="size-4 accent-accent"
           />
-          Fetch multiple semesters (batch)
+          Import several semesters
         </label>
 
         {batch ? (
           <div className="mt-2 flex flex-col gap-3 rounded-xs border border-line bg-inset p-3">
-            <p className="text-xs text-ink-faint">
+            <p className="text-sm text-ink-muted">
               Uses the link above as a sample; each semester’s file is fetched from the same folder.
             </p>
             <div className="grid grid-cols-2 gap-3">
@@ -309,7 +308,7 @@ export function FetchDataTab() {
             </div>
             <div>
               <Button variant="primary" loading={busy} onClick={fetchRange}>
-                Fetch range
+                Import these semesters
               </Button>
             </div>
           </div>
@@ -318,15 +317,15 @@ export function FetchDataTab() {
 
       {semester ? (
         <div>
-          <SectionTitle>Enrich Course Data (Technion)</SectionTitle>
-          <p className="mb-2 text-xs text-ink-faint">
+          <SectionTitle>Course details from the Technion</SectionTitle>
+          <p className="mb-2 text-sm text-ink-muted">
             Fills missing points, lecturer, faculty, syllabus, exam dates and semester dates from
             the public Technion catalog, and shows exams that moved. This is part of every schedule
             import; use it to check again later, once exam dates are published. Exam dates need a
             semester name with a season and a year, like “Spring 2026”.
           </p>
           <Button variant="secondary" loading={busy} onClick={fetchCatalog}>
-            Fetch Course Data
+            Look for updates
           </Button>
         </div>
       ) : null}
@@ -345,11 +344,11 @@ export function FetchDataTab() {
             )
           ) : null}
           {busy && progress ? (
-            <p role="status" aria-live="polite" className="text-xs text-ink-muted">
-              {progress.current} · {progress.completed}/{progress.total}
+            <p role="status" aria-live="polite" className="text-sm text-ink-muted">
+              {progress.current}, {progress.completed} of {progress.total}
             </p>
           ) : status ? (
-            <p role="status" aria-live="polite" className="text-xs text-ink-muted">
+            <p role="status" aria-live="polite" className="text-sm text-ink-muted">
               {status}
             </p>
           ) : null}

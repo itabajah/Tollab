@@ -52,13 +52,13 @@ async function startFetch(user: ReturnType<typeof userEvent.setup>) {
   const link = screen.getByLabelText(/cheesefork.*link/i)
   await user.clear(link)
   await user.type(link, 'https://cheesefork.cf/spring-2026.ics')
-  await user.click(screen.getByRole('button', { name: 'Fetch Schedule' }))
+  await user.click(screen.getByRole('button', { name: 'Import from link' }))
 }
 
 const courseNames = (session: ReturnType<typeof setup>) =>
   session.appStore.getState().data.semesters.flatMap((s) => s.courses.map((c) => c.name))
 
-const PREVIEW = { name: 'Check the Import' }
+const PREVIEW = { name: 'Check what was found' }
 const preview = () => screen.findByRole('dialog', PREVIEW)
 const confirm = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole('button', { name: 'Import' }))
@@ -78,7 +78,7 @@ describe('FetchDataTab — preview', () => {
 
     const dialog = await preview()
     expect(dialog).toHaveTextContent(/פיסיקה 1/)
-    expect(dialog).toHaveTextContent(/Sun 10:30–12:30/)
+    expect(dialog).toHaveTextContent(/Sun 10:30 to 12:30/)
     expect(courseNames(session)).toEqual([])
 
     await confirm(user)
@@ -203,7 +203,7 @@ describe('FetchDataTab — importing again after a class moved', () => {
     await confirm(user)
     const moved = ics(['הרצאה 10 - פיסיקה 1', '20260316', '0830', '1030'])
     expect(await openCalendar(user, moved)).toHaveTextContent(
-      /Change .*Mon 08:30–10:30.*was Sun 10:30–12:30/,
+      /Change .*Mon 08:30 to 10:30.*was Sun 10:30 to 12:30/,
     )
     await confirm(user)
     await waitFor(() =>

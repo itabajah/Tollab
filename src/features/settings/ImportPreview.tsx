@@ -1,10 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useAppState } from '@/hooks/session'
-import { formatShortDate } from '@/lib/dates'
+import { formatDays, formatShortDate, WEEKDAY_NAMES } from '@/lib/dates'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Field'
-import { classLabel, formatClassTime } from '@/features/courses/classLabels'
+import { classLabel } from '@/domain/classType'
+import type { ScheduleSlot } from '@/domain/model'
+import { Checkbox } from '@/components/ui/Checkbox'
+import { cn } from '@/lib/cn'
 import {
   applyImports,
   findTargetSemester,
@@ -20,6 +23,9 @@ const STATUS_LABELS: Readonly<Record<CourseReport['status'], string>> = {
   unchanged: 'No changes',
   skipped: 'Not imported',
 }
+
+const formatClassTime = (slot: Pick<ScheduleSlot, 'day' | 'start' | 'end'>) =>
+  `${WEEKDAY_NAMES[slot.day]!.slice(0, 3)} ${slot.start} to ${slot.end}`
 
 const NEW_SEMESTER = 'new'
 
@@ -54,7 +60,7 @@ function changeLines(report: CourseReport): ReactNode[] {
       <bdi>{classLabel(slot) || 'Class'}</bdi> {formatClassTime(slot)}
       {slot.room ? (
         <>
-          {' · '}
+          {', '}
           <bdi>{slot.room}</bdi>
         </>
       ) : null}
@@ -115,7 +121,7 @@ export function ImportPreview({
   const target = only ? findTargetSemester(data, only) : undefined
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onCancel()} title="Check the Import" wide>
+    <Dialog open onOpenChange={(open) => !open && onCancel()} title="Check what was found" wide>
       <div className="flex flex-col gap-5">
         {only && data.semesters.length > 0 ? (
           <Field label="Import into">
@@ -140,38 +146,40 @@ export function ImportPreview({
 
         {reports.map((report, i) => (
           <section key={`${report.name}-${i}`} aria-label={report.name}>
-            <h3 className="mb-2 text-sm font-semibold text-ink">
+            <h3 className="mb-1 text-lg font-semibold text-ink">
               <bdi>{report.name}</bdi>
-              {report.created ? ' (new semester)' : ''}
+              {report.created ? ' (new)' : ''}
             </h3>
             {report.datesChanged && semesters[i]?.dates ? (
-              <p className="mb-2 text-xs text-ink-muted">
+              <p className="mb-2 text-[15px] text-ink-muted">
                 Classes run {formatShortDate(semesters[i].dates.startDate) || '?'} to{' '}
                 {formatShortDate(semesters[i].dates.endDate) || '?'}, with{' '}
-                {semesters[i].dates.daysOff.length} days off.
+                {formatDays(semesters[i].dates.daysOff.length)} off.
               </p>
             ) : null}
-            <ul className="flex flex-col gap-2">
+            <ul className="divide-y divide-line">
               {report.courses.map((course) => (
-                <li
-                  key={course.key}
-                  className="rounded-control border border-line bg-inset p-2.5 text-sm text-ink"
-                >
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-accent"
+                <li key={course.key} className="py-3 text-ink">
+                  <label className="flex cursor-pointer items-center gap-3">
+                    <Checkbox
                       checked={course.status !== 'skipped'}
-                      onChange={(e) => choose('include', course.key, e.target.checked)}
+                      onCheckedChange={(checked) => choose('include', course.key, checked)}
                     />
-                    <bdi className="min-w-0 flex-1 font-medium">{course.name}</bdi>
-                    <span className="shrink-0 text-xs text-ink-muted">
+                    <span
+                      className={cn(
+                        'min-w-0 flex-1 font-medium break-words',
+                        course.status === 'skipped' && 'text-ink-muted',
+                      )}
+                    >
+                      <bdi>{course.name}</bdi>
+                    </span>
+                    <span className="shrink-0 text-sm text-ink-muted">
                       {STATUS_LABELS[course.status]}
                     </span>
                   </label>
 
                   {course.status !== 'skipped' && course.candidates.length > 0 ? (
-                    <div className="mt-2">
+                    <div className="ms-8 mt-2">
                       <Field label="Several courses have this name. Which one is it?">
                         {(id) => (
                           <Select
@@ -182,7 +190,7 @@ export function ImportPreview({
                             <option value="">I don’t know (leaves out its details)</option>
                             {course.candidates.map((candidate) => (
                               <option key={candidate.number} value={candidate.number}>
-                                {candidate.number} · {candidate.faculty}
+                                {candidate.number}, {candidate.faculty}
                               </option>
                             ))}
                           </Select>
@@ -192,7 +200,7 @@ export function ImportPreview({
                   ) : null}
 
                   {changeLines(course).length > 0 ? (
-                    <ul className="mt-1.5 ml-6 flex flex-col gap-0.5 text-xs text-ink-muted">
+                    <ul className="ms-8 mt-1 flex flex-col gap-0.5 text-sm text-ink-muted">
                       {changeLines(course).map((line, n) => (
                         <li key={n}>{line}</li>
                       ))}
@@ -201,13 +209,11 @@ export function ImportPreview({
                   {course.questions.map((question) => (
                     <label
                       key={question.id}
-                      className="mt-1.5 ml-6 flex cursor-pointer items-center gap-2 text-xs text-ink"
+                      className="ms-8 mt-2 flex cursor-pointer items-start gap-3 text-sm text-ink"
                     >
-                      <input
-                        type="checkbox"
-                        className="size-3.5 accent-accent"
+                      <Checkbox
                         checked={question.answer}
-                        onChange={(e) => choose('answers', question.id, e.target.checked)}
+                        onCheckedChange={(checked) => choose('answers', question.id, checked)}
                       />
                       <span>{questionText(question)}</span>
                     </label>

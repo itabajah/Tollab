@@ -6,7 +6,7 @@ import { CalendarTab } from './CalendarTab'
 import { FetchDataTab } from './FetchDataTab'
 
 const tabTrigger =
-  'rounded-xs border border-transparent px-3 py-1.5 text-sm text-ink-muted transition-colors hover:text-ink data-[state=active]:border-line data-[state=active]:bg-inset data-[state=active]:text-ink'
+  'rounded-xs border border-transparent px-2.5 py-1.5 sm:px-3 text-[15px] text-ink-muted transition-colors hover:text-ink data-[state=active]:border-line data-[state=active]:bg-inset data-[state=active]:text-ink'
 
 export type SettingsTab = 'profile' | 'appearance' | 'calendar' | 'fetch'
 
@@ -37,7 +37,7 @@ export function SettingsDialog({
             Calendar
           </Tabs.Trigger>
           <Tabs.Trigger value="fetch" className={tabTrigger}>
-            Fetch Data
+            Import
           </Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="profile" className="min-h-[22rem] focus-visible:outline-none">

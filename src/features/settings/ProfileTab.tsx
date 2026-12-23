@@ -22,7 +22,7 @@ export function ProfileTab() {
 
   const addProfile = async () => {
     const name = await prompt({
-      title: 'New Profile',
+      title: 'New profile',
       label: 'Profile name',
       saveLabel: 'Create',
       validate: (v) => (v.trim() ? null : 'Profile name is required'),
@@ -36,7 +36,7 @@ export function ProfileTab() {
   const renameActive = async () => {
     if (!active) return
     const name = await prompt({
-      title: 'Rename Profile',
+      title: 'Rename profile',
       label: 'Profile name',
       initialValue: active.name,
       validate: (v) => (v.trim() ? null : 'Profile name is required'),
@@ -50,7 +50,7 @@ export function ProfileTab() {
   const deleteActive = async () => {
     if (!active) return
     const ok = await confirm({
-      title: 'Delete Profile?',
+      title: 'Delete profile?',
       message: `Delete "${active.name}" and all of its data? This cannot be undone.`,
       confirmLabel: 'Delete',
       dangerous: true,
@@ -113,7 +113,7 @@ export function ProfileTab() {
         </Button>
       </div>
 
-      <SectionTitle>Cloud Sync</SectionTitle>
+      <SectionTitle>Cloud sync</SectionTitle>
       <CloudStatus />
 
       <SectionTitle>Backup</SectionTitle>
@@ -138,11 +138,11 @@ export function ProfileTab() {
         />
         <Button
           variant="danger"
-          className="ml-auto"
+          className="ms-auto"
           onClick={() => void deleteActive()}
           aria-label="Delete profile"
         >
-          Delete Profile
+          Delete profile
         </Button>
       </div>
     </div>

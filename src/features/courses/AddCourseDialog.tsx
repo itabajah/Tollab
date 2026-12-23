@@ -1,0 +1,108 @@
+import { useState } from 'react'
+import { VALIDATION_LIMITS } from '@/domain/model'
+import { createCourse } from '@/domain/course'
+import { hueFromColor, nextCourseColor } from '@/domain/colors'
+import { useAppActions, useAppState } from '@/hooks/session'
+import { useCourses } from '@/hooks/useSemester'
+import { navigate } from '@/hooks/useRoute'
+import { Button } from '@/components/ui/Button'
+import { Dialog, DialogActions } from '@/components/ui/Dialog'
+import { Field, Input } from '@/components/ui/Field'
+
+/** Asks only for the name; the course page it opens has the rest. */
+export function AddCourseDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Add a course">
+      <AddCourseForm onDone={() => onOpenChange(false)} />
+    </Dialog>
+  )
+}
+
+function AddCourseForm({ onDone }: { onDone: () => void }) {
+  const courses = useCourses()
+  const settings = useAppState((s) => s.data.settings)
+  const { addCourse } = useAppActions()
+  const [name, setName] = useState('')
+  const [number, setNumber] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const add = () => {
+    if (!name.trim()) return setError('Enter the name of the course')
+    const color = nextCourseColor(
+      courses.map((c) => c.color),
+      settings,
+    )
+    const course = createCourse(
+      {
+        name: name.trim(),
+        number: number.trim(),
+        points: '',
+        lecturer: '',
+        faculty: '',
+        location: '',
+        grade: '',
+        syllabus: '',
+        notes: '',
+        hue: hueFromColor(color),
+        exams: {},
+        schedule: [],
+      },
+      settings.colorTheme,
+    )
+    addCourse(course)
+    onDone()
+    navigate({ screen: 'course', courseId: course.id })
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        add()
+      }}
+    >
+      <Field label="Course name" error={error}>
+        {(id) => (
+          <Input
+            id={id}
+            dir="auto"
+            autoFocus
+            value={name}
+            maxLength={VALIDATION_LIMITS.COURSE_NAME_MAX}
+            aria-invalid={error ? true : undefined}
+            onChange={(e) => {
+              setName(e.target.value)
+              setError(null)
+            }}
+          />
+        )}
+      </Field>
+      <Field label="Course number, optional">
+        {(id) => (
+          <Input
+            id={id}
+            inputMode="numeric"
+            value={number}
+            maxLength={VALIDATION_LIMITS.COURSE_NUMBER_MAX}
+            onChange={(e) => setNumber(e.target.value)}
+          />
+        )}
+      </Field>
+      <DialogActions>
+        <Button variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary">
+          Add course
+        </Button>
+      </DialogActions>
+    </form>
+  )
+}

@@ -6,7 +6,7 @@ import { useToast } from '@/components/ui/Toast'
 
 export function AppearanceTab() {
   const settings = useAppState((s) => s.data.settings)
-  const { applyColorTheme } = useAppActions()
+  const { applyColorTheme, updateSettings } = useAppActions()
   const toast = useToast()
   const [pendingTheme, setPendingTheme] = useState(settings.colorTheme)
   const [pendingHue, setPendingHue] = useState(settings.baseColorHue)
@@ -25,6 +25,19 @@ export function AppearanceTab() {
 
   return (
     <div className="flex flex-col gap-4">
+      <Field label="Theme">
+        {(id) => (
+          <Select
+            id={id}
+            value={settings.theme}
+            onChange={(e) => updateSettings({ theme: e.target.value as typeof settings.theme })}
+          >
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </Select>
+        )}
+      </Field>
+
       <Field label="Course colors">
         {(id) => (
           <Select
@@ -64,7 +77,7 @@ export function AppearanceTab() {
 
       {isDirty ? (
         <div className="flex items-center gap-2">
-          <span className="text-xs text-warning-text">(unsaved changes)</span>
+          <span className="text-sm text-warning-text">(unsaved changes)</span>
           <Button variant="primary" size="sm" onClick={apply}>
             Apply
           </Button>
@@ -73,7 +86,7 @@ export function AppearanceTab() {
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-ink-faint">
+        <p className="text-sm text-ink-muted">
           Changing the scheme recolors all courses in every semester.
         </p>
       )}

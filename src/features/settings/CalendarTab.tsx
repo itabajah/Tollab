@@ -103,9 +103,7 @@ export function CalendarTab() {
       </div>
 
       <fieldset>
-        <legend className="mb-2 text-[13px] tracking-[0.5px] text-ink-muted uppercase">
-          Visible days
-        </legend>
+        <legend className="mb-2 text-sm font-medium text-ink">Visible days</legend>
         <div className="flex flex-wrap gap-3">
           {DAY_LABELS.map((label, day) => (
             <label
@@ -124,11 +122,11 @@ export function CalendarTab() {
         </div>
       </fieldset>
 
-      <p className="text-xs text-ink-faint">
+      <p className="text-sm text-ink-muted">
         The calendar grows by itself in a week with something outside these hours or days.
       </p>
 
-      {error ? <p className={cn('text-xs text-error-border')}>{error}</p> : null}
+      {error ? <p className={cn('text-sm text-error-border')}>{error}</p> : null}
       <div>
         <Button variant="primary" onClick={save} aria-label="Save calendar settings">
           Save
