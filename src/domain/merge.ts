@@ -1,5 +1,6 @@
 import { clampText, SUPPORTED_DATA_VERSION, VALIDATION_LIMITS, type AppData } from '@/domain/model'
 import { t } from '@/lib/i18n'
+import { fromOlderApp, refillDetails } from './olderApp'
 import { restoreDetails } from './restoreDetails'
 import { compareIso, mergeAppData, sameContent } from './merge3'
 
@@ -14,11 +15,15 @@ export interface CloudProfile {
   name: string
   lastModified: string | null
   data: AppData | null
+  /** Data version of the app that saved it in this browser; this build's when left out. */
+  dataVersion?: number
 }
 
 export interface CloudPayload {
   activeProfileId: string | null
   profiles: CloudProfile[]
+  /** The latest write by an older app that this copy was built on. */
+  olderWrite?: string | undefined
 }
 
 /** The name given to a profile the app creates by itself. */
@@ -73,17 +78,27 @@ function mergeProfile(
   local: CloudProfile,
   cloud: CloudProfile,
   now: Date,
-  options: PayloadMergeOptions,
+  options: PayloadMergeOptions & { unseenOlderWrite: boolean },
 ): CloudProfile {
   // Data that can't be read here says nothing about what the user wants.
   if (local.data === null) return cloud
   if (cloud.data === null) return local
-  const cloudData = restoreDetails(
-    cloud.data,
-    base?.data ?? local.data,
-    options.cloudDataVersion ?? SUPPORTED_DATA_VERSION,
-  )
-  const data = mergeAppData(base?.data ?? null, local.data, cloudData, now, {
+  const cloudVersion = options.cloudDataVersion ?? SUPPORTED_DATA_VERSION
+  const localVersion = local.dataVersion ?? SUPPORTED_DATA_VERSION
+  const known = base?.data ?? null
+  let localData: AppData
+  let cloudData: AppData
+  if (known === null) {
+    cloudData = restoreDetails(cloud.data, local.data, cloudVersion)
+    localData = restoreDetails(local.data, cloudData, localVersion)
+  } else {
+    localData = fromOlderApp(local.data, known, localVersion)
+    cloudData =
+      options.unseenOlderWrite && cloudVersion >= SUPPORTED_DATA_VERSION
+        ? refillDetails(cloud.data, known, now)
+        : fromOlderApp(cloud.data, known, cloudVersion)
+  }
+  const data = mergeAppData(known, localData, cloudData, now, {
     remoteDeletes: options.cloudDeletes ?? true,
   })
   let name = compareIso(local.lastModified, cloud.lastModified) >= 0 ? local.name : cloud.name
@@ -115,11 +130,19 @@ export function mergePayloads(
   local: CloudPayload,
   cloud: CloudPayload,
   now: Date,
-  options: PayloadMergeOptions = {},
+  mergeOptions: PayloadMergeOptions = {},
 ): CloudPayload {
   // An empty cloud was never written or was wiped. Neither is a request to
   // delete everything on this device.
-  const base = cloud.profiles.length > 0 ? (options.base ?? null) : null
+  const base = cloud.profiles.length > 0 ? (mergeOptions.base ?? null) : null
+  // An older app wrote in between, and may have dropped things on the way.
+  const unseenOlderWrite =
+    base !== null && cloud.olderWrite !== undefined && cloud.olderWrite !== base.olderWrite
+  const options = {
+    ...mergeOptions,
+    unseenOlderWrite,
+    cloudDeletes: mergeOptions.cloudDeletes !== false && !unseenOlderWrite,
+  }
   const index = (payload: CloudPayload | null) =>
     new Map(
       (payload?.profiles ?? [])
@@ -137,7 +160,7 @@ export function mergePayloads(
     }
     const only = (mine ?? theirs)!
     // On the other side it was deleted, if that side ever had it.
-    const deleted = before !== undefined && (theirs !== undefined || options.cloudDeletes !== false)
+    const deleted = before !== undefined && (theirs !== undefined || options.cloudDeletes)
     if (!deleted || !sameProfile(only, before)) survivors.push(only)
   }
 

@@ -11,6 +11,11 @@ export const STORAGE_KEYS = {
   SIDE_MENU: 'tollab:v3:side-menu',
   /** The language of the interface (device-local). */
   LANGUAGE: 'tollab:v3:language',
+  /**
+   * What this version last saved in each profile. An older app in another tab
+   * saves over the profiles without the fields it doesn't know.
+   */
+  LAST_SAVED: 'tollab:v3:last-saved',
   /** Safety copies of saved data that couldn't be read (device-local). */
   UNREADABLE: 'tollab:v3:unreadable',
   /** The account the profiles in this browser belong to. */

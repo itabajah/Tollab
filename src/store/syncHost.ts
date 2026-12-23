@@ -4,7 +4,6 @@ import {
   inspectProfile,
   keepUnreadableCopy,
   loadActiveProfileId,
-  loadProfileData,
   loadProfiles,
   saveActiveProfileId,
   saveProfileData,
@@ -13,6 +12,7 @@ import {
 } from '@/services/storage/localStore'
 import { loadSyncOwner } from '@/services/storage/accounts'
 import { clearSyncBase, loadSyncBase, saveSyncBase } from '@/services/sync/syncBase'
+import { SUPPORTED_DATA_VERSION } from '@/domain/model'
 import { deepEqual } from '@/lib/deepEqual'
 import type { CloudPayload } from '@/domain/merge'
 import type { SyncHost } from '@/services/sync/backend'
@@ -48,8 +48,11 @@ export function createStorageSyncHost(
       return {
         activeProfileId: loadActiveProfileId(storage),
         profiles: metas.map((meta) => {
-          const data = loadProfileData(storage, meta.id)
-          return { id: meta.id, name: meta.name, lastModified: data?.lastModified ?? null, data }
+          const stored = inspectProfile(storage, meta.id)
+          if (stored.status !== 'ok') return { ...meta, lastModified: null, data: null }
+          const { data, version } = stored
+          const saved = { ...meta, lastModified: data.lastModified, data }
+          return version < SUPPORTED_DATA_VERSION ? { ...saved, dataVersion: version } : saved
         }),
       }
     },

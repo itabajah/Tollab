@@ -37,6 +37,8 @@ export function claimStorage(storage: StorageLike, uid: string): boolean {
     return false
   }
 
+  // Only for this account's profiles. Its last cloud copy covers it when it returns.
+  storage.removeItem(STORAGE_KEYS.LAST_SAVED)
   const stash = JSON.parse(storage.getItem(accountStashKey(uid)) ?? '{}') as Stored
   const live: Stored = Object.fromEntries(
     liveKeys(storage).map((key) => [key, storage.getItem(key)]),
@@ -60,6 +62,7 @@ export function forgetOwner(storage: StorageLike): void {
   const owner = loadSyncOwner(storage)
   if (owner === null) return
   for (const key of liveKeys(storage)) storage.removeItem(key)
+  storage.removeItem(STORAGE_KEYS.LAST_SAVED)
   storage.removeItem(STORAGE_KEYS.SELECTED_SEMESTER)
   storage.removeItem(STORAGE_KEYS.STUDY_TIMER)
   storage.removeItem(syncBaseKey(owner))

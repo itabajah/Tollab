@@ -29,6 +29,8 @@ export const cloudProfileSchema = z.object({
 export const cloudPayloadSchema = z.object({
   activeProfileId: nullableString,
   profiles: z.array(cloudProfileSchema),
+  /** Only in the copy kept in this browser; in the cloud it is part of the record. */
+  olderWrite: z.string().optional(),
 })
 
 export const cloudRecordSchema = z.object({
@@ -43,6 +45,12 @@ export const cloudRecordSchema = z.object({
    * a record without it is not taken as deleted.
    */
   parentWriteId: nullableString,
+  /**
+   * The latest write by an older app that this one was built on, however many
+   * writes ago. A device that hasn't seen it yet must not take what is missing
+   * here as deleted.
+   */
+  olderWrite: nullableString,
   payload: cloudPayloadSchema,
 })
 
@@ -62,7 +70,16 @@ export function buildCloudRecord(
     clientId,
     writeId,
     parentWriteId,
-    payload,
+    olderWrite: payload.olderWrite ?? null,
+    payload: {
+      activeProfileId: payload.activeProfileId,
+      profiles: payload.profiles.map(({ id, name, lastModified, data }) => ({
+        id,
+        name,
+        lastModified,
+        data,
+      })),
+    },
   }
 }
 
@@ -91,6 +108,8 @@ export function readCloudRecord(raw: unknown): CloudRead {
   if (isFromNewerVersion(raw)) return { status: 'newer' }
   const result = cloudRecordSchema.safeParse(raw)
   if (!result.success) return { status: 'damaged' }
-  const { payload, clientId, writeId, parentWriteId, dataVersion } = result.data
+  const { clientId, writeId, parentWriteId, dataVersion } = result.data
+  const olderWrite = dataVersion < SUPPORTED_DATA_VERSION ? writeId : result.data.olderWrite
+  const payload = { ...result.data.payload, olderWrite: olderWrite ?? undefined }
   return { status: 'ok', record: { payload, clientId, writeId, parentWriteId, dataVersion } }
 }

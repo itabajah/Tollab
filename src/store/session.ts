@@ -589,7 +589,9 @@ export function createSession(options: SessionOptions): Session {
         const id = stored.find((p) => p.id === next)?.id ?? stored[0]!.id
         activateProfile(id, openProfile(id))
       } else if (!dirty && storage.getItem(profileKey(active)) !== seenRaw) {
+        const { mended } = inspectProfile(storage, active)
         setDataSilently(openProfile(active))
+        if (mended) onDirty?.() // the older app may have sent its version to the cloud
       }
     },
 

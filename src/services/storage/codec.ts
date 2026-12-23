@@ -13,6 +13,7 @@ import {
  */
 const storedProfileSchema = z.object({
   v: z.literal(3),
+  dataVersion: z.number().default(3),
   savedAt: z.string(),
   data: appDataSchema,
 })
@@ -23,7 +24,12 @@ export function encodeStoredProfile(data: AppData, savedAt: string): string {
 
 export type StoredProfile =
   | { status: 'missing' }
-  | { status: 'ok'; data: AppData }
+  | {
+      status: 'ok'
+      data: AppData
+      /** Data version of the app that saved it. */
+      version: number
+    }
   /** Not valid: damaged bytes, or a shape this build can't parse. */
   | { status: 'damaged' }
   /** Written by a newer build. Must not be overwritten. */
@@ -39,7 +45,9 @@ export function readStoredProfile(json: string | null): StoredProfile {
   }
   if (isFromNewerVersion(raw)) return { status: 'newer' }
   const result = storedProfileSchema.safeParse(raw)
-  return result.success ? { status: 'ok', data: result.data.data } : { status: 'damaged' }
+  return result.success
+    ? { status: 'ok', data: result.data.data, version: result.data.dataVersion }
+    : { status: 'damaged' }
 }
 
 export function decodeStoredProfile(json: string | null): AppData | null {

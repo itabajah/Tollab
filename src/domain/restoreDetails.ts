@@ -16,6 +16,8 @@ function restoreClasses(old: ScheduleSlot[], known: readonly ScheduleSlot[]): Sc
   const left = [...known]
   const taken = new Set<string>()
   return old.map((slot) => {
+    // Older apps save no ids. One that isn't made from the time is this version's.
+    if (!slot.id.startsWith(`${slot.day}-${slot.start}-${slot.end}`)) return slot
     const at = left.findIndex(
       (k) => k.day === slot.day && k.start === slot.start && k.end === slot.end,
     )
@@ -30,6 +32,8 @@ function restoreCourse(old: Course, known: Course): Course {
   const homework = byId(known.homework)
   const exams = { ...old.exams }
   for (const moed of ['moedA', 'moedB'] as const) {
+    // An open tab that never saw the exam entered saves it as empty.
+    exams[moed] ||= known.exams[moed]
     if (exams[moed] !== known.exams[moed]) continue
     exams[`${moed}Start`] = known.exams[`${moed}Start`]
     exams[`${moed}End`] = known.exams[`${moed}End`]

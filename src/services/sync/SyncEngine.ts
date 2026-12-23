@@ -1,5 +1,6 @@
 import { mergePayloads, samePayload, type CloudPayload } from '@/domain/merge'
 import { newId } from '@/domain/ids'
+import { SUPPORTED_DATA_VERSION } from '@/domain/model'
 import type { CloudBackend, SyncHost, SyncStatus } from './backend'
 import {
   buildCloudRecord,
@@ -187,7 +188,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
         cloudDeletes: current !== null && current.parentWriteId !== null,
         ...(current === null ? {} : { cloudDataVersion: current.dataVersion }),
       })
-      cloud = readableOnly(merged)
+      cloud = { ...readableOnly(merged), olderWrite: current?.payload.olderWrite }
       if (cloud.profiles.length === 0) return undefined
       if (current !== null && samePayload(cloud, current.payload)) return undefined
       return buildCloudRecord(cloud, clientId, newId(), now(), current?.writeId ?? '')
@@ -246,8 +247,11 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     const resuming = !mayWrite
     mayWrite = true
     // Own writes come back too; the push that made them takes care of them. (All
-    // tabs of a browser share a client id, and share the data in storage.)
-    if (read.record.clientId === clientId && !resuming) return
+    // tabs of a browser share a client id, and share the data in storage.) Not
+    // those of an older app in another tab, which drop what it doesn't know.
+    const isOwn =
+      read.record.clientId === clientId && read.record.dataVersion >= SUPPORTED_DATA_VERSION
+    if (isOwn && !resuming) return
     remoteUpdates += 1
     try {
       if (absorbRecord(read.record)) void push()
