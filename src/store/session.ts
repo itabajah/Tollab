@@ -1,4 +1,5 @@
 import {
+  clampText,
   createEmptyAppData,
   VALIDATION_LIMITS,
   type AppData,
@@ -28,9 +29,11 @@ import { createStudyTimerStore, type StudyTimerStore } from './studyTimerStore'
 import { loadSelectedSemester, saveSelectedSemester } from '@/services/storage/selectedSemester'
 import { clearSyncBase } from '@/services/sync/syncBase'
 import {
+  buildBackupFile,
   buildExportFile,
+  type BackupFile,
   type ExportFileV3,
-  type ParsedImport,
+  type SavedProfile,
 } from '@/services/storage/exportImport'
 import { createAppStore, type AppStore } from './appStore'
 import { createProfilesStore, type ProfilesStore } from './profilesStore'
@@ -63,6 +66,17 @@ export class UnreadableDataError extends Error {
 
 export type Result = { ok: true } | { ok: false; error: string }
 
+export interface RestoredProfile {
+  id: string
+  name: string
+  active: boolean
+  status: 'restored' | 'alreadyHere'
+}
+
+/** Nothing was entered in it yet. */
+const isUnused = ({ semesters, gradeGoal }: AppData) =>
+  semesters.length === 0 && deepEqual(gradeGoal, createEmptyAppData('').gradeGoal)
+
 export interface Session {
   appStore: AppStore
   profilesStore: ProfilesStore
@@ -75,8 +89,16 @@ export interface Session {
    * that takes a while. Returns false when the profile no longer exists.
    */
   updateProfile: (id: string, change: (data: AppData) => AppData) => boolean
-  importProfile: (parsed: ParsedImport) => { profileId: string; name: string }
+  /**
+   * Brings saved profiles back next to the ones that are here, and opens the one
+   * that was open. Nothing with content is overwritten, and a profile that is
+   * here unchanged is not added again. Null when they could not all be saved, in
+   * which case none of them is.
+   */
+  restoreProfiles: (saved: SavedProfile[]) => RestoredProfile[] | null
   buildExport: () => ExportFileV3
+  /** All profiles, and the names of those whose stored data can't be read. */
+  buildBackup: () => { file: BackupFile; unreadable: string[] }
   /**
    * Runs an edit and returns a function that takes it back. Undo reverts only
    * what this edit changed: anything edited or synced since then stays. It
@@ -294,11 +316,12 @@ export function createSession(options: SessionOptions): Session {
     return null
   }
 
-  const uniqueProfileName = (base: string): string => {
-    const names = new Set(profilesStore.getState().profiles.map((p) => p.name.toLowerCase()))
+  const uniqueProfileName = (base: string, others: ProfileMeta[]): string => {
+    const names = new Set(others.map((p) => p.name.toLowerCase()))
     if (!names.has(base.toLowerCase())) return base
     for (let n = 2; ; n++) {
-      const candidate = `${base} (${n})`
+      const suffix = ` (${n})`
+      const candidate = clampText(base, VALIDATION_LIMITS.PROFILE_NAME_MAX - suffix.length) + suffix
       if (!names.has(candidate.toLowerCase())) return candidate
     }
   }
@@ -420,18 +443,70 @@ export function createSession(options: SessionOptions): Session {
       return saved === true
     },
 
-    importProfile(parsed) {
+    restoreProfiles(saved) {
+      writePending()
+      // Edits that could not be saved exist only on screen, which is about to change.
+      if (dirty && saveBlock === null) return null
       reloadRegistry()
-      // Clamp to the schema limit — an over-long name (common in legacy/hand-edited
-      // export files) would otherwise be rejected on the next load and orphan the
-      // whole profile registry.
-      const base = (parsed.profileName?.trim() || 'Imported').slice(
-        0,
-        VALIDATION_LIMITS.PROFILE_NAME_MAX,
+      const { profiles: metas, activeProfileId } = profilesStore.getState()
+      const here = metas.flatMap((meta) => {
+        const stored = inspectProfile(storage, meta.id)
+        return stored.status === 'ok' ? [{ ...meta, data: stored.data }] : []
+      })
+      const take = (match: (p: (typeof here)[number]) => boolean) => {
+        const at = here.findIndex(match)
+        return at === -1 ? undefined : here.splice(at, 1)[0]
+      }
+
+      const next = [...metas]
+      const writes: Array<{ id: string; data: AppData }> = []
+      const results = saved.map(({ name: savedName, active, data }): RestoredProfile => {
+        const base =
+          clampText(savedName.trim(), VALIDATION_LIMITS.PROFILE_NAME_MAX).trim() || 'Imported'
+        const sameName = (p: ProfileMeta) => p.name.toLowerCase() === base.toLowerCase()
+        const same = take(
+          (p) => sameContent(p.data, data) && (sameName(p) || data.semesters.length > 0),
+        )
+        if (same) return { id: same.id, name: same.name, active, status: 'alreadyHere' }
+
+        // A browser starts with an empty profile, which the restored one replaces.
+        const empty = take((p) => sameName(p) && isUnused(p.data))
+        if (empty) {
+          writes.push({ id: empty.id, data: { ...data, lastModified: now().toISOString() } })
+          return { id: empty.id, name: empty.name, active, status: 'restored' }
+        }
+        const meta: ProfileMeta = {
+          id: newId(),
+          name: uniqueProfileName(base, next),
+        }
+        next.push(meta)
+        writes.push({ id: meta.id, data })
+        return { id: meta.id, name: meta.name, active, status: 'restored' }
+      })
+
+      const before = writes.map(
+        ({ id }) => [profileKey(id), storage.getItem(profileKey(id))] as const,
       )
-      const name = uniqueProfileName(base)
-      const meta = addProfile(name, parsed.data)
-      return { profileId: meta.id, name: meta.name }
+      const written = persist(() => {
+        try {
+          for (const { id, data } of writes) saveProfileData(storage, id, data, data.lastModified)
+          saveProfiles(storage, next)
+        } catch (error) {
+          // The new ones first, which makes room for the old contents.
+          for (const [key, raw] of before) if (raw === null) storage.removeItem(key)
+          for (const [key, raw] of before) if (raw !== null) storage.setItem(key, raw)
+          throw error
+        }
+        return true
+      })
+      if (!written) return null
+
+      profilesStore.getState().setProfiles(next)
+      const open = results.find((r) => r.active) ?? results[0]
+      const openId = open?.id ?? activeProfileId
+      activateProfile(openId, openProfile(openId))
+      onDirty?.()
+      return results
     },
 
     studyTimer: createStudyTimerStore(storage, () => now().getTime()),
@@ -465,6 +540,22 @@ export function createSession(options: SessionOptions): Session {
       const { profiles: metas, activeProfileId } = profilesStore.getState()
       const meta = metas.find((p) => p.id === activeProfileId)
       return buildExportFile(meta?.name ?? 'Profile', appStore.getState().data, now().toISOString())
+    },
+
+    buildBackup() {
+      writePending()
+      const { profiles: metas, activeProfileId } = profilesStore.getState()
+      const unreadable: string[] = []
+      const saved = metas.flatMap(({ id, name }): SavedProfile[] => {
+        const active = id === activeProfileId
+        // The open profile's newest edits may not fit in storage, but do fit in a file.
+        if (active && saveBlock === null) return [{ name, active, data: appStore.getState().data }]
+        const stored = inspectProfile(storage, id)
+        if (stored.status === 'ok') return [{ name, active, data: stored.data }]
+        unreadable.push(name)
+        return []
+      })
+      return { file: buildBackupFile(saved, now().toISOString()), unreadable }
     },
 
     unreadableCopies: () => loadUnreadableCopies(storage),

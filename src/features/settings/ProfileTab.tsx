@@ -1,12 +1,10 @@
-import { useRef } from 'react'
 import { useProfilesState, useSession } from '@/hooks/session'
 import { Button } from '@/components/ui/Button'
 import { Field, Select } from '@/components/ui/Field'
 import { useConfirm, usePrompt } from '@/components/ui/ConfirmProvider'
 import { useToast } from '@/components/ui/Toast'
-import { exportFileName, parseImportFile, ImportError } from '@/services/storage/exportImport'
 import { CloudStatus } from '@/features/sync/CloudStatus'
-import { downloadJson } from './download'
+import { BackupSection } from './BackupSection'
 import { SectionTitle } from './SectionTitle'
 
 export function ProfileTab() {
@@ -16,7 +14,6 @@ export function ProfileTab() {
   const prompt = usePrompt()
   const confirm = useConfirm()
   const toast = useToast()
-  const fileInput = useRef<HTMLInputElement>(null)
 
   const active = profiles.find((p) => p.id === activeProfileId)
 
@@ -60,30 +57,6 @@ export function ProfileTab() {
     toast.success('Profile deleted')
   }
 
-  const exportProfile = () => {
-    const file = session.buildExport()
-    downloadJson(exportFileName(file.profile.name, new Date()), file)
-    toast.success('Profile exported')
-  }
-
-  const unreadable = session.unreadableCopies()
-
-  const importProfile = (fileList: FileList | null) => {
-    const file = fileList?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      try {
-        const parsed = parseImportFile(JSON.parse(String(reader.result)))
-        const imported = session.importProfile(parsed)
-        toast.success(`Imported as ${imported.name}`)
-      } catch (error) {
-        toast.error(error instanceof ImportError ? error.message : 'Could not read this file')
-      }
-    }
-    reader.readAsText(file)
-  }
-
   return (
     <div>
       <SectionTitle>Profiles</SectionTitle>
@@ -117,31 +90,10 @@ export function ProfileTab() {
       <CloudStatus />
 
       <SectionTitle>Backup</SectionTitle>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={exportProfile}>Export this profile</Button>
-        <Button onClick={() => fileInput.current?.click()}>Import a profile</Button>
-        {unreadable.length > 0 ? (
-          <Button onClick={() => downloadJson('tollab-unreadable-data.json', unreadable)}>
-            Download unreadable data
-          </Button>
-        ) : null}
-        <input
-          ref={fileInput}
-          type="file"
-          accept="application/json,.json"
-          className="hidden"
-          aria-label="Import file"
-          onChange={(e) => {
-            importProfile(e.target.files)
-            e.target.value = ''
-          }}
-        />
-        <Button
-          variant="danger"
-          className="ms-auto"
-          onClick={() => void deleteActive()}
-          aria-label="Delete profile"
-        >
+      <BackupSection />
+
+      <div className="mt-4 border-t border-line pt-4">
+        <Button variant="danger" onClick={() => void deleteActive()} aria-label="Delete profile">
           Delete profile
         </Button>
       </div>

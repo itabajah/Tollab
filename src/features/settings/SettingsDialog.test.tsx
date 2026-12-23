@@ -55,6 +55,58 @@ describe('SettingsDialog — Profile tab', () => {
   })
 })
 
+describe('SettingsDialog — Backup', () => {
+  const downloads = vi.fn<typeof URL.createObjectURL>(() => 'blob:x')
+  beforeEach(() => {
+    URL.createObjectURL = downloads
+    URL.revokeObjectURL = () => {}
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    downloads.mockClear()
+  })
+  const lastFile = () => new File([downloads.mock.lastCall![0] as Blob], 'backup.json')
+
+  it('saves every profile to one file, and opens it in another browser', async () => {
+    const user = userEvent.setup()
+    const first = setup((s) => {
+      s.appStore.getState().addSemester('Spring 2026')
+      s.createProfile('Second')
+    })
+    await user.click(screen.getByRole('button', { name: 'Back up everything' }))
+    expect(screen.getByText(/Saved 2 profiles/)).toBeInTheDocument()
+    first.unmount()
+
+    const { session } = setup()
+    await user.upload(screen.getByLabelText('Backup file'), lastFile())
+    expect(await screen.findByText(/Restored .*Default Profile.*Second/)).toBeInTheDocument()
+    expect(session.profilesStore.getState().profiles).toHaveLength(2)
+    await user.upload(screen.getByLabelText('Backup file'), lastFile())
+    expect(await screen.findByText(/Nothing to restore.*Already here/)).toBeInTheDocument()
+  })
+
+  it('still opens a file with one profile', async () => {
+    const user = userEvent.setup()
+    const { session } = setup()
+    const data = { semesters: [{ id: 's', name: 'Winter' }], settings: {}, lastModified: '' }
+    const old = { format: 'tollab', version: 3, profile: { name: 'Old' }, data }
+    await user.upload(
+      screen.getByLabelText('Backup file'),
+      new File([JSON.stringify(old)], 'old.json'),
+    )
+    expect(await screen.findByText(/Restored .*Old/)).toBeInTheDocument()
+    expect(session.appStore.getState().data.semesters[0]?.name).toBe('Winter')
+  })
+
+  it('says so when the file is something else', async () => {
+    const user = userEvent.setup()
+    setup()
+    await user.upload(screen.getByLabelText('Backup file'), new File(['hello'], 'x.json'))
+    expect(await screen.findByText('This is not a Tollab backup.')).toBeInTheDocument()
+  })
+})
+
 describe('SettingsDialog — Appearance tab', () => {
   const colors = (session: ReturnType<typeof createSession>) =>
     session.appStore.getState().data.semesters[0]!.courses.map((c) => c.color)
