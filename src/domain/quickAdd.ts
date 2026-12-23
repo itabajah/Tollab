@@ -3,7 +3,8 @@ import { daysBetween, formatYmd } from '@/lib/dates'
 
 /**
  * Reads homework typed the way a student would text it — "גיליון 9 חדו"א יום
- * ראשון", "calc sheet 9 sunday" — into a title, a course and a due date.
+ * ראשון", "calc sheet 9 sunday", "وظيفة 9 فيزياء يوم الأحد" — into a title, a
+ * course and a due date.
  *
  * The result is a suggestion the user sees and can correct before saving, so an
  * unclear course is reported as several candidates instead of being guessed.
@@ -31,11 +32,20 @@ type QuickAddCourse = Pick<Course, 'id' | 'name' | 'number'>
 // Words
 // ---------------------------------------------------------------------------
 
-function normalize(text: string): string {
+/** Arabic letters that are often typed for each other become one. */
+function normalizeArabic(text: string): string {
   return text
-    .toLowerCase()
+    .replace(/[\u064b-\u0652\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
+}
+
+function normalize(text: string): string {
+  return normalizeArabic(text.toLowerCase())
     .replace(/["'׳״’”“]/g, '')
-    .replace(/^[\s,.;:()[\]–-]+|[\s,.;:()[\]–-]+$/g, '')
+    .replace(/^[\s,.;:()[\]،؛–-]+|[\s,.;:()[\]،؛–-]+$/g, '')
     .replace(/פיזיק/g, 'פיסיק')
     .replace(/ליניאר/g, 'לינאר')
 }
@@ -47,11 +57,17 @@ function tokenize(text: string): Token[] {
     .map((raw) => ({ raw, word: normalize(raw) }))
 }
 
-const isHebrew = (word: string) => /^[א-ת]/.test(word)
+/** "The", "in the", "to the", "in" and "to", which Arabic writes onto the word. */
+const ARABIC_PREFIX = /^(?:بال|لل|ال|ب|ل)(?=[ء-ي]{2})/
 
-/** The word itself, then the word without a one-letter Hebrew prefix ("לראשון"). */
+/**
+ * The word itself, then the word without its prefix: one of the given Hebrew
+ * letters ("לראשון") or an Arabic one ("للأحد").
+ */
 function withoutPrefix(word: string, prefixes: string): string[] {
-  return word.length > 3 && prefixes.includes(word.charAt(0)) ? [word, word.slice(1)] : [word]
+  if (word.length <= 3) return [word]
+  if (prefixes.includes(word.charAt(0))) return [word, word.slice(1)]
+  return ARABIC_PREFIX.test(word) ? [word, word.replace(ARABIC_PREFIX, '')] : [word]
 }
 
 // ---------------------------------------------------------------------------
@@ -65,42 +81,54 @@ const RELATIVE_DAYS: ReadonlyMap<string, number> = new Map([
   ['מחר', 1],
   ['tomorrow', 1],
   ['מחרתיים', 2],
+  ['اليوم', 0],
+  ['الليله', 0],
+  ['بكرا', 1],
+  ['بكره', 1],
+  ['غدا', 1],
+  ['غد', 1],
 ])
 
 const WEEKDAYS: ReadonlyMap<string, number> = new Map(
   [
-    ['ראשון', 'sunday', 'sun'],
-    ['שני', 'monday', 'mon'],
-    ['שלישי', 'tuesday', 'tue'],
-    ['רביעי', 'wednesday', 'wed'],
-    ['חמישי', 'thursday', 'thu'],
-    ['שישי', 'friday', 'fri'],
-    ['שבת', 'saturday', 'sat'],
+    ['ראשון', 'sunday', 'sun', 'احد'],
+    ['שני', 'monday', 'mon', 'اثنين', 'اتنين'],
+    ['שלישי', 'tuesday', 'tue', 'ثلاثاء', 'ثلاثا', 'تلاتاء', 'تلاتا'],
+    ['רביעי', 'wednesday', 'wed', 'اربعاء', 'اربعا'],
+    ['חמישי', 'thursday', 'thu', 'خميس'],
+    ['שישי', 'friday', 'fri', 'جمعه'],
+    ['שבת', 'saturday', 'sat', 'سبت'],
   ].flatMap((names, day) => names.map((name) => [name, day] as const)),
 )
+
+/** Weekday names that also count things: "גיליון ראשון" is the first sheet. */
+const ALSO_NUMBERS = new Set('ראשון שני שלישי רביעי חמישי שישי احد اثنين اتنين'.split(' '))
 
 /** "יום א" style weekday letters; only meaningful right after "יום". */
 const WEEKDAY_LETTERS = 'אבגדהוש'
 
 const MONTHS: ReadonlyMap<string, number> = new Map(
   [
-    ['ינואר', 'january', 'jan'],
-    ['פברואר', 'february', 'feb'],
-    ['מרץ', 'march', 'mar'],
-    ['אפריל', 'april', 'apr'],
-    ['מאי', 'may'],
-    ['יוני', 'june', 'jun'],
-    ['יולי', 'july', 'jul'],
-    ['אוגוסט', 'august', 'aug'],
-    ['ספטמבר', 'september', 'sep'],
-    ['אוקטובר', 'october', 'oct'],
-    ['נובמבר', 'november', 'nov'],
-    ['דצמבר', 'december', 'dec'],
+    ['ינואר', 'january', 'jan', 'كانون الثاني', 'يناير'],
+    ['פברואר', 'february', 'feb', 'شباط', 'فبراير'],
+    ['מרץ', 'march', 'mar', 'اذار', 'مارس'],
+    ['אפריל', 'april', 'apr', 'نيسان', 'ابريل'],
+    ['מאי', 'may', 'ايار', 'مايو'],
+    ['יוני', 'june', 'jun', 'حزيران', 'يونيو'],
+    ['יולי', 'july', 'jul', 'تموز', 'يوليو'],
+    ['אוגוסט', 'august', 'aug', 'اب', 'اغسطس'],
+    ['ספטמבר', 'september', 'sep', 'ايلول', 'سبتمبر'],
+    ['אוקטובר', 'october', 'oct', 'تشرين الاول', 'اكتوبر'],
+    ['נובמבר', 'november', 'nov', 'تشرين الثاني', 'نوفمبر'],
+    ['דצמבר', 'december', 'dec', 'كانون الاول', 'ديسمبر'],
   ].flatMap((names, month) => names.map((name) => [name, month] as const)),
 )
 
-const DAY_WORDS = new Set(['יום', 'ביום', 'ליום'])
-const DATE_LEADS = new Set([...DAY_WORDS, 'עד', 'להגשה', 'הגשה', 'due', 'by', 'on', 'until'])
+const DAY_WORDS = new Set(['יום', 'ביום', 'ליום', 'يوم', 'بيوم', 'ليوم'])
+const DATE_LEADS = new Set([
+  ...DAY_WORDS,
+  ...'עד להגשה הגשה due by on until حتي لحد لغايه قبل تسليم التسليم'.split(' '),
+])
 
 /** How far back a date without a year may lie before it means next year. */
 const MAX_DAYS_LATE = 60
@@ -132,14 +160,18 @@ interface TimeMatch {
   time: string
 }
 
-const TIME_LEADS = new Set(['עד', 'בשעה', 'שעה', 'at', 'by', 'until', 'due'])
+const TIME_LEADS = new Set(
+  'עד בשעה שעה at by until due حتي لحد لغايه قبل الساعه ساعه بالساعه عالساعه'.split(' '),
+)
 /** "Until midnight" means the end of that day, not its first minute. */
 const MIDNIGHT = new Set(['חצות', 'midnight'])
+/** Before "الليل", the same in two words. */
+const MIDDLE_OF = new Set(['منتصف', 'بمنتصف', 'نص', 'بنص'])
 
 /** A clock time: "23:59", "ב-23:59", "8:30pm", "11pm". */
 function clockTime(word: string): string | null {
   for (const name of withoutPrefix(word, 'בל')) if (MIDNIGHT.has(name)) return '23:59'
-  const match = /^(?:[בל][-־]?)?(\d{1,2})(?::(\d{2}))?(am|pm)?$/.exec(word)
+  const match = /^(?:[בלبل][-־]?)?(\d{1,2})(?::(\d{2}))?(am|pm)?$/.exec(word)
   if (!match) return null
   const [, hourText, minuteText, half] = match
   // A bare number is part of the title, never a time.
@@ -156,9 +188,11 @@ function clockTime(word: string): string | null {
 
 function findTime(tokens: readonly Token[]): TimeMatch | null {
   for (let at = tokens.length - 1; at >= 0; at--) {
-    const time = clockTime(tokens[at]?.word ?? '')
+    const word = tokens[at]?.word ?? ''
+    const inTwoWords = word === 'الليل' && MIDDLE_OF.has(tokens[at - 1]?.word ?? '')
+    const time = inTwoWords ? '23:59' : clockTime(word)
     if (time === null) continue
-    let start = at
+    let start = inTwoWords ? at - 1 : at
     while (start > 0 && TIME_LEADS.has(tokens[start - 1]?.word ?? '')) start--
     return { start, end: at + 1, time }
   }
@@ -181,6 +215,7 @@ function dateAt(tokens: readonly Token[], at: number, today: Date): DateMatch | 
     date && { start: at, end: at + length, date }
 
   if ((word === 'עוד' || word === 'בעוד') && next === 'שבוע') return found(addDays(today, 7), 2)
+  if ((word === 'بعد' || word === 'خلال') && next === 'اسبوع') return found(addDays(today, 7), 2)
   if (word === 'in' && next === 'a' && tokens[at + 2]?.word === 'week') {
     return found(addDays(today, 7), 3)
   }
@@ -198,6 +233,8 @@ function dateAt(tokens: readonly Token[], at: number, today: Date): DateMatch | 
   }
 
   if (/^\d{1,2}$/.test(word)) {
+    const inTwoWords = MONTHS.get(`${next} ${tokens[at + 2]?.word ?? ''}`)
+    if (inTwoWords !== undefined) return found(calendarDate(today, Number(word), inTwoWords), 3)
     for (const name of withoutPrefix(next, 'ב')) {
       const month = MONTHS.get(name)
       if (month !== undefined) return found(calendarDate(today, Number(word), month), 2)
@@ -211,16 +248,19 @@ function dateAt(tokens: readonly Token[], at: number, today: Date): DateMatch | 
 
   for (const name of withoutPrefix(word, 'בל')) {
     const relative = RELATIVE_DAYS.get(name)
+    // "بعد غد", after tomorrow, is a day of its own.
+    if (relative === 1 && previous === 'بعد') {
+      return { start: at - 1, end: at + 1, date: addDays(today, 2) }
+    }
     if (relative !== undefined) return found(addDays(today, relative), 1)
     const weekday = WEEKDAYS.get(name)
     if (weekday === undefined) continue
-    // Hebrew weekdays are also ordinals: "גיליון ראשון" is the first sheet. A
-    // bare one is a day only at the end of text that already has a number.
+    // One that is also a number is a day only at the end of text that already
+    // has another number.
     const plainlyADay =
       led ||
       name !== word ||
-      !isHebrew(name) ||
-      name === 'שבת' ||
+      !ALSO_NUMBERS.has(name) ||
       (at === tokens.length - 1 && tokens.some((token) => /^\d+$/.test(token.word)))
     if (plainlyADay) return found(nextWeekday(today, weekday), 1)
   }
@@ -250,16 +290,26 @@ const NICKNAMES: ReadonlyMap<string, readonly string[]> = new Map([
   ['מדמח', ['מדעי', 'המחשב']],
   ['ממת', ['מתמטיות']],
   ['מדר', ['משוואות', 'דיפרנציאליות']],
+  // Subjects in Arabic, because the names of the courses are in Hebrew.
+  ['فيزياء', ['פיסיקה']],
+  ['فيزيا', ['פיסיקה']],
+  ['كيمياء', ['כימיה']],
+  ['كيميا', ['כימיה']],
+  ['جبر', ['אלגברה']],
+  ['حسبان', ['חשבון']],
+  ['احتمالات', ['הסתברות']],
 ])
 
 /** Words for the homework itself; they never name a course. */
 const HOMEWORK_WORDS = new Set(
-  'גיליון גליון תרגיל תרגול בית שיעורי מטלה עבודה רטוב יבש hw homework sheet exercise assignment wet dry'.split(
+  'גיליון גליון תרגיל תרגול בית שיעורי מטלה עבודה רטוב יבש hw homework sheet exercise assignment wet dry وظيفه الوظيفه وظائف واجب الواجب ورقه تمرين تمارين شيت'.split(
     ' ',
   ),
 )
 
-const COURSE_LEADS = new Set(['של', 'בקורס', 'for', 'in', 'of'])
+const COURSE_LEADS = new Set(
+  'של בקורס for in of في ماده بماده لماده مساق بمساق لمساق كورس بكورس'.split(' '),
+)
 const MIN_PREFIX = 3
 
 /** Digits only, in the old six-digit style: 02340123 and 234123 are one course. */
@@ -371,7 +421,7 @@ export function parseQuickAdd(
   const title = tokens
     .map((token) => token.raw)
     .join(' ')
-    .replace(/^[\s,;:–-]+|[\s,;:–-]+$/g, '')
+    .replace(/^[\s,;:،؛–-]+|[\s,;:،؛–-]+$/g, '')
     .slice(0, VALIDATION_LIMITS.HOMEWORK_TITLE_MAX)
 
   return {

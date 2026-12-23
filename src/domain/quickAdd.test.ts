@@ -165,3 +165,66 @@ describe('parseQuickAdd courses', () => {
     ).toEqual({ title: 'sheet 2', courseIds: [], dueDate: '', dueTime: '' })
   })
 })
+
+describe('parseQuickAdd in Arabic', () => {
+  it('reads title, course, day and time from one line', () => {
+    expect(parse('وظيفة 9 فيزياء 2 يوم الأحد 23:59')).toEqual({
+      title: 'وظيفة 9',
+      courseIds: ['phys2'],
+      dueDate: '2026-12-27',
+      dueTime: '23:59',
+    })
+    expect(parse('ورقة 4 בפיזיקה 3 للخميس')).toMatchObject({
+      title: 'ورقة 4',
+      courseIds: ['phys3'],
+      dueDate: '2026-12-24',
+    })
+    expect(parse('تسليم تمرين 2 بمادة الجبر بكرا')).toMatchObject({
+      title: 'تسليم تمرين 2',
+      courseIds: ['alg'],
+      dueDate: '2026-12-24',
+    })
+  })
+
+  it.each([
+    ['اليوم', '2026-12-23'],
+    ['بكرا', '2026-12-24'],
+    ['لبكرة', '2026-12-24'],
+    ['غدًا', '2026-12-24'],
+    ['بعد غد', '2026-12-25'],
+    ['بعد بكرا', '2026-12-25'],
+    ['بعد أسبوع', '2026-12-30'],
+    ['الأحد', '2026-12-27'],
+    ['يوم الاحد', '2026-12-27'],
+    ['حتى يوم الإثنين', '2026-12-28'],
+    ['الثلاثاء', '2026-12-29'],
+    ['بالأربعاء', '2026-12-30'],
+    ['لحد الخميس', '2026-12-24'],
+    ['الجمعة', '2026-12-25'],
+    ['للسبت', '2026-12-26'],
+    ['7 شباط', '2027-02-07'],
+    ['7 كانون الثاني', '2027-01-07'],
+    ['٧ كانون الثاني', '2027-01-07'],
+    ['3 مارس', '2027-03-03'],
+    ['٧/٢', '2027-02-07'],
+  ])('understands %s', (day, dueDate) => {
+    expect(parse(`وظيفة 3 ${day}`)).toMatchObject({ title: 'وظيفة 3', dueDate })
+  })
+
+  it.each([
+    ['الساعة 14:00', '14:00'],
+    ['حتى ١٤:٠٠', '14:00'],
+    ['حتى منتصف الليل', '23:59'],
+    ['بنص الليل', '23:59'],
+  ])('understands the time in %s', (time, dueTime) => {
+    expect(parse(`وظيفة 3 يوم الأحد ${time}`)).toMatchObject({
+      title: 'وظيفة 3',
+      dueDate: '2026-12-27',
+      dueTime,
+    })
+  })
+
+  it('keeps words that only look like a day', () => {
+    expect(parse('سؤال احد الطلاب')).toMatchObject({ title: 'سؤال احد الطلاب', dueDate: '' })
+  })
+})
