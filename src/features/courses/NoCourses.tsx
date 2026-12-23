@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button'
 export function NoCourses() {
   const { openAddCourse } = useAppDialogs()
   return (
-    <div className="flex max-w-md flex-col gap-4">
+    <div className="settle-in flex max-w-md flex-col gap-4">
       <h2 className="text-2xl font-bold text-ink">No courses yet</h2>
       <p className="text-ink-muted">
         Import your schedule from Cheesefork to get classes, rooms and exams at once, or add courses

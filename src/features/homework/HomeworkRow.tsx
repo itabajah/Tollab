@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { Course, Homework } from '@/domain/model'
 import { useAppActions } from '@/hooks/session'
+import { useTicking } from '@/hooks/useTicking'
 import { useHighlight } from '@/hooks/useHighlight'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Checkbox } from '@/components/ui/Checkbox'
@@ -30,6 +31,7 @@ export function HomeworkRow({
 }) {
   const { toggleHomework } = useAppActions()
   const undoable = useUndoable()
+  const [ticking, tick] = useTicking()
   const [open, setOpen] = useState(highlight)
   const [wasHighlighted, setWasHighlighted] = useState(highlight)
   if (highlight !== wasHighlighted) {
@@ -42,14 +44,14 @@ export function HomeworkRow({
   const toggle = () => {
     const edit = () => toggleHomework(course.id, homework.id)
     if (homework.completed) edit()
-    else undoable(`Done: ${homework.title}`, edit)
+    else tick(() => undoable(`Done: ${homework.title}`, edit))
   }
 
   return (
     <li ref={ref}>
       <div className="flex min-h-14 flex-wrap items-center gap-x-3 py-1.5">
         <Checkbox
-          checked={homework.completed}
+          checked={homework.completed || ticking}
           aria-label={homework.title}
           onCheckedChange={toggle}
         />

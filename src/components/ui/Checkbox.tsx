@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import * as RadixCheckbox from '@radix-ui/react-checkbox'
 import { cn } from '@/lib/cn'
 
@@ -16,10 +17,15 @@ export interface CheckboxProps {
  * used across the app. Supports an indeterminate state (for "select all").
  */
 export function Checkbox({ checked, onCheckedChange, className, ...props }: CheckboxProps) {
+  // Only a tick made by hand is drawn; ones that were already there just show.
+  const [touched, setTouched] = useState(false)
   return (
     <RadixCheckbox.Root
       checked={checked}
-      onCheckedChange={(value) => onCheckedChange(value === true)}
+      onCheckedChange={(value) => {
+        setTouched(true)
+        onCheckedChange(value === true)
+      }}
       {...props}
       className={cn(
         // The invisible ring around it makes a 44px target for a finger.
@@ -38,6 +44,8 @@ export function Checkbox({ checked, onCheckedChange, className, ...props }: Chec
         ) : (
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
             <path
+              className={touched ? 'tick-draw' : undefined}
+              pathLength={1}
               d="M2.5 6.5 5 9l4.5-5.5"
               stroke="currentColor"
               strokeWidth="2"

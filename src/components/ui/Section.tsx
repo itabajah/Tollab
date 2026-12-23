@@ -1,4 +1,5 @@
 import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useAutoAnimate } from '@formkit/auto-animate/react'
 import { cn } from '@/lib/cn'
 import { PlusIcon } from './icons'
 
@@ -31,9 +32,15 @@ export function Section({
   )
 }
 
-/** Rows separated by hairlines. */
+/** Rows separated by hairlines. They slide and fade when one is added, ticked off or moved. */
 export function Rows({ children, className }: { children: ReactNode; className?: string }) {
-  return <ul className={cn('divide-y divide-line', className)}>{children}</ul>
+  // Does nothing for people who ask their device for less motion.
+  const [list] = useAutoAnimate<HTMLUListElement>({ duration: 220 })
+  return (
+    <ul ref={list} className={cn('relative divide-y divide-line', className)}>
+      {children}
+    </ul>
+  )
 }
 
 /** The "add one more" line that closes a list. */

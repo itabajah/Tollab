@@ -3,6 +3,7 @@ import { VALIDATION_LIMITS, type RecordingItem } from '@/domain/model'
 import { supportsInlinePreview } from '@/lib/videoEmbed'
 import { safeHref } from '@/lib/safeHref'
 import { useAppActions } from '@/hooks/session'
+import { useTicking } from '@/hooks/useTicking'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
@@ -28,6 +29,7 @@ export function RecordingRow({
 }) {
   const { toggleRecording } = useAppActions()
   const undoable = useUndoable()
+  const [ticking, tick] = useTicking()
   const [playing, setPlaying] = useState(false)
   const [editing, setEditing] = useState(false)
   const name = item.name || 'Untitled recording'
@@ -35,13 +37,17 @@ export function RecordingRow({
   const toggle = () => {
     const edit = () => toggleRecording(courseId, tabId, item.id)
     if (item.watched) edit()
-    else undoable(`Watched: ${name}`, edit)
+    else tick(() => undoable(`Watched: ${name}`, edit))
   }
 
   return (
     <li>
       <div className="flex min-h-14 flex-wrap items-center gap-x-3 py-1">
-        <Checkbox checked={item.watched} aria-label={`${name} watched`} onCheckedChange={toggle} />
+        <Checkbox
+          checked={item.watched || ticking}
+          aria-label={`${name} watched`}
+          onCheckedChange={toggle}
+        />
         <button
           type="button"
           aria-expanded={editing}
