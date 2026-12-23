@@ -73,6 +73,18 @@ describe('CourseList', () => {
     expect(course.syllabus).toBe(syllabus)
   })
 
+  it('stops at the length limit of a field instead of failing to save', async () => {
+    const user = userEvent.setup()
+    const session = setup()
+    await user.click(screen.getByRole('button', { name: /add course/i }))
+    await user.type(screen.getByLabelText('Course name'), 'Algorithms')
+    await user.click(screen.getByLabelText('Lecturer'))
+    await user.paste('x'.repeat(300))
+    expect(screen.getByLabelText('Lecturer')).toHaveValue('x'.repeat(200))
+    await user.click(screen.getByRole('button', { name: 'Save Course' }))
+    expect(session.appStore.getState().data.semesters[0]!.courses).toHaveLength(1)
+  })
+
   it('blocks saving a course with no name', async () => {
     const user = userEvent.setup()
     const session = setup()

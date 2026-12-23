@@ -248,6 +248,7 @@ export function CourseFormDialog({
           <Input
             id={id}
             value={form.name}
+            maxLength={VALIDATION_LIMITS.COURSE_NAME_MAX}
             autoFocus={!course}
             aria-invalid={errors.name ? true : undefined}
             onChange={(e) => {
@@ -261,7 +262,12 @@ export function CourseFormDialog({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Course number">
           {(id) => (
-            <Input id={id} value={form.number} onChange={(e) => patch('number', e.target.value)} />
+            <Input
+              id={id}
+              value={form.number}
+              maxLength={VALIDATION_LIMITS.COURSE_NUMBER_MAX}
+              onChange={(e) => patch('number', e.target.value)}
+            />
           )}
         </Field>
         <Field label="Points" error={errors.points}>
@@ -269,6 +275,7 @@ export function CourseFormDialog({
             <Input
               id={id}
               value={form.points}
+              maxLength={VALIDATION_LIMITS.COURSE_POINTS_MAX}
               inputMode="decimal"
               aria-invalid={errors.points ? true : undefined}
               onChange={(e) => {
@@ -283,6 +290,7 @@ export function CourseFormDialog({
             <Input
               id={id}
               value={form.lecturer}
+              maxLength={VALIDATION_LIMITS.COURSE_DETAIL_MAX}
               onChange={(e) => patch('lecturer', e.target.value)}
             />
           )}
@@ -292,6 +300,7 @@ export function CourseFormDialog({
             <Input
               id={id}
               value={form.faculty}
+              maxLength={VALIDATION_LIMITS.COURSE_DETAIL_MAX}
               onChange={(e) => patch('faculty', e.target.value)}
             />
           )}
@@ -301,6 +310,7 @@ export function CourseFormDialog({
             <Input
               id={id}
               value={form.location}
+              maxLength={VALIDATION_LIMITS.COURSE_DETAIL_MAX}
               onChange={(e) => patch('location', e.target.value)}
             />
           )}
@@ -310,6 +320,7 @@ export function CourseFormDialog({
             <Input
               id={id}
               value={form.grade}
+              maxLength={VALIDATION_LIMITS.COURSE_GRADE_MAX}
               inputMode="numeric"
               aria-invalid={errors.grade ? true : undefined}
               onChange={(e) => {
@@ -326,6 +337,7 @@ export function CourseFormDialog({
           <TextArea
             id={id}
             value={form.syllabus}
+            maxLength={VALIDATION_LIMITS.NOTES_MAX}
             onChange={(e) => patch('syllabus', e.target.value)}
           />
         )}
@@ -360,7 +372,12 @@ export function CourseFormDialog({
 
       <Field label="Notes">
         {(id) => (
-          <TextArea id={id} value={form.notes} onChange={(e) => patch('notes', e.target.value)} />
+          <TextArea
+            id={id}
+            value={form.notes}
+            maxLength={VALIDATION_LIMITS.NOTES_MAX}
+            onChange={(e) => patch('notes', e.target.value)}
+          />
         )}
       </Field>
 
