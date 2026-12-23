@@ -39,6 +39,9 @@ function questionText(question: ImportQuestion): ReactNode {
   if (question.kind === 'moveExam') {
     return `Move the Moed ${question.moed} exam from ${formatShortDate(question.from)} to ${formatShortDate(question.to)}`
   }
+  if (question.kind === 'moveMidterm') {
+    return `Move the midterm (Moed ${question.moed}) from ${formatShortDate(question.from)} to ${formatShortDate(question.to)}`
+  }
   const label = classLabel(question.slot)
   return (
     <>
@@ -83,6 +86,16 @@ function changeLines(report: CourseReport): ReactNode[] {
     ...report.addedExams.map(({ moed, date }) => (
       <>
         Moed {moed} exam: {formatShortDate(date)}
+      </>
+    )),
+    ...report.addedMidterms.map(({ moed, date, note }) => (
+      <>
+        Midterm (Moed {moed}): {formatShortDate(date)}
+        {note ? (
+          <>
+            , <bdi>{note}</bdi>
+          </>
+        ) : null}
       </>
     )),
   ]

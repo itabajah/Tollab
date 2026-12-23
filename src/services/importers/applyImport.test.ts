@@ -359,3 +359,53 @@ describe('applyImports', () => {
     expect(data).toEqual(copy)
   })
 })
+
+describe('midterms', () => {
+  const midterm = (more: object = {}) => ({
+    moed: 'A' as const,
+    date: '2026-12-22',
+    start: '18:30',
+    end: '20:30',
+    note: '',
+    ...more,
+  })
+  const withMidterms = (...midterms: ReturnType<typeof midterm>[]) =>
+    winter([course({ number: '02340247', matches: [{ ...entry('02340247'), midterms }] })])
+  const midtermsOf = (data: AppData) => data.semesters[0]!.courses[0]!.midterms
+
+  it('saves the published midterms and reports them', () => {
+    const { data, report } = applyImport(saved({}), withMidterms(midterm()))
+    expect(midtermsOf(data)).toEqual([{ id: 'A', ...midterm() }])
+    expect(report.courses[0]?.addedMidterms).toMatchObject([{ moed: 'A', date: '2026-12-22' }])
+  })
+
+  it('changes nothing when imported again', () => {
+    const { data } = applyImport(saved({}), withMidterms(midterm()))
+    expect(applyImport(data, withMidterms(midterm())).data).toBe(data)
+  })
+
+  it('asks before it moves a midterm, and keeps the saved one on no', () => {
+    const { data } = applyImport(saved({}), withMidterms(midterm()))
+    const moved = withMidterms(midterm({ date: '2026-12-29' }))
+    const yes = applyImport(data, moved)
+    expect(midtermsOf(yes.data)).toMatchObject([{ id: 'A', date: '2026-12-29' }])
+    const question = yes.report.courses[0]!.questions[0]!
+    expect(question).toMatchObject({ kind: 'moveMidterm', from: '2026-12-22', to: '2026-12-29' })
+    const no = applyImport(data, moved, { answers: { [question.id]: false } })
+    expect(midtermsOf(no.data)).toMatchObject([{ date: '2026-12-22' }])
+  })
+
+  it('does not add a midterm the user already typed in for that day', () => {
+    const own = { id: 'mine', moed: 'A', date: '2026-12-22' }
+    const { data } = applyImport(saved({ midterms: [own] }), withMidterms(midterm()))
+    expect(midtermsOf(data)).toMatchObject([{ id: 'mine', start: '18:30', end: '20:30' }])
+  })
+
+  it('prefers the sitting for everybody, else keeps the note about who it is for', () => {
+    const limited = midterm({ date: '2026-12-20', note: 'לקבוצת אשכול הנדסה בלבד' })
+    const both = applyImport(saved({}), withMidterms(limited, midterm()))
+    expect(midtermsOf(both.data)).toMatchObject([{ date: '2026-12-22' }])
+    const only = applyImport(saved({}), withMidterms(limited))
+    expect(midtermsOf(only.data)).toMatchObject([{ date: '2026-12-20', note: limited.note }])
+  })
+})

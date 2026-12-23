@@ -13,7 +13,9 @@ import { isSameCourse, splitCourseNumber } from '@/domain/courseIdentity'
 export type ImportedClass = Pick<
   ScheduleSlot,
   'day' | 'start' | 'end' | 'type' | 'number' | 'title' | 'room' | 'lecturer'
->
+> &
+  // Only the catalog knows the registration group.
+  Partial<Pick<ScheduleSlot, 'group'>>
 
 export interface CalendarCourse {
   name: string

@@ -5,6 +5,7 @@ import {
   type AppData,
   type Course,
   type ExamDates,
+  type Midterm,
   type ScheduleSlot,
   type Semester,
   type Settings,
@@ -47,6 +48,15 @@ export type ImportQuestion =
       from: string
       to: string
     }
+  /** The same for a midterm. */
+  | {
+      id: string
+      kind: 'moveMidterm'
+      answer: boolean
+      moed: Midterm['moed']
+      from: string
+      to: string
+    }
 
 export interface CourseReport {
   key: string
@@ -60,6 +70,8 @@ export interface CourseReport {
   removedClasses: ScheduleSlot[]
   /** Exam dates filled in where there were none. */
   addedExams: Array<{ moed: 'A' | 'B'; date: string }>
+  /** Midterms the course didn't have. */
+  addedMidterms: Midterm[]
   questions: ImportQuestion[]
   /** The courses that share its name, while it isn't known which one it is. */
   candidates: Array<{ number: string; name: string; faculty: string }>
@@ -156,7 +168,7 @@ function mergeClasses(saved: readonly ScheduleSlot[], imported: ImportedClass[])
   const added = [...unmatched].map((c): ScheduleSlot => ({
     ...c,
     id: importedId(c),
-    group: '',
+    group: c.group ?? '',
     source: 'import',
   }))
   return { schedule: [...schedule, ...added], added, changed, removed, unlisted }
@@ -172,6 +184,21 @@ function publishedExams(imported: ImportedCourse, entry: CatalogEntry | undefine
     exams[`moed${moed}End`] = entry.exams[`moed${moed}End`]
   }
   return exams
+}
+
+/**
+ * The published midterms, with ids that are the same on every device. A sitting
+ * only some students may take counts when there is no other.
+ */
+function publishedMidterms(entry: CatalogEntry | undefined): Midterm[] {
+  const all = entry?.midterms ?? []
+  const open = all.filter((m) => !m.note.includes('בלבד'))
+  const seen = new Map<string, number>()
+  return (open.length > 0 ? open : all).map((midterm) => {
+    const n = (seen.get(midterm.moed) ?? 0) + 1
+    seen.set(midterm.moed, n)
+    return { id: n === 1 ? midterm.moed : `${midterm.moed}${n}`, ...midterm }
+  })
 }
 
 /** Which catalog course it is, or undefined while that is open. */
@@ -208,6 +235,7 @@ function applyCourse(
     changedClasses: [],
     removedClasses: [],
     addedExams: [],
+    addedMidterms: [],
     questions: [],
     candidates:
       imported.matches.length > 1 && (!entry || choices.numbers?.[imported.key])
@@ -268,8 +296,36 @@ function applyCourse(
     }
   }
 
+  const midterms = [...base.midterms]
+  for (const midterm of publishedMidterms(entry)) {
+    const at = midterms.findIndex(
+      (m) => m.id === midterm.id || (m.moed === midterm.moed && m.date === midterm.date),
+    )
+    const known = midterms[at]
+    if (!known) {
+      midterms.push(midterm)
+      report.addedMidterms.push(midterm)
+      continue
+    }
+    const { moed, date: to } = midterm
+    const from = known.date
+    const id = `${base.id}:midterm-${known.id}:${to}`
+    if (from !== to && from && !ask({ id, kind: 'moveMidterm', answer: true, moed, from, to })) {
+      continue
+    }
+    const times = midterm.start || from !== to ? midterm : known
+    midterms[at] = {
+      ...known,
+      date: to,
+      start: times.start,
+      end: times.end,
+      note: known.note || midterm.note,
+    }
+  }
+
   const course = courseSchema.parse({
     ...base,
+    midterms,
     number: base.number || number,
     points: base.points || entry?.points || '',
     lecturer: base.lecturer || entry?.lecturer || '',
