@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { RecordingItem, RecordingSort } from '@/domain/model'
+import { VALIDATION_LIMITS, type RecordingItem, type RecordingSort } from '@/domain/model'
 import { supportsInlinePreview } from '@/lib/videoEmbed'
 import { safeHref } from '@/lib/safeHref'
 import { useAppActions } from '@/hooks/session'
@@ -210,22 +210,25 @@ function RecordingEditForm({
   const [name, setName] = useState(item.name)
   const [videoLink, setVideoLink] = useState(item.videoLink)
   const [slideLink, setSlideLink] = useState(item.slideLink)
+  const tooLong = (url: string) =>
+    url.trim().length > VALIDATION_LIMITS.URL_MAX ? 'This link is too long to save' : null
 
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault()
+        if (tooLong(videoLink) || tooLong(slideLink)) return
         onSave({ name: name.trim(), videoLink: videoLink.trim(), slideLink: slideLink.trim() })
       }}
     >
       <Field label="Name">
         {(id) => <Input id={id} value={name} autoFocus onChange={(e) => setName(e.target.value)} />}
       </Field>
-      <Field label="Video URL">
+      <Field label="Video URL" error={tooLong(videoLink)}>
         {(id) => <Input id={id} value={videoLink} onChange={(e) => setVideoLink(e.target.value)} />}
       </Field>
-      <Field label="Slides URL">
+      <Field label="Slides URL" error={tooLong(slideLink)}>
         {(id) => <Input id={id} value={slideLink} onChange={(e) => setSlideLink(e.target.value)} />}
       </Field>
       <div className="flex items-center gap-2">

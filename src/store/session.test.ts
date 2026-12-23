@@ -77,6 +77,47 @@ describe('bootstrap', () => {
   })
 })
 
+describe('saved data can always be read back', () => {
+  it('survives a cleared title and over-long fields', () => {
+    const storage = createMemoryStorage()
+    const session = makeSession(storage)
+    const s = session.appStore.getState()
+    s.addSemester('Spring 2026')
+    s.addCourse(courseSchema.parse({ id: 'c1', name: 'Algo', color: 'hsl(0, 45%, 50%)' }))
+    const long = 'x'.repeat(6000)
+    const hw = s.addHomework('c1', 'Wet 1', '')!
+    s.updateHomework('c1', hw, { title: '' })
+    s.updateHomework('c1', hw, { notes: long })
+    s.addHomework('c1', long, '')
+    s.addHomeworkLink('c1', hw, long)
+    s.addRecording('c1', 'lectures', long)
+    s.addRecordingTab('c1', long)
+    s.updateCourse('c1', (c) => {
+      Object.assign(c, { lecturer: long, notes: long, number: long, points: long })
+    })
+    session.flush()
+    session.dispose()
+
+    const course = makeSession(storage).appStore.getState().data.semesters[0]!.courses[0]!
+    expect(course.homework).toHaveLength(2)
+    expect(course.homework[0]!.title).toBe('Wet 1')
+    expect(course.homework[0]!.notes).toHaveLength(5000)
+    expect(course.recordings.tabs).toHaveLength(3)
+    expect(course.lecturer).toHaveLength(200)
+  })
+
+  it('ignores settings a reload could not read', () => {
+    const session = makeSession()
+    const s = session.appStore.getState()
+    const semester = s.addSemester('Spring 2026')
+    s.updateSettings({ baseColorHue: 999 })
+    s.updateCalendarSettings(semester, { startHour: 99 })
+    const { data } = session.appStore.getState()
+    expect(data.settings.baseColorHue).toBe(200)
+    expect(data.semesters[0]!.calendarSettings.startHour).toBe(8)
+  })
+})
+
 describe('debounced persistence', () => {
   it('saves data changes after the debounce window and stamps lastModified', () => {
     vi.useFakeTimers()

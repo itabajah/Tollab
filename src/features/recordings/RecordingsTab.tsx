@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { RecordingSort } from '@/domain/model'
+import { VALIDATION_LIMITS, type RecordingSort } from '@/domain/model'
 import { canDeleteTab, canRenameTab, sortRecordings } from '@/domain/recordings'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useToast } from '@/components/ui/Toast'
@@ -19,6 +19,12 @@ const SORT_OPTIONS: ReadonlyArray<{ value: RecordingSort; label: string }> = [
   { value: 'unwatched_first', label: 'Unwatched first' },
   { value: 'watched_first', label: 'Watched first' },
 ]
+
+function validateTabName(name: string): string | null {
+  const max = VALIDATION_LIMITS.RECORDING_TAB_NAME_MAX
+  if (!name.trim()) return 'Tab name is required'
+  return name.trim().length > max ? `Tab name is too long (max ${max} characters)` : null
+}
 
 /**
  * The Recordings tab of the course dialog: a sub-tab bar over the course's
@@ -57,7 +63,7 @@ export function RecordingsTab({ courseId }: { courseId: string }) {
     const name = await prompt({
       title: 'Add Tab',
       label: 'Tab name',
-      validate: (v) => (v.trim() ? null : 'Tab name is required'),
+      validate: validateTabName,
     })
     if (name === null) return
     const id = actions.addRecordingTab(courseId, name)
@@ -71,7 +77,7 @@ export function RecordingsTab({ courseId }: { courseId: string }) {
       title: 'Rename Tab',
       label: 'Tab name',
       initialValue: activeTab.name,
-      validate: (v) => (v.trim() ? null : 'Tab name is required'),
+      validate: validateTabName,
     })
     if (name === null) return
     actions.renameRecordingTab(courseId, activeTab.id, name)
@@ -114,6 +120,10 @@ export function RecordingsTab({ courseId }: { courseId: string }) {
   const onAddRecording = () => {
     const link = newLink.trim()
     if (!link) return
+    if (link.length > VALIDATION_LIMITS.URL_MAX) {
+      toast.error('This link is too long to save')
+      return
+    }
     actions.addRecording(courseId, activeTab.id, link)
     setNewLink('')
   }

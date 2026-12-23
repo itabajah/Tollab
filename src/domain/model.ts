@@ -9,13 +9,33 @@ import { parseYmd } from '@/lib/dates'
 
 export const VALIDATION_LIMITS = {
   COURSE_NAME_MAX: 100,
+  COURSE_NUMBER_MAX: 20,
+  COURSE_POINTS_MAX: 10,
+  COURSE_GRADE_MAX: 10,
+  /** Lecturer, faculty and location. */
+  COURSE_DETAIL_MAX: 200,
   HOMEWORK_TITLE_MAX: 200,
+  RECORDING_TAB_NAME_MAX: 50,
   NOTES_MAX: 5000,
   URL_MAX: 2048,
   PROFILE_NAME_MAX: 50,
   SEMESTER_NAME_MAX: 50,
   CUSTOM_EXAM_LABEL_MAX: 30,
 } as const
+
+/** Cuts text to `max` UTF-16 units without splitting an emoji in half. */
+export function clampText(text: string, max: number): string {
+  if (text.length <= max) return text
+  const last = text.charCodeAt(max - 1)
+  const splitsPair = last >= 0xd800 && last <= 0xdbff
+  return text.slice(0, splitsPair ? max - 1 : max)
+}
+
+/**
+ * Free text with a length limit. Over-long text is shortened, never rejected:
+ * one rejected field would make the whole profile unreadable.
+ */
+const limitedText = (max: number) => z.string().transform((text) => clampText(text, max))
 
 export const hhmmSchema = z
   .string()
@@ -46,16 +66,17 @@ export type ScheduleSlot = z.infer<typeof scheduleSlotSchema>
 
 export const homeworkLinkSchema = z.object({
   label: z.string().default(''),
-  url: z.string().max(VALIDATION_LIMITS.URL_MAX),
+  url: limitedText(VALIDATION_LIMITS.URL_MAX),
 })
 export type HomeworkLink = z.infer<typeof homeworkLinkSchema>
 
 export const homeworkSchema = z.object({
   id: z.string(),
-  title: z.string().min(1).max(VALIDATION_LIMITS.HOMEWORK_TITLE_MAX),
+  // Older builds could save a cleared title, so a blank one has to stay readable.
+  title: limitedText(VALIDATION_LIMITS.HOMEWORK_TITLE_MAX).transform((t) => t || 'Untitled'),
   dueDate: optionalYmdSchema,
   completed: z.boolean().default(false),
-  notes: z.string().max(VALIDATION_LIMITS.NOTES_MAX).default(''),
+  notes: limitedText(VALIDATION_LIMITS.NOTES_MAX).default(''),
   links: z.array(homeworkLinkSchema).default([]),
 })
 export type Homework = z.infer<typeof homeworkSchema>
@@ -63,15 +84,15 @@ export type Homework = z.infer<typeof homeworkSchema>
 export const recordingItemSchema = z.object({
   id: z.string(),
   name: z.string().default(''),
-  videoLink: z.string().max(VALIDATION_LIMITS.URL_MAX).default(''),
-  slideLink: z.string().max(VALIDATION_LIMITS.URL_MAX).default(''),
+  videoLink: limitedText(VALIDATION_LIMITS.URL_MAX).default(''),
+  slideLink: limitedText(VALIDATION_LIMITS.URL_MAX).default(''),
   watched: z.boolean().default(false),
 })
 export type RecordingItem = z.infer<typeof recordingItemSchema>
 
 export const recordingTabSchema = z.object({
   id: z.string(),
-  name: z.string().min(1).max(50),
+  name: limitedText(VALIDATION_LIMITS.RECORDING_TAB_NAME_MAX).transform((n) => n || 'Tab'),
   items: z.array(recordingItemSchema).default([]),
 })
 export type RecordingTab = z.infer<typeof recordingTabSchema>
@@ -109,18 +130,18 @@ export type ExamDates = z.infer<typeof examDatesSchema>
 
 export const courseSchema = z.object({
   id: z.string(),
-  name: z.string().min(1).max(VALIDATION_LIMITS.COURSE_NAME_MAX),
+  name: z.string().min(1).pipe(limitedText(VALIDATION_LIMITS.COURSE_NAME_MAX)),
   color: z.string(),
-  number: z.string().max(20).default(''),
-  points: z.string().max(10).default(''),
-  lecturer: z.string().max(200).default(''),
-  faculty: z.string().max(200).default(''),
-  location: z.string().max(200).default(''),
-  grade: z.string().max(10).default(''),
+  number: limitedText(VALIDATION_LIMITS.COURSE_NUMBER_MAX).default(''),
+  points: limitedText(VALIDATION_LIMITS.COURSE_POINTS_MAX).default(''),
+  lecturer: limitedText(VALIDATION_LIMITS.COURSE_DETAIL_MAX).default(''),
+  faculty: limitedText(VALIDATION_LIMITS.COURSE_DETAIL_MAX).default(''),
+  location: limitedText(VALIDATION_LIMITS.COURSE_DETAIL_MAX).default(''),
+  grade: limitedText(VALIDATION_LIMITS.COURSE_GRADE_MAX).default(''),
   // Free text (a description that may embed links), not a bare URL — the Technion
   // catalog fills this with the course's prose syllabus. Sized like `notes`.
-  syllabus: z.string().max(VALIDATION_LIMITS.NOTES_MAX).default(''),
-  notes: z.string().max(VALIDATION_LIMITS.NOTES_MAX).default(''),
+  syllabus: limitedText(VALIDATION_LIMITS.NOTES_MAX).default(''),
+  notes: limitedText(VALIDATION_LIMITS.NOTES_MAX).default(''),
   exams: examDatesSchema.prefault({}),
   schedule: z.array(scheduleSlotSchema).default([]),
   homework: z.array(homeworkSchema).default([]),
@@ -136,8 +157,8 @@ export type Course = z.infer<typeof courseSchema>
 
 export const customExamSchema = z.object({
   id: z.string(),
-  name: z.string().min(1).max(VALIDATION_LIMITS.COURSE_NAME_MAX),
-  label: z.string().max(VALIDATION_LIMITS.CUSTOM_EXAM_LABEL_MAX).default(''),
+  name: z.string().min(1).pipe(limitedText(VALIDATION_LIMITS.COURSE_NAME_MAX)),
+  label: limitedText(VALIDATION_LIMITS.CUSTOM_EXAM_LABEL_MAX).default(''),
   date: ymdSchema,
   color: z.string().default(''),
 })
@@ -155,7 +176,7 @@ export type ExamViewMode = z.infer<typeof examViewModeSchema>
 
 export const semesterSchema = z.object({
   id: z.string(),
-  name: z.string().min(1).max(VALIDATION_LIMITS.SEMESTER_NAME_MAX),
+  name: z.string().min(1).pipe(limitedText(VALIDATION_LIMITS.SEMESTER_NAME_MAX)),
   courses: z.array(courseSchema).default([]),
   calendarSettings: calendarSettingsSchema.prefault({}),
   examViewMode: examViewModeSchema,

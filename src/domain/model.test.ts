@@ -1,6 +1,7 @@
 import {
   appDataSchema,
   calendarSettingsSchema,
+  clampText,
   courseSchema,
   customExamSchema,
   homeworkSchema,
@@ -56,6 +57,31 @@ describe('homeworkSchema', () => {
   })
 })
 
+describe('text limits', () => {
+  it('reads homework with a blank title or over-long fields', () => {
+    const hw = homeworkSchema.parse({
+      id: 'h',
+      title: '',
+      notes: 'n'.repeat(6000),
+      links: [{ url: 'https://x.co/' + 'a'.repeat(3000) }],
+    })
+    expect(hw.title).toBe('Untitled')
+    expect(hw.notes).toHaveLength(5000)
+    expect(hw.links[0]!.url).toHaveLength(2048)
+    expect(homeworkSchema.parse({ id: 'h', title: 't'.repeat(201) }).title).toHaveLength(200)
+  })
+
+  it('reads a recording tab with a blank or over-long name', () => {
+    expect(recordingTabSchema.parse({ id: 't', name: '' }).name).toBe('Tab')
+    expect(recordingTabSchema.parse({ id: 't', name: 'x'.repeat(60) }).name).toHaveLength(50)
+  })
+
+  it('does not cut an emoji in half', () => {
+    expect(clampText('ab😀', 3)).toBe('ab')
+    expect(clampText('ab😀', 4)).toBe('ab😀')
+  })
+})
+
 describe('courseSchema', () => {
   it('fills all optional fields and default recording tabs', () => {
     const course = courseSchema.parse({ id: 'c1', name: 'Calculus 1', color: 'hsl(0, 45%, 50%)' })
@@ -73,10 +99,21 @@ describe('courseSchema', () => {
     expect(courseSchema.safeParse({ id: 'c', name: '', color: 'x' }).success).toBe(false)
   })
 
-  it('caps name length at 100', () => {
-    expect(courseSchema.safeParse({ id: 'c', name: 'x'.repeat(101), color: 'x' }).success).toBe(
-      false,
-    )
+  it('shortens over-long text instead of rejecting the whole course', () => {
+    const course = courseSchema.parse({
+      id: 'c',
+      name: 'x'.repeat(101),
+      color: 'x',
+      number: '1'.repeat(30),
+      points: '1'.repeat(30),
+      lecturer: 'L'.repeat(300),
+      notes: 'n'.repeat(6000),
+    })
+    expect(course.name).toHaveLength(100)
+    expect(course.number).toHaveLength(20)
+    expect(course.points).toHaveLength(10)
+    expect(course.lecturer).toHaveLength(200)
+    expect(course.notes).toHaveLength(5000)
   })
 
   it('keeps per-tab recording sort orders', () => {
@@ -110,11 +147,11 @@ describe('customExamSchema', () => {
     expect(exam.label).toBe('')
   })
 
-  it('caps label at 30 chars', () => {
+  it('shortens a label to 30 chars', () => {
     expect(
-      customExamSchema.safeParse({ id: 'x', name: 'Q', date: '2025-01-01', label: 'x'.repeat(31) })
-        .success,
-    ).toBe(false)
+      customExamSchema.parse({ id: 'x', name: 'Q', date: '2025-01-01', label: 'x'.repeat(31) })
+        .label,
+    ).toHaveLength(30)
   })
 })
 
