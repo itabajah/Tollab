@@ -1,27 +1,30 @@
-import { test, expect } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-test.describe('onboarding', () => {
-  test('first run shows the empty state and creates a semester', async ({ page }) => {
-    await page.goto('/')
-    await expect(page.getByText(/no semester yet/i)).toBeVisible()
+test('the first visit leads to a semester, a course and homework that stay', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Import from Cheesefork' })).toBeVisible()
+  await page.getByRole('button', { name: 'Start empty' }).click()
+  await page.getByRole('button', { name: 'Add semester' }).click()
 
-    await page.getByRole('button', { name: 'Create your first semester' }).click()
-    await page.getByRole('button', { name: 'Create Semester' }).click()
+  await page.getByRole('button', { name: 'Add a course' }).click()
+  await page.getByLabel('Course name').fill('חשבון דיפרנציאלי 1מ׳')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: /חשבון/ })).toBeVisible()
 
-    // The semester now exists; the weekly schedule pane appears and courses empty-state shows.
-    // (Exact text — the radar card also renders a "No courses yet" nudge.)
-    await expect(page.getByRole('heading', { name: 'Weekly Schedule' })).toBeVisible()
-    await expect(page.getByText('No courses yet in this semester.')).toBeVisible()
-  })
+  await page.getByRole('link', { name: 'Today' }).click()
+  await page.getByRole('button', { name: 'Add homework' }).first().click()
+  await page.getByLabel(/Type it/).fill('גיליון 9 חדו"א מחר 23:59')
+  await expect(page.getByRole('dialog')).toContainText(/Due .*, 23:59/)
+  await page.keyboard.press('Enter')
 
-  test('a created semester survives a reload (localStorage persistence)', async ({ page }) => {
-    await page.goto('/')
-    await page.getByRole('button', { name: 'Create your first semester' }).click()
-    await page.getByRole('button', { name: 'Create Semester' }).click()
-    await expect(page.getByText('No courses yet in this semester.')).toBeVisible()
-
-    await page.reload()
-    await expect(page.getByText('No courses yet in this semester.')).toBeVisible()
-    await expect(page.getByText(/no semester yet/i)).not.toBeVisible()
-  })
+  await page.reload()
+  const row = page
+    .getByRole('region', { name: 'To do' })
+    .getByRole('listitem')
+    .filter({ hasText: 'גיליון 9' })
+  await expect(row).toContainText('Tomorrow, 23:59')
+  await row.getByRole('checkbox').click()
+  await expect(row).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(row).toBeVisible()
 })

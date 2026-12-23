@@ -55,16 +55,16 @@ function isPopupCancel(error: unknown): boolean {
   return code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request'
 }
 
-/** Compact connection indicator for the header: a colored dot at all breakpoints
- * plus a label that hides on mobile. Driven by the live status, not sign-in. */
+/** The live sync state in a few words; nothing in a build without cloud sync. */
 export function CloudHeaderStatus() {
   const status = useSyncState((s) => s.status)
   const email = useSyncState((s) => s.userEmail)
+  if (status === 'unavailable') return null
   const label = status === 'synced' && email ? 'Synced' : metaFor(status).label
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-ink-faint" title={label}>
       <StatusDot status={status} />
-      <span className="max-md:hidden">{label}</span>
+      {label}
     </span>
   )
 }

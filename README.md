@@ -4,7 +4,7 @@
 
 **A fast academic dashboard for Technion students that keeps your data in your own browser.**
 
-Semesters · weekly schedule · homework · lecture recordings · Moed A/B exam roadmap · a radar that always knows what matters next — all in one monochrome, keyboard-friendly workspace that needs no account and syncs across your devices when you sign in.
+What you need today, your week, your whole semester on one map, and a page for every course. It needs no account, and syncs across your devices when you sign in.
 
 [**Live at tollab.co.il →**](https://tollab.co.il)
 
@@ -26,17 +26,17 @@ Technion coursework is scattered across Cheesefork, the SAP catalog, Panopto, an
 
 ## Features
 
-|                                 |                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 📅 **Weekly schedule**          | Lane-packed grid with a live "now" line, all-day exam/homework chips, a collapsible view, and a mobile single-day mode. Overnight (past-midnight) classes render correctly.                                                                                                                                                                                                                    |
-| ✅ **Homework**                 | Per-course and cross-course views, six sort orders, due-date urgency badges, inline notes and links, manual reordering that respects hidden/completed items.                                                                                                                                                                                                                                   |
-| 🎓 **Exam roadmap**             | A serpentine Moed A/B roadmap that **auto-activates 14 days before your first exam**, with day-gap emphasis, hide/restore, and custom exams.                                                                                                                                                                                                                                                   |
-| 📡 **Radar**                    | A context-aware card that ranks what deserves attention _right now_ — the class running or starting, the most urgent homework, the nearest exam (with a study-pace hint), a recordings backlog — with live countdowns, mark-done and snooze in place, an "up next" rail, and a rotating playful quip. When nothing is urgent it relaxes into time-of-day vibes, progress stats and study tips. |
-| 🎥 **Recordings**               | Per-course tabs with inline YouTube/Panopto previews, natural-order sorting, and bulk import from a playlist or Panopto folder.                                                                                                                                                                                                                                                                |
-| 📥 **One-click import**         | Open a Cheesefork calendar file or paste its link (one semester or a range). Courses are looked up in the public Technion catalog of the same semester, and a preview shows every change before it is saved.                                                                                                                                                                                   |
-| ☁️ **Local-first + cloud sync** | Everything is saved in your browser first, so edits keep working if the connection drops while the page is open (loading the page itself needs a connection). Optional Google sign-in syncs all profiles through a single Realtime Database node with an item-by-item three-way merge.                                                                                                         |
-| 🌗 **Monochrome by design**     | A single-accent light/dark design system built on Tailwind v4 tokens. Color enters only through per-course hues and status signals. Honors `prefers-reduced-motion`.                                                                                                                                                                                                                           |
-| 👥 **Profiles**                 | Keep multiple degrees/tracks side by side; each syncs independently.                                                                                                                                                                                                                                                                                                                           |
+|                                 |                                                                                                                                                                                                                                                                                        |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 📅 **Week**                     | The week by the hour, with rooms, a live "now" line, and homework and exams above their day. Lectures are filled, tutorials outlined. Days off and overnight classes are handled.                                                                                                      |
+| ✅ **Homework**                 | Type "גיליון 9 חדו"א יום ראשון 23:59" on any screen and Tollab finds the course, the day and the time. Notes, links, six sort orders, and undo instead of confirmation dialogs.                                                                                                        |
+| 🗺️ **Semester map**             | Every week and course on one page: homework done, open or late, then Moed A and B. Below it the exam plan, with the days between exams, your own exams, and the ones you leave out.                                                                                                    |
+| ☀️ **Today**                    | Opens first, in the color of the class you are in: room, time left, the rest of the day, and all open homework. In the exam period it turns to the next exam. With a playful quip.                                                                                                     |
+| 🎥 **Recordings**               | Per-course tabs with inline YouTube/Panopto previews, natural-order sorting, and bulk import from a playlist or Panopto folder.                                                                                                                                                        |
+| 📥 **One-click import**         | Open a Cheesefork calendar file or paste its link (one semester or a range). Courses are looked up in the public Technion catalog of the same semester, and a preview shows every change before it is saved.                                                                           |
+| ☁️ **Local-first + cloud sync** | Everything is saved in your browser first, so edits keep working if the connection drops while the page is open (loading the page itself needs a connection). Optional Google sign-in syncs all profiles through a single Realtime Database node with an item-by-item three-way merge. |
+| 🌗 **Color means a course**     | Black and white with one color per course, all equally light, in light and dark. Made for phones and computers, for the keyboard, and for `prefers-reduced-motion`.                                                                                                                    |
+| 👥 **Profiles**                 | Keep multiple degrees/tracks side by side; each syncs independently.                                                                                                                                                                                                                   |
 
 ## Architecture
 
@@ -46,7 +46,8 @@ A strictly **layered** codebase — the import direction is one-way and **enforc
 domain/      Pure logic — no React / zustand / firebase / DOM.
              Zod schemas (the single source of truth), colors, semester /
              course / homework / recordings rules, calendar grid math,
-             the exam-mode roadmap, the radar ranking, and the cloud merge.
+             what Today shows, the semester map, reading typed homework,
+             and the cloud merge.
       ▲
 services/    Framework-free side effects. storage (v3 codec + export/import),
              sync (protocol / engine / backends), firebase adapters, and
@@ -55,8 +56,9 @@ services/    Framework-free side effects. storage (v3 codec + export/import),
 store/       Zustand stores + a session controller (persistence, profiles)
              and the sync host/controller wiring.
       ▲
-features/    React feature slices: courses, calendar, homework, recordings,
-             exam-mode, radar, settings, sync, semesters, layout, app.
+features/    React feature slices: the screens (today, week, semester, courses,
+             course, first-visit) and what they share (homework, recordings,
+             exam-mode, semesters, settings, sync, layout, app).
 components/   The UI kit (Button, Dialog, Toast, Confirm/Prompt, Field, icons…).
 hooks/ lib/   Cross-cutting hooks and pure helpers (dates, video embeds, URL safety).
 ```
@@ -78,11 +80,11 @@ One Realtime Database node per user (`tollab/users/<uid>/data`) holds every prof
 | Area       | Choice                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------------------ |
 | Build / UI | **Vite 7**, **React 19**, **TypeScript** (strict + `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) |
-| Styling    | **Tailwind CSS v4** (CSS-first `@theme`), monochrome tokens, light/dark via `[data-theme]`                   |
+| Styling    | **Tailwind CSS v4** (CSS-first `@theme`), design tokens, light/dark via `[data-theme]`                       |
 | State      | **Zustand v5** + **immer**; pure domain kept React-free                                                      |
 | Validation | **Zod v4** — domain model → types, storage codec, import/export, cloud payload                               |
 | Cloud      | **Firebase v11** (Auth + Realtime Database), sign-in with Google                                             |
-| Primitives | **Radix UI**, **react-resizable-panels**                                                                     |
+| Primitives | **Radix UI**                                                                                                 |
 | Testing    | **Vitest** (unit + jsdom component), **Playwright** E2E, **MSW** for network mocks                           |
 | Tooling    | **ESLint 9** flat config (lint-enforced boundaries) + **Prettier**, **pnpm**, Node ≥ 22                      |
 

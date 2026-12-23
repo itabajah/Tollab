@@ -1,11 +1,10 @@
-import type { RecordingItem, RecordingTab } from '@/domain/model'
+import type { RecordingItem } from '@/domain/model'
 import {
   extractNumber,
   sortRecordings,
   moveRecording,
   moveRecordingAmongVisible,
   generateRecordingName,
-  recordingsProgress,
   canDeleteTab,
   canRenameTab,
   newCustomTabId,
@@ -19,10 +18,6 @@ function rec(overrides: Partial<RecordingItem> & { id: string }): RecordingItem 
     watched: false,
     ...overrides,
   }
-}
-
-function tab(items: RecordingItem[]): RecordingTab {
-  return { id: 'lectures', name: 'Lectures', items }
 }
 
 const ids = (items: readonly RecordingItem[]) => items.map((item) => item.id)
@@ -263,28 +258,6 @@ describe('generateRecordingName', () => {
 
   it('numbers as existingCount + 1', () => {
     expect(generateRecordingName('Lectures', 'https://youtube.com/watch?v=x', 11)).toBe('Video 12')
-  })
-})
-
-describe('recordingsProgress', () => {
-  it('returns zeros for an empty tab', () => {
-    expect(recordingsProgress(tab([]))).toEqual({ done: 0, total: 0 })
-  })
-
-  it('counts watched items', () => {
-    const t = tab([
-      rec({ id: 'a', watched: true }),
-      rec({ id: 'b', watched: false }),
-      rec({ id: 'c', watched: true }),
-    ])
-    expect(recordingsProgress(t)).toEqual({ done: 2, total: 3 })
-  })
-
-  it('handles all watched', () => {
-    expect(recordingsProgress(tab([rec({ id: 'a', watched: true })]))).toEqual({
-      done: 1,
-      total: 1,
-    })
   })
 })
 

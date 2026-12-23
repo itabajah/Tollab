@@ -90,34 +90,3 @@ export function moveCourseInList(courses: readonly Course[], id: string, delta: 
   ;[next[index], next[target]] = [next[target]!, next[index]!]
   return next
 }
-
-export interface CourseProgress {
-  lectures: { watched: number; total: number }
-  tutorials: { watched: number; total: number }
-  homework: { completed: number; total: number }
-}
-
-function tabProgress(course: Course, tabId: string): { watched: number; total: number } {
-  const items = course.recordings.tabs.find((t) => t.id === tabId)?.items ?? []
-  return { watched: items.filter((i) => i.watched).length, total: items.length }
-}
-
-export function courseProgress(course: Course): CourseProgress {
-  return {
-    lectures: tabProgress(course, 'lectures'),
-    tutorials: tabProgress(course, 'tutorials'),
-    homework: {
-      completed: course.homework.filter((h) => h.completed).length,
-      total: course.homework.length,
-    },
-  }
-}
-
-/** `#234247 • 3 pts • Grade: 90%` parts, omitting empties (legacy buildCourseMetaParts). */
-export function courseMetaParts(course: Course): string[] {
-  const parts: string[] = []
-  if (course.number) parts.push(`#${course.number}`)
-  if (course.points) parts.push(`${course.points} pts`)
-  if (course.grade) parts.push(`Grade: ${course.grade}%`)
-  return parts
-}

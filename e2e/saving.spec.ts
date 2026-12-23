@@ -4,12 +4,14 @@ import { seedProfile } from './seed'
 const course = (name: string) => ({ id: name, name, color: 'hsl(210, 45%, 50%)' })
 
 const addCourse = async (page: Page, name: string) => {
-  await page.getByRole('button', { name: 'Add Course' }).click()
+  await page.goto('/#/courses')
+  await page.getByRole('button', { name: 'Add a course' }).click()
   await page.getByLabel('Course name').fill(name)
-  await page.getByRole('button', { name: 'Save Course' }).click()
+  await page.getByRole('button', { name: 'Add course' }).click()
 }
 
-const card = (page: Page, name: string) => page.getByRole('button', { name: `Edit ${name}` })
+const card = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Courses' }).getByRole('link', { name })
 
 test('two open tabs keep each other’s changes', async ({ context }) => {
   const [first, second] = [await context.newPage(), await context.newPage()]
@@ -35,9 +37,11 @@ test('the selected semester is still selected after a reload', async ({ page }) 
     { id: 's2', name: 'Preparation', courses: [course('Calculus')] },
   ])
   await page.goto('/')
-  const picker = page.getByLabel('Semester', { exact: true })
-  const other = (await picker.inputValue()) === 's1' ? 's2' : 's1'
-  await picker.selectOption(other)
+  const picker = page.getByRole('button', { name: /^Semester:/ })
+  const other = (await picker.textContent())!.includes('Exchange') ? 'Preparation' : 'Exchange'
+  await picker.click()
+  await page.getByRole('menuitemradio', { name: other }).click()
+  await expect(picker).toContainText(other)
   await page.reload()
-  await expect(picker).toHaveValue(other)
+  await expect(picker).toContainText(other)
 })

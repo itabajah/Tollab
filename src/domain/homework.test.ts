@@ -6,7 +6,6 @@ import {
   nextLinkLabel,
   dueBucket,
   isOverdue,
-  homeworkProgress,
 } from '@/domain/homework'
 
 function hw(overrides: Partial<Homework> & { id: string }): Homework {
@@ -334,26 +333,6 @@ describe('isOverdue', () => {
 
   it('is false for a future due date', () => {
     expect(isOverdue(hw({ id: 'a', dueDate: '2026-08-01' }), today)).toBe(false)
-  })
-})
-
-describe('homeworkProgress', () => {
-  it('returns zeros for an empty list', () => {
-    expect(homeworkProgress([])).toEqual({ done: 0, total: 0 })
-  })
-
-  it('counts completed items', () => {
-    const items = [
-      hw({ id: 'a', completed: true }),
-      hw({ id: 'b', completed: false }),
-      hw({ id: 'c', completed: true }),
-    ]
-    expect(homeworkProgress(items)).toEqual({ done: 2, total: 3 })
-  })
-
-  it('handles all-complete and none-complete', () => {
-    expect(homeworkProgress([hw({ id: 'a', completed: true })])).toEqual({ done: 1, total: 1 })
-    expect(homeworkProgress([hw({ id: 'a' })])).toEqual({ done: 0, total: 1 })
   })
 })
 

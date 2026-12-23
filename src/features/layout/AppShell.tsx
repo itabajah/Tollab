@@ -1,79 +1,183 @@
-import type { ReactNode } from 'react'
-import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
+import { useEffect, useRef, type ComponentType, type ReactNode } from 'react'
+import { useCourses, useSemester } from '@/hooks/useSemester'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { useRoute } from '@/hooks/useRoute'
+import { useAppDialogs } from '@/features/app/useAppDialogs'
+import { SemesterMenu } from '@/features/semesters/SemesterMenu'
+import { CloudHeaderStatus } from '@/features/sync/CloudStatus'
+import {
+  CoursesIcon,
+  GearIcon,
+  PlusIcon,
+  SemesterIcon,
+  TodayIcon,
+  WeekIcon,
+} from '@/components/ui/icons'
+import { cn } from '@/lib/cn'
+import { courseColors } from '@/lib/courseColor'
+import { courseHref, routeHref, type Place } from '@/lib/route'
 
-/**
- * Two-pane layout (replaces the legacy Split.js integration).
- *
- * - ≥ 1320px: both sections already fit comfortably — the right pane is wide
- *   enough for the full weekly calendar without horizontal scroll at the default
- *   split — so the split is a fixed 55/45 with NO drag handle; the middle line
- *   would only be clutter. The pair is capped (max-w) and centered so that on
- *   very wide screens the two sections stay a tight, symmetric unit instead of
- *   drifting apart around a large empty centre gutter (each pane otherwise
- *   centres its own capped content, and the two inner margins compound).
- * - 1024–1319px (or whenever browser zoom shrinks the CSS viewport into that
- *   band): the sections start to compete for width, so a draggable 55/45 split
- *   appears, persisted via autoSaveId ('tollab-split-v3').
- * - ≤ 1023px: the panes stack into one scrolling column.
- *
- * Both panes cap their content at max-w-4xl and fill the viewport height; each
- * owns its scrolling internally (see LeftPane/RightPane), so their headers stay
- * pinned while only the content below them scrolls.
- */
-export function AppShell({ left, right }: { left: ReactNode; right: ReactNode }) {
-  const stacked = useMediaQuery('(max-width: 1023px)')
-  const roomy = useMediaQuery('(min-width: 1320px)')
+const PLACES: ReadonlyArray<{
+  place: Place
+  label: string
+  Icon: ComponentType<{ size?: number; strokeWidth?: number }>
+}> = [
+  { place: 'today', label: 'Today', Icon: TodayIcon },
+  { place: 'week', label: 'Week', Icon: WeekIcon },
+  { place: 'semester', label: 'Semester', Icon: SemesterIcon },
+  { place: 'courses', label: 'Courses', Icon: CoursesIcon },
+]
 
-  if (stacked) {
-    return (
-      <div className="flex min-h-screen flex-col gap-8 px-4 pt-6 pb-16">
-        <div className="mx-auto w-full max-w-3xl">{left}</div>
-        <div className="mx-auto w-full max-w-3xl">{right}</div>
-      </div>
-    )
-  }
+/** Tabs along the bottom on a phone, a sidebar that also lists the courses from 1024px. */
+export function AppShell({ children }: { children: ReactNode }) {
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const semester = useSemester()
+  const route = useRoute()
+  const mainRef = useRef<HTMLElement>(null)
+  const address = routeHref(route)
+  const previous = useRef(address)
 
-  // p-8 (not pt-8) on the left keeps the inner course-list scroll field clear of
-  // the window edge instead of running flush to it. Shared by both desktop
-  // branches so the fixed and draggable splits are pixel-identical apart from the
-  // handle.
-  //
-  // The right pane gets no bottom padding here: it is a full-height column whose
-  // own scroll field (inside RightPane) carries the bottom breathing room, so the
-  // padding scrolls with the content rather than clipping the pinned view switch.
-  const leftInner = <div className="mx-auto h-full w-full max-w-4xl p-8">{left}</div>
-  const rightInner = <div className="mx-auto h-full w-full max-w-4xl px-6 pt-8">{right}</div>
+  // A new screen starts at its top, and keyboard and screen reader users start in it.
+  useEffect(() => {
+    if (previous.current === address) return
+    previous.current = address
+    window.scrollTo?.(0, 0)
+    mainRef.current?.focus({ preventScroll: true })
+  }, [address])
 
-  if (roomy) {
-    return (
-      <div
-        className="mx-auto grid h-screen w-full max-w-[1680px]"
-        style={{ gridTemplateColumns: 'minmax(0, 55fr) minmax(0, 45fr)' }}
-      >
-        <div className="overflow-hidden">{leftInner}</div>
-        <div className="overflow-hidden">{rightInner}</div>
-      </div>
-    )
-  }
+  const main = (
+    <main ref={mainRef} tabIndex={-1} className="min-w-0 flex-1 outline-none">
+      {children}
+    </main>
+  )
+  // Without a semester there is nowhere to go yet.
+  if (!semester) return main
 
+  return wide ? (
+    <div className="flex min-h-screen">
+      <Sidebar />
+      {main}
+    </div>
+  ) : (
+    <div className="flex min-h-screen flex-col pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
+      {main}
+      <TabBar />
+    </div>
+  )
+}
+
+/** On a course page, "add" means adding to that course. */
+function useAddHomework() {
+  const route = useRoute()
+  const { openAddHomework } = useAppDialogs()
+  return () => openAddHomework(route.screen === 'course' ? route.courseId : undefined)
+}
+
+function TabBar() {
+  const route = useRoute()
+  const add = useAddHomework()
+  const active = route.screen === 'course' ? 'courses' : route.screen
+  const tab = ({ place, label, Icon }: (typeof PLACES)[number]) => (
+    <a
+      key={place}
+      href={routeHref({ screen: place })}
+      aria-current={place === active ? 'page' : undefined}
+      className={cn(
+        'flex min-h-[3.125rem] flex-col items-center justify-center gap-0.5 rounded-control text-xs',
+        place === active ? 'font-semibold text-ink' : 'text-ink-muted',
+      )}
+    >
+      <Icon size={23} strokeWidth={place === active ? 2.3 : 1.7} />
+      {label}
+    </a>
+  )
   return (
-    <PanelGroup direction="horizontal" autoSaveId="tollab-split-v3" className="!h-screen">
-      <Panel defaultSize={55} minSize={30} className="!overflow-hidden">
-        {leftInner}
-      </Panel>
-      <PanelResizeHandle className="group relative w-2 cursor-col-resize outline-none">
-        {/* The visible hairline sits centered in a wider transparent hit area. */}
-        <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line transition-colors group-hover:bg-line-strong group-focus-visible:bg-accent group-data-[resize-handle-state=drag]:bg-accent" />
-        <div className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col gap-[3px] opacity-0 transition-opacity group-hover:opacity-100 group-data-[resize-handle-state=drag]:opacity-100">
-          <span className="size-[3px] rounded-full bg-ink-faint" />
-          <span className="size-[3px] rounded-full bg-ink-faint" />
-          <span className="size-[3px] rounded-full bg-ink-faint" />
-        </div>
-      </PanelResizeHandle>
-      <Panel defaultSize={45} minSize={25} className="!overflow-hidden">
-        {rightInner}
-      </Panel>
-    </PanelGroup>
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col items-center border-t border-line bg-surface px-1 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+    >
+      {PLACES.slice(0, 2).map(tab)}
+      <button
+        type="button"
+        aria-label="Add homework"
+        onClick={add}
+        className="flex size-[3.25rem] items-center justify-center justify-self-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-hover"
+      >
+        <PlusIcon width={25} height={25} strokeWidth={2.2} />
+      </button>
+      {PLACES.slice(2).map(tab)}
+    </nav>
+  )
+}
+
+const sideLink =
+  'flex min-h-10 items-center gap-2.5 rounded-control px-3 text-[15px] text-ink transition-colors hover:bg-line/70 aria-[current=page]:bg-line aria-[current=page]:font-semibold'
+
+function Sidebar() {
+  const route = useRoute()
+  const courses = useCourses()
+  const { openSettings } = useAppDialogs()
+  const add = useAddHomework()
+  return (
+    <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col gap-1 overflow-y-auto bg-inset px-3 py-5">
+      <a
+        href={routeHref({ screen: 'today' })}
+        className="mb-3 w-fit rounded-control px-3 font-logo text-3xl text-ink"
+      >
+        Tollab
+      </a>
+      <button
+        type="button"
+        onClick={add}
+        className="mb-2 flex min-h-11 items-center gap-2.5 rounded-control bg-accent px-3 text-[15px] font-medium text-on-accent transition-colors hover:bg-accent-hover"
+      >
+        <PlusIcon width={20} height={20} strokeWidth={2.2} />
+        Add homework
+      </button>
+      <nav aria-label="Main" className="flex flex-col gap-0.5">
+        {PLACES.map(({ place, label, Icon }) => (
+          <a
+            key={place}
+            href={routeHref({ screen: place })}
+            aria-current={route.screen === place ? 'page' : undefined}
+            className={sideLink}
+          >
+            <Icon size={20} />
+            {label}
+          </a>
+        ))}
+      </nav>
+      {courses.length > 0 ? (
+        <nav aria-label="Courses" className="mt-4 flex flex-col gap-0.5">
+          {courses.map((course) => (
+            <a
+              key={course.id}
+              href={courseHref(course.id)}
+              aria-current={
+                route.screen === 'course' && route.courseId === course.id ? 'page' : undefined
+              }
+              className={cn(sideLink, 'py-1.5 text-sm leading-snug')}
+            >
+              <span
+                aria-hidden="true"
+                {...courseColors(course.color)}
+                className="course-colors size-2.5 shrink-0 rounded-full bg-course"
+              />
+              <span className="min-w-0">
+                <bdi>{course.name}</bdi>
+              </span>
+            </a>
+          ))}
+        </nav>
+      ) : null}
+      <div className="mt-auto flex flex-col gap-0.5 pt-4">
+        <SemesterMenu className="justify-between hover:bg-line/70" />
+        <button type="button" onClick={() => openSettings()} className={sideLink}>
+          <GearIcon />
+          <span className="flex-1 text-start">Settings</span>
+          <CloudHeaderStatus />
+        </button>
+      </div>
+    </aside>
   )
 }

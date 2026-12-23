@@ -142,14 +142,3 @@ export function formatDuration(minutes: number): string {
 
 /** "1 day" or "3 days". */
 export const formatDays = (days: number) => (days === 1 ? '1 day' : `${days} days`)
-
-export function todayYmd(now: Date): string {
-  return formatYmd(now)
-}
-
-export function isYmdInWeek(ymd: string, now: Date): boolean {
-  const date = parseYmd(ymd)
-  if (!date) return false
-  const { start, end } = weekRangeFor(now)
-  return date >= start && date <= end
-}

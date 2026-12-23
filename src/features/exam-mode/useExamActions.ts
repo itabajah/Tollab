@@ -1,15 +1,13 @@
 import { useMemo } from 'react'
 import { courseColorFromHue } from '@/domain/colors'
 import { newId } from '@/domain/ids'
-import type { AppData, CustomExam, ExamViewMode, Semester } from '@/domain/model'
+import type { AppData, CustomExam, Semester } from '@/domain/model'
 import { useSession } from '@/hooks/session'
 import {
   addCustomExam as addCustomExamToSemester,
   hideExamNode as hideExamNodeOnSemester,
   removeCustomExam as removeCustomExamFromSemester,
-  restoreAllExams as restoreAllExamsOnSemester,
   restoreExamNode as restoreExamNodeOnSemester,
-  setExamViewMode as setExamViewModeOnSemester,
   updateCustomExam as updateCustomExamOnSemester,
 } from '@/store/examActions'
 
@@ -31,7 +29,7 @@ function toCustomExamFields(input: CustomExamFormInput): Omit<CustomExam, 'id'> 
 }
 
 /**
- * Exam-mode store actions. The app store exposes no setSemester, so each action
+ * Exam plan store actions. The app store exposes no setSemester, so each action
  * rebuilds the target semester through the pure examActions helpers, then commits
  * with setData (authoritative replace) followed by touch (stamp lastModified so
  * the change persists and wins cloud merges).
@@ -55,9 +53,6 @@ export function useExamActions() {
     }
 
     return {
-      setViewMode: (semesterId: string, mode: ExamViewMode) =>
-        apply(semesterId, (semester) => setExamViewModeOnSemester(semester, mode)),
-
       addCustomExam: (semesterId: string, input: CustomExamFormInput) => {
         const exam: CustomExam = { id: newId(), ...toCustomExamFields(input) }
         apply(semesterId, (semester) => addCustomExamToSemester(semester, exam))
@@ -71,18 +66,11 @@ export function useExamActions() {
       removeCustomExam: (semesterId: string, id: string) =>
         apply(semesterId, (semester) => removeCustomExamFromSemester(semester, id)),
 
-      /** Re-adds a previously removed custom exam verbatim (undo). */
-      restoreCustomExam: (semesterId: string, exam: CustomExam) =>
-        apply(semesterId, (semester) => addCustomExamToSemester(semester, exam)),
-
       hideExam: (semesterId: string, nodeId: string) =>
         apply(semesterId, (semester) => hideExamNodeOnSemester(semester, nodeId)),
 
       restoreExam: (semesterId: string, nodeId: string) =>
         apply(semesterId, (semester) => restoreExamNodeOnSemester(semester, nodeId)),
-
-      restoreAll: (semesterId: string) =>
-        apply(semesterId, (semester) => restoreAllExamsOnSemester(semester)),
     }
   }, [store])
 }

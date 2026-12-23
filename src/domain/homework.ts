@@ -140,11 +140,3 @@ export function dueBucket(hw: Homework, now: Date): DueBucket {
 export function isOverdue(hw: Homework, now: Date): boolean {
   return !hw.completed && dueBucket(hw, now) === 'overdue'
 }
-
-/** Completed/total counts for a homework list. */
-export function homeworkProgress(items: readonly Homework[]): { done: number; total: number } {
-  return {
-    done: items.filter((item) => item.completed).length,
-    total: items.length,
-  }
-}

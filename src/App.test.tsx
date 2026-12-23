@@ -1,91 +1,105 @@
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import App from './App'
-import { Providers } from '@/features/app/Providers'
-import { createSession } from '@/store/session'
-import { createMemoryStorage } from '@/services/storage/localStore'
+import { screen, within } from '@testing-library/react'
+import { renderApp, winter } from '../tests/renderApp'
 
-function renderApp() {
-  const session = createSession({
-    storage: createMemoryStorage(),
-    now: () => new Date('2026-07-04T12:00:00'),
-  })
-  render(
-    <Providers session={session}>
-      <App />
-    </Providers>,
-  )
-  return session
-}
+describe('App', () => {
+  it('starts empty, then opens the new semester', async () => {
+    const { user, session } = renderApp({ semester: null })
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
 
-describe('App shell', () => {
-  it('renders the Tollab brand and subtitle', () => {
-    renderApp()
-    expect(screen.getByRole('heading', { name: 'Tollab' })).toBeInTheDocument()
-    expect(screen.getByText('For Technionez')).toBeInTheDocument()
-  })
-
-  it('shows the first-run empty state and creates a semester from it', async () => {
-    const user = userEvent.setup()
-    const session = renderApp()
-    expect(screen.getByText(/no semester yet/i)).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Create your first semester' }))
-    await user.click(screen.getByRole('button', { name: 'Create Semester' }))
+    await user.click(screen.getByRole('button', { name: 'Start empty' }))
+    expect(screen.getByLabelText('Semester name')).toHaveValue('Winter 2026-2027')
+    await user.click(screen.getByRole('button', { name: 'Add semester' }))
 
     expect(session.appStore.getState().data.semesters).toHaveLength(1)
-    expect(screen.queryByText(/no semester yet/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Weekly Schedule' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No courses yet' })).toBeInTheDocument()
   })
 
-  it('opens Cheesefork import straight from the empty state', async () => {
-    const user = userEvent.setup()
-    renderApp()
-    await user.click(screen.getByRole('button', { name: /import from cheesefork/i }))
-    // The settings dialog opens on the Fetch Data tab, ready to import — and with
-    // no semester there is no gate, so the fetch control is available immediately.
-    expect(await screen.findByRole('button', { name: /fetch schedule/i })).toBeInTheDocument()
+  it('names and checks a semester of one’s own', async () => {
+    const { user, session } = renderApp({ address: '#/semester' })
+    await user.click(screen.getByRole('button', { name: /Winter 2026-2027/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Add a semester' }))
+    await user.selectOptions(screen.getByLabelText('Semester name'), 'custom')
+    await user.click(screen.getByRole('button', { name: 'Add semester' }))
+    expect(screen.getByText('Semester name is required')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Custom name'), 'Exchange')
+    await user.click(screen.getByRole('button', { name: 'Add semester' }))
+    expect(session.appStore.getState().data.semesters.map((s) => s.name)).toContain('Exchange')
   })
 
-  it('shows a mobile scroll-to-homework shortcut only on the stacked layout', async () => {
-    const original = window.matchMedia
-    // Report the mobile breakpoint as matching.
-    window.matchMedia = ((query: string) => ({
-      matches: query.includes('max-width: 1023px'),
-      media: query,
-      onchange: null,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
-    try {
-      const user = userEvent.setup()
-      const session = renderApp()
-      session.appStore.getState().addSemester('Spring 2026')
+  it('offers the Cheesefork import on the first visit', async () => {
+    const { user } = renderApp({ semester: null })
+    await user.click(screen.getByRole('button', { name: 'Import from Cheesefork' }))
+    expect(await screen.findByRole('button', { name: 'Open a file' })).toBeInTheDocument()
+  })
 
-      const button = await screen.findByRole('button', { name: /scroll to homework/i })
-      // jsdom has no scrollIntoView — define a mock for the assertion.
-      const scrollMock = vi.fn()
-      HTMLElement.prototype.scrollIntoView = scrollMock
-      await user.click(button)
-      expect(scrollMock).toHaveBeenCalled()
-    } finally {
-      window.matchMedia = original
+  it('moves between the four places', async () => {
+    const { open } = renderApp()
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(nav).getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
+    for (const [address, title] of [
+      ['#/week', 'Week 9'],
+      ['#/semester', 'Semester'],
+      ['#/courses', 'Courses'],
+    ] as const) {
+      await open(address)
+      expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
     }
+    expect(within(nav).getByRole('link', { name: 'Courses' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   })
 
-  it('toggles the theme and persists it in profile settings', async () => {
-    const user = userEvent.setup()
-    const session = renderApp()
-    expect(document.documentElement.dataset.theme).toBe('light')
+  it('lists the courses beside the page in a wide window', () => {
+    renderApp({ wide: true })
+    const nav = screen.getByRole('navigation', { name: 'Courses' })
+    expect(within(nav).getByRole('link', { name: 'Algebra' })).toHaveAttribute(
+      'href',
+      '#/course/algebra',
+    )
+  })
 
-    await user.click(screen.getByRole('button', { name: /switch to dark theme/i }))
+  it('switches the theme in the settings', async () => {
+    const { user, session } = renderApp()
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(await screen.findByRole('tab', { name: 'Appearance' }))
+    await user.selectOptions(screen.getByLabelText('Theme'), 'dark')
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(session.appStore.getState().data.settings.theme).toBe('dark')
+  })
 
-    await user.click(screen.getByRole('button', { name: /switch to light theme/i }))
-    expect(document.documentElement.dataset.theme).toBe('light')
+  it('edits the dates of the semester, and deletes it with an undo', async () => {
+    const { user, session, semesterNow } = renderApp({ address: '#/semester' })
+    const openDialog = async () => {
+      await user.click(screen.getByRole('button', { name: /Winter 2026-2027/ }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Edit name and dates' }))
+    }
+    await openDialog()
+    const last = screen.getByLabelText('Last day of classes')
+    await user.clear(last)
+    await user.type(last, '2026-10-01')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByText('This is before the first day')).toBeInTheDocument()
+    await user.clear(last)
+    await user.type(last, '2027-01-20')
+    // Picked but not added with the button, which still counts.
+    await user.type(screen.getByLabelText('Days without classes'), '2026-12-10')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(semesterNow()).toMatchObject({ endDate: '2027-01-20', daysOff: ['2026-12-10'] })
+
+    await openDialog()
+    await user.click(screen.getByRole('button', { name: 'Delete semester' }))
+    expect(session.appStore.getState().data.semesters).toHaveLength(0)
+    await user.click(screen.getAllByRole('button', { name: 'Undo' }).at(-1)!)
+    expect(semesterNow().courses).toHaveLength(2)
+  })
+
+  it('leaves the open course when the semester changes', async () => {
+    const { user, session } = renderApp({ address: '#/semester' })
+    const { data, setData } = session.appStore.getState()
+    setData({ ...data, semesters: [...data.semesters, winter({ id: 's2', name: 'Spring 2026' })] })
+    await user.click(screen.getByRole('button', { name: /Winter 2026-2027/ }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Spring 2026' }))
+    expect(session.appStore.getState().currentSemesterId).toBe('s2')
   })
 })

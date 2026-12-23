@@ -1,4 +1,4 @@
-import { devices, expect, test, type Page } from '@playwright/test'
+import { devices, expect, test } from '@playwright/test'
 import { seedProfile } from './seed'
 
 /** The app on a phone: a narrow screen, and no mouse to hover with. */
@@ -28,41 +28,40 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
 })
 
-const openCourse = (page: Page) => page.getByRole('button', { name: /Edit Algorithms/ }).click()
-
-test('a recording shows its Edit and Delete buttons', async ({ page }) => {
-  await openCourse(page)
-  const actions = page.getByRole('button', { name: 'Edit', exact: true }).locator('..')
-  await expect(actions).toHaveCSS('opacity', '1')
-})
-
-test('the course details fit the width of the screen', async ({ page }) => {
-  await openCourse(page)
-  await page.getByRole('tab', { name: 'Details' }).click()
-  await expect(page.getByLabel('Course name')).toBeVisible()
-  const tooWide = await page
-    .getByRole('dialog')
-    .evaluate((dialog) =>
-      [dialog, ...Array.from(dialog.querySelectorAll('*'))]
-        .filter(
-          (el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX === 'auto',
-        )
-        .map((el) => `${el.className}: ${el.scrollWidth} > ${el.clientWidth}`),
+for (const [screen, address] of [
+  ['Today', '/'],
+  ['Week', '/#/week'],
+  ['Semester', '/#/semester'],
+  ['Courses', '/#/courses'],
+  ['Course page', '/#/course/c1'],
+] as const) {
+  test(`${screen} fits the width of the screen`, async ({ page }) => {
+    await page.goto(address)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    const extra = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
-  expect(tooWide).toEqual([])
+    expect(extra).toBe(0)
+  })
+}
+
+test('the end of a long page is not hidden by the tabs', async ({ page }) => {
+  await page.goto('/#/course/c1')
+  await page.getByRole('heading', { level: 1 }).waitFor()
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const last = (await page.getByRole('button', { name: 'Delete course' }).boundingBox())!
+  const tabs = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!
+  expect(last.y + last.height).toBeLessThanOrEqual(tabs.y)
 })
 
-test('the homework shortcut never covers the Schedule/Exams switch', async ({ page }) => {
-  const shortcut = page.getByRole('button', { name: 'Scroll to homework' })
-  const viewSwitch = page.getByRole('group', { name: 'Right panel view' })
-  // Bring the switch to the bottom edge, where the shortcut floats.
-  await viewSwitch.evaluate((el) => el.scrollIntoView({ block: 'end' }))
-  await page.evaluate(() => window.scrollBy(0, 16))
-  const [a, b] = [(await shortcut.boundingBox())!, (await viewSwitch.boundingBox())!]
-  expect(a.y < b.y + b.height && b.y < a.y + a.height).toBe(true) // same height on the screen
-  expect(a.x + a.width <= b.x || b.x + b.width <= a.x).toBe(true)
+test('the class form fits, and Add homework stays in reach', async ({ page }) => {
+  await page.goto('/#/course/c1')
+  await page.getByRole('button', { name: 'Add class' }).click()
+  await expect(page.getByLabel('Starts')).toBeVisible()
+  const form = page.locator('form', { has: page.getByLabel('Starts') })
+  expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
 
-  await shortcut.click()
-  await expect(page.getByRole('heading', { name: 'Homework', exact: true })).toBeInViewport()
-  await expect(shortcut).toBeHidden() // it has nothing left to do, and would cover the list
+  await page.getByRole('navigation').getByRole('button', { name: 'Add homework' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add homework' })
+  await expect(dialog.getByRole('button', { name: 'Add homework' })).toBeInViewport({ ratio: 1 })
 })

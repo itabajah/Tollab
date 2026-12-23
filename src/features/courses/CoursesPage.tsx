@@ -1,0 +1,135 @@
+import { useState } from 'react'
+import type { Course, Semester } from '@/domain/model'
+import { classRoom } from '@/domain/course'
+import { isOverdue } from '@/domain/homework'
+import { courseMeeting } from '@/domain/meetings'
+import { unwatched, upcomingExams } from '@/domain/today'
+import { daysBetween, WEEKDAY_NAMES } from '@/lib/dates'
+import { courseColors } from '@/lib/courseColor'
+import { courseHref } from '@/lib/route'
+import { useAppActions } from '@/hooks/session'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { useNow } from '@/hooks/useNow'
+import { useSemester } from '@/hooks/useSemester'
+import { useAppDialogs } from '@/features/app/useAppDialogs'
+import { Button } from '@/components/ui/Button'
+import { IconButton } from '@/components/ui/IconButton'
+import { EmptyNote } from '@/components/ui/Section'
+import { ChevronDownIcon, ChevronUpIcon, GearIcon } from '@/components/ui/icons'
+import { Page, PageHeader } from '@/features/layout/PageHeader'
+
+export function CoursesPage() {
+  const semester = useSemester()
+  const now = useNow()
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const { moveCourse } = useAppActions()
+  const { openAddCourse, openSettings } = useAppDialogs()
+  const [ordering, setOrdering] = useState(false)
+  if (!semester) return null
+  const { courses } = semester
+
+  return (
+    <Page>
+      <PageHeader title="Courses">
+        {courses.length > 1 ? (
+          <Button variant="ghost" aria-pressed={ordering} onClick={() => setOrdering((o) => !o)}>
+            {ordering ? 'Done' : 'Change order'}
+          </Button>
+        ) : null}
+        {wide ? null : (
+          <IconButton variant="ghost" aria-label="Settings" onClick={() => openSettings()}>
+            <GearIcon width={22} height={22} />
+          </IconButton>
+        )}
+      </PageHeader>
+      {courses.length === 0 ? <EmptyNote>No courses in this semester yet.</EmptyNote> : null}
+      <ul className="mt-4 grid gap-2.5 lg:grid-cols-2">
+        {courses.map((course, i) => (
+          <li key={course.id} className="flex items-center gap-1">
+            <CourseCard course={course} semester={semester} now={now} />
+            {ordering ? (
+              <span className="flex flex-col">
+                <IconButton
+                  variant="ghost"
+                  aria-label={`Move ${course.name} up`}
+                  disabled={i === 0}
+                  onClick={() => moveCourse(course.id, -1)}
+                >
+                  <ChevronUpIcon width={20} height={20} />
+                </IconButton>
+                <IconButton
+                  variant="ghost"
+                  aria-label={`Move ${course.name} down`}
+                  disabled={i === courses.length - 1}
+                  onClick={() => moveCourse(course.id, 1)}
+                >
+                  <ChevronDownIcon width={20} height={20} />
+                </IconButton>
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={openAddCourse}
+        className="mt-2.5 min-h-13 w-full rounded-card border-2 border-dashed border-line-strong font-medium text-ink transition-colors hover:bg-inset"
+      >
+        Add a course
+      </button>
+    </Page>
+  )
+}
+
+function CourseCard({ course, semester, now }: { course: Course; semester: Semester; now: Date }) {
+  const next = courseMeeting(semester, course.id, now)
+  const exam = upcomingExams(semester, now).find((e) => e.exam.courseId === course.id)
+  const open = course.homework.filter((hw) => !hw.completed)
+  const late = open.filter((hw) => isOverdue(hw, now)).length
+  const toWatch = unwatched(course)
+  const work = [
+    late > 0 ? `${late} late` : '',
+    open.length > late ? `${open.length - late} to do` : '',
+    toWatch > 0 ? `${toWatch} to watch` : '',
+  ].filter(Boolean)
+  const days = next ? daysBetween(now, next.meeting.start) : 0
+  const day =
+    days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : WEEKDAY_NAMES[next!.meeting.start.getDay()]
+  const room = next ? classRoom(course, next.meeting.slot) : ''
+
+  return (
+    <a
+      href={courseHref(course.id)}
+      {...courseColors(course.color)}
+      className="course-colors flex h-full min-w-0 flex-1 flex-col gap-1 rounded-card bg-course-tint px-4 py-3.5 text-[15px] text-course-deep transition-[filter] hover:brightness-97 dark:hover:brightness-110"
+    >
+      <span className="text-lg leading-snug font-semibold break-words">
+        <bdi>{course.name}</bdi>
+      </span>
+      {next ? (
+        <span>
+          {next.live
+            ? `In class until ${next.meeting.slot.end}`
+            : `${day} ${next.meeting.slot.start}`}
+          {room ? (
+            <>
+              , <bdi>{room}</bdi>
+            </>
+          ) : null}
+        </span>
+      ) : null}
+      <span className="mt-auto flex justify-between gap-3">
+        <span className="font-semibold">{work.join(', ') || 'Nothing open'}</span>
+        {exam ? (
+          <span className="shrink-0">
+            {exam.days === 0
+              ? 'Exam today'
+              : exam.days === 1
+                ? 'Exam tomorrow'
+                : `Exam in ${exam.days} days`}
+          </span>
+        ) : null}
+      </span>
+    </a>
+  )
+}

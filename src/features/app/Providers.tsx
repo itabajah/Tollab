@@ -4,7 +4,7 @@ import { SyncProvider } from '@/hooks/syncContext'
 import { NowProvider } from '@/hooks/useNow'
 import { ToastProvider } from '@/components/ui/Toast'
 import { ConfirmProvider } from '@/components/ui/ConfirmProvider'
-import { CourseDialogProvider } from '@/features/courses/CourseDialogProvider'
+import { AppDialogs } from './AppDialogs'
 import { SaveErrorWatcher } from './SaveErrorWatcher'
 import type { Session } from '@/store/session'
 import type { SyncController } from '@/store/syncController'
@@ -35,7 +35,7 @@ export function Providers({
             <ConfirmProvider>
               <ThemeSync />
               <SaveErrorWatcher />
-              <CourseDialogProvider>{children}</CourseDialogProvider>
+              <AppDialogs>{children}</AppDialogs>
             </ConfirmProvider>
           </ToastProvider>
         </NowProvider>

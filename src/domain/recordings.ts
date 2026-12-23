@@ -1,4 +1,4 @@
-import type { RecordingItem, RecordingSort, RecordingTab } from '@/domain/model'
+import type { RecordingItem, RecordingSort } from '@/domain/model'
 import { PROTECTED_TAB_IDS } from '@/domain/model'
 import { newId } from '@/domain/ids'
 import { detectVideoPlatform } from '@/lib/videoEmbed'
@@ -132,14 +132,6 @@ export function generateRecordingName(
   if (platform === 'youtube') return `Video ${n}`
   if (platform === 'panopto') return `Recording ${n}`
   return `${tabName.replace(/s$/, '')} ${n}`
-}
-
-/** Watched/total counts for a recordings tab. */
-export function recordingsProgress(tab: RecordingTab): { done: number; total: number } {
-  return {
-    done: tab.items.filter((item) => item.watched).length,
-    total: tab.items.length,
-  }
 }
 
 /** Built-in tabs (lectures/tutorials) cannot be deleted. */

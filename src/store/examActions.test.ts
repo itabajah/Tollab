@@ -4,9 +4,7 @@ import {
   addCustomExam,
   hideExamNode,
   removeCustomExam,
-  restoreAllExams,
   restoreExamNode,
-  setExamViewMode,
   updateCustomExam,
 } from './examActions'
 
@@ -23,14 +21,6 @@ const customExam: CustomExam = {
 }
 
 describe('examActions (pure semester helpers)', () => {
-  it('setExamViewMode returns a new semester with the mode set', () => {
-    const semester = baseSemester()
-    const next = setExamViewMode(semester, 'exam')
-    expect(next.examViewMode).toBe('exam')
-    expect(semester.examViewMode).toBe('auto') // original untouched
-    expect(next).not.toBe(semester)
-  })
-
   it('addCustomExam appends without mutating the original', () => {
     const semester = baseSemester()
     const next = addCustomExam(semester, customExam)
@@ -82,12 +72,5 @@ describe('examActions (pure semester helpers)', () => {
     semester = hideExamNode(semester, 'course2:B')
     const next = restoreExamNode(semester, 'course1:A')
     expect(next.hiddenExamIds).toEqual(['course2:B'])
-  })
-
-  it('restoreAllExams clears the hidden set', () => {
-    let semester = hideExamNode(baseSemester(), 'course1:A')
-    semester = hideExamNode(semester, 'course2:B')
-    const next = restoreAllExams(semester)
-    expect(next.hiddenExamIds).toEqual([])
   })
 })

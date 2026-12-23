@@ -29,14 +29,14 @@ test('importing a Cheesefork file into data from the first version', async ({ pa
   await page.goto('/')
 
   await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('tab', { name: /import|fetch/i }).click()
+  await page.getByRole('tab', { name: 'Import' }).click()
   await page.getByLabel('Calendar file').setInputFiles({
     name: 'winter-2026-2027.ics',
     mimeType: 'text/calendar',
     buffer: Buffer.from(calendar),
   })
 
-  const preview = page.getByRole('dialog', { name: 'Check the Import' })
+  const preview = page.getByRole('dialog', { name: 'Check what was found' })
   await expect(preview.getByRole('checkbox', { name: /אלגוריתמים 1/ })).toBeChecked()
   await expect(preview.getByRole('checkbox', { name: /עבודה/ })).not.toBeChecked()
   await expect(preview.getByText(/Move the Moed A exam/)).toBeVisible()
@@ -44,7 +44,8 @@ test('importing a Cheesefork file into data from the first version', async ({ pa
   await expect(page.getByText(/4 new and 1 changed courses/)).toBeVisible()
 
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Edit מערכות הפעלה' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Edit Reading group' })).toBeVisible()
+  await page.goto('/#/courses')
+  await expect(page.getByRole('main').getByRole('link', { name: /מערכות הפעלה/ })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('link', { name: /Reading group/ })).toBeVisible()
   await expect(page.getByText('עבודה')).toHaveCount(0)
 })
