@@ -1,6 +1,7 @@
 import { useLanguage } from '@/hooks/session'
 import { useChooseLanguage } from '@/hooks/useChooseLanguage'
 import { navigate } from '@/hooks/useRoute'
+import { useSyncController } from '@/hooks/syncContext'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { Button } from '@/components/ui/Button'
 import { TextButton } from '@/components/ui/Section'
@@ -38,6 +39,7 @@ function LanguageLinks() {
 
 /** What a new user sees: one way in that fills everything, one that starts empty. */
 export function FirstVisit() {
+  const canSignIn = useSyncController() !== null
   const { openSettings, openAddSemester } = useAppDialogs()
   return (
     <div className="settle-in mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10">
@@ -61,7 +63,7 @@ export function FirstVisit() {
         {fill(t.firstVisit.saved, {
           open: (
             <TextButton className="!text-body" onClick={() => openSettings('profile')}>
-              {t.firstVisit.openSaved}
+              {canSignIn ? t.firstVisit.signInOrOpen : t.firstVisit.openSaved}
             </TextButton>
           ),
         })}

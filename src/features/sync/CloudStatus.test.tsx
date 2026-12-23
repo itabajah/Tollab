@@ -127,6 +127,25 @@ describe('CloudStatus', () => {
     expect(await screen.findByText(/couldn.t sign out/i)).toBeInTheDocument()
   })
 
+  it('says so when the browser blocked the Google window', async () => {
+    const storage = createMemoryStorage()
+    const controller = createSyncController({
+      session: createSession({ storage, now: () => NOW }),
+      storage,
+      clientId: 'c',
+      auth: {
+        currentUser: () => null,
+        onChange: () => () => {},
+        signIn: () => Promise.reject(Object.assign(new Error(), { code: 'auth/popup-blocked' })),
+        signOut: async () => {},
+      },
+      createBackend: () => createFakeBackend(),
+    })
+    renderWithController(controller)
+    await userEvent.click(screen.getByRole('button', { name: /sign in with google/i }))
+    expect(await screen.findByText(/allow pop-ups/i)).toBeInTheDocument()
+  })
+
   it('explains why sync is paused and what to do', async () => {
     const user = userEvent.setup()
     const controller = makeController()

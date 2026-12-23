@@ -7,7 +7,8 @@ test('loads without errors, and keeps the dark theme after a reload', async ({ p
   await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 
-  await page.getByRole('button', { name: 'Open saved data' }).click()
+  // The second name is that of a build with cloud sync.
+  await page.getByRole('button', { name: /Open saved data|Sign in or open a backup/ }).click()
   await page.getByRole('tab', { name: 'Appearance' }).click()
   await page.getByText('Dark', { exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')

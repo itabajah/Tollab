@@ -219,6 +219,7 @@ export const en = {
     startEmpty: 'Start empty',
     saved: 'Everything is saved in this browser. {open}',
     openSaved: 'Open saved data',
+    signInOrOpen: 'Sign in or open a backup',
   },
 
   course: {
@@ -897,6 +898,8 @@ export const en = {
       'Your cloud data can’t be read, so Tollab won’t overwrite it. Changes are still saved on this device.',
     unavailable: 'Cloud sync is unavailable in this build. Your data is saved locally.',
     noGoogle: 'Couldn’t reach Google — check your connection and try again.',
+    popupBlocked:
+      'Your browser blocked the Google window. Allow pop-ups for this site and try again.',
     replaceTitle: 'Replace Cloud Data?',
     replaceQuestion: 'Replace the unreadable cloud copy with the data on this device?',
     replaceText:

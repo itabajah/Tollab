@@ -39,9 +39,13 @@ function StatusDot({ status }: { status: Status }) {
   )
 }
 
+const errorCode = (error: unknown) => (error as { code?: string } | null)?.code
+
+const isPopupBlocked = (error: unknown) => errorCode(error) === 'auth/popup-blocked'
+
 /** A Google auth popup the user simply dismissed — not a real failure. */
 function isPopupCancel(error: unknown): boolean {
-  const code = (error as { code?: string } | null)?.code
+  const code = errorCode(error)
   return code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request'
 }
 
@@ -85,7 +89,7 @@ export function CloudStatus() {
     } catch (error) {
       // A dismissed popup is a deliberate cancel, not an error worth alarming over.
       if (!isPopupCancel(error)) {
-        toast.error(t.sync.noGoogle)
+        toast.error(isPopupBlocked(error) ? t.sync.popupBlocked : t.sync.noGoogle)
       }
     } finally {
       setPending(false)
