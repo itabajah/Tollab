@@ -1,3 +1,4 @@
+import type { StudyPlanData, StudySession } from './model'
 import { formatYmd, parseYmd } from '@/lib/dates'
 
 /**
@@ -17,6 +18,8 @@ export interface StudyPlanInput {
   /** Hours available per weekday, Sunday first. */
   hoursByWeekday: readonly number[]
   daysOff: readonly string[]
+  /** Hours already studied on a day, taken off what it has left. */
+  usedHours?: Readonly<Record<string, number>>
 }
 
 export interface PlannedSession {
@@ -47,7 +50,9 @@ function availableDays(input: StudyPlanInput, lastExam: string): StudyDay[] {
     const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset)
     const date = formatYmd(day)
     if (date >= lastExam) return days
-    const steps = Math.floor((input.hoursByWeekday[day.getDay()] ?? 0) * STEPS_PER_HOUR)
+    const steps = Math.floor(
+      ((input.hoursByWeekday[day.getDay()] ?? 0) - (input.usedHours?.[date] ?? 0)) * STEPS_PER_HOUR,
+    )
     if (steps > 0 && !blocked.has(date)) days.push({ date, steps })
   }
 }
@@ -102,4 +107,52 @@ export function planStudy(input: StudyPlanInput): StudyPlan {
     .map((e) => ({ examId: e.id, hours: (best.left.get(e.id) ?? e.steps) / STEPS_PER_HOUR }))
     .filter((s) => s.hours > 0)
   return { sessions: best.sessions, shortfalls }
+}
+
+/**
+ * Makes the saved plan fit today: finished sessions stay, everything still to
+ * study is planned anew from `today`, so the hours of a missed session move
+ * forward. `exams` are all exams of the semester, passed ones included.
+ */
+export function replan(
+  plan: StudyPlanData,
+  exams: ReadonlyArray<{ id: string; date: string }>,
+  today: string,
+): { plan: StudyPlanData; shortfalls: StudyPlan['shortfalls'] } {
+  const known = new Set(exams.map((e) => e.id))
+  const done = plan.sessions.filter((s) => s.done && known.has(s.examId))
+  const sum = (sessions: readonly StudySession[]) =>
+    sessions.reduce((total, s) => total + s.hours, 0)
+
+  const { sessions, shortfalls } = planStudy({
+    from: today,
+    exams: exams
+      .filter((e) => e.date > today)
+      .map((e) => ({
+        ...e,
+        hours: (plan.hours[e.id] ?? 0) - sum(done.filter((s) => s.examId === e.id)),
+      })),
+    hoursByWeekday: plan.hoursByWeekday,
+    daysOff: [...plan.daysOff, ...exams.map((e) => e.date)],
+    usedHours: { [today]: sum(done.filter((s) => s.date === today)) },
+  })
+
+  // One id per exam and day, so two devices that plan the same day agree.
+  const taken = new Set(done.map((s) => s.id))
+  const planned = sessions.map((session): StudySession => {
+    const base = `${session.examId}@${session.date}`
+    let id = base
+    for (let n = 2; taken.has(id); n++) id = `${base}#${n}`
+    return { id, ...session, done: false }
+  })
+  return {
+    plan: {
+      ...plan,
+      hours: Object.fromEntries(Object.entries(plan.hours).filter(([id]) => known.has(id))),
+      sessions: [...done, ...planned].sort((a, b) =>
+        a.date < b.date ? -1 : a.date > b.date ? 1 : 0,
+      ),
+    },
+    shortfalls,
+  }
 }

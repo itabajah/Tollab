@@ -1,4 +1,5 @@
-import { planStudy, type StudyPlanInput } from '@/domain/studyPlan'
+import { studyPlanSchema, type StudyPlanData } from '@/domain/model'
+import { planStudy, replan, type StudyPlanInput } from '@/domain/studyPlan'
 
 // 2027-02-01 is a Monday.
 const input = (over: Partial<StudyPlanInput> = {}): StudyPlanInput => ({
@@ -116,5 +117,64 @@ describe('planStudy', () => {
       }),
     )
     expect(plan.sessions).toEqual([{ examId: 'a', date: '2027-02-01', hours: 1.5 }])
+  })
+})
+
+describe('replan', () => {
+  const plan = (over: Partial<StudyPlanData> = {}): StudyPlanData =>
+    studyPlanSchema.parse({ hours: { a: 8 }, ...over })
+  const exams = [{ id: 'a', date: '2027-02-05' }]
+  const session = (date: string, done: boolean, hours = 2) => ({
+    id: `a@${date}`,
+    examId: 'a',
+    date,
+    hours,
+    done,
+  })
+
+  it('plans the hours of each exam under stable session ids', () => {
+    const { plan: next, shortfalls } = replan(plan(), exams, '2027-02-01')
+    expect(next.sessions.map((s) => s.id)).toEqual([
+      'a@2027-02-01',
+      'a@2027-02-02',
+      'a@2027-02-03',
+      'a@2027-02-04',
+    ])
+    expect(next.sessions.every((s) => !s.done)).toBe(true)
+    expect(shortfalls).toEqual([])
+  })
+
+  it('keeps finished sessions and moves the hours of missed ones forward', () => {
+    const before = plan({ sessions: [session('2027-02-01', true), session('2027-02-02', false)] })
+    const { plan: next } = replan(before, exams, '2027-02-03')
+    expect(next.sessions).toEqual([
+      session('2027-02-01', true),
+      session('2027-02-03', false, 3),
+      session('2027-02-04', false, 3),
+    ])
+  })
+
+  it('counts what was done today against the time left today', () => {
+    const before = plan({ hours: { a: 12 }, sessions: [session('2027-02-04', true, 3)] })
+    const { plan: next, shortfalls } = replan(before, exams, '2027-02-04')
+    expect(next.sessions).toEqual([
+      session('2027-02-04', true, 3),
+      { ...session('2027-02-04', false, 1), id: 'a@2027-02-04#2' },
+    ])
+    expect(shortfalls).toEqual([{ examId: 'a', hours: 8 }])
+  })
+
+  it('forgets exams that no longer exist but keeps passed ones', () => {
+    const before = plan({
+      hours: { a: 8, gone: 5 },
+      sessions: [
+        session('2027-02-01', true),
+        { ...session('2027-02-02', true), id: 'g', examId: 'gone' },
+      ],
+    })
+    const { plan: next, shortfalls } = replan(before, exams, '2027-02-06')
+    expect(next.hours).toEqual({ a: 8 })
+    expect(next.sessions).toEqual([session('2027-02-01', true)])
+    expect(shortfalls).toEqual([])
   })
 })
