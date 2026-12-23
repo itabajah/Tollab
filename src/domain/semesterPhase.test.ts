@@ -1,5 +1,5 @@
 import { courseSchema, semesterSchema, type Semester } from './model'
-import { semesterPhase } from './semesterPhase'
+import { currentSemesterOption, semesterPhase } from './semesterPhase'
 
 const day = (ymd: string) => new Date(`${ymd}T12:00:00`)
 const semester = (over: Record<string, unknown>): Semester =>
@@ -57,5 +57,18 @@ describe('semesterPhase', () => {
       expect(semesterPhase(s, day('2027-02-10'))).toBe('exams')
       expect(semesterPhase(s, day('2027-06-01'))).toBe('over')
     }
+  })
+})
+
+describe('currentSemesterOption', () => {
+  it.each([
+    ['2026-01-15', 'Winter 2025-2026'],
+    ['2026-03-15', 'Spring 2026'],
+    ['2026-06-15', 'Spring 2026'],
+    ['2026-08-15', 'Summer 2026'],
+    ['2026-10-25', 'Winter 2026-2027'],
+    ['2026-12-23', 'Winter 2026-2027'],
+  ])('on %s suggests %s', (day, name) => {
+    expect(currentSemesterOption(new Date(`${day}T12:00:00`))).toBe(name)
   })
 })

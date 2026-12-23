@@ -34,7 +34,7 @@ function tabItems(session: Session, tabId: string) {
   return course.recordings.tabs.find((t) => t.id === tabId)!.items
 }
 
-function setup(importer: () => Promise<ImportedRecording[]>) {
+function setup(importer: () => Promise<ImportedRecording[]>, truncated = false) {
   const session = createSession({ storage: createMemoryStorage(), now: () => NOW })
   session.appStore.getState().addSemester('Spring 2026')
   const course = createCourse(input, 'colorful')
@@ -48,7 +48,7 @@ function setup(importer: () => Promise<ImportedRecording[]>) {
         courseId={course.id}
         tabId="lectures"
         tabName="Lectures"
-        importer={importer}
+        importer={async () => ({ recordings: await importer(), truncated })}
       />
     </Providers>,
   )
@@ -75,6 +75,16 @@ describe('BulkImportDialog', () => {
     const items = tabItems(session, 'lectures')
     expect(items).toHaveLength(1)
     expect(items[0]!.name).toBe('Lecture 2')
+  })
+
+  it('says when the playlist is longer than the list YouTube handed over', async () => {
+    const { user } = setup(async () => RESULTS, true)
+    await user.type(
+      screen.getByLabelText('YouTube playlist'),
+      'https://www.youtube.com/playlist?list=PL123',
+    )
+    await user.click(screen.getByRole('button', { name: /fetch list/i }))
+    expect(await screen.findByText(/only handed over the first 2 videos/i)).toBeInTheDocument()
   })
 
   it('generates names when "use original titles" is off', async () => {

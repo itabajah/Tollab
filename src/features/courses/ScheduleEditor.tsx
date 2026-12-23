@@ -71,29 +71,34 @@ export function ScheduleEditor({
         )}
       </div>
 
-      <div className="flex flex-wrap items-end gap-2">
-        <Field label="Type">
-          {(id) => (
-            <Select id={id} value={type} onChange={(e) => setType(e.target.value as ClassType)}>
-              {CLASS_TYPES.map((value) => (
-                <option key={value} value={value}>
-                  {TYPE_LABELS[value]}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label="Day">
-          {(id) => (
-            <Select id={id} value={day} onChange={(e) => setDay(Number(e.target.value))}>
-              {DAY_LABELS.map((label, value) => (
-                <option key={label} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
+      {/* Time inputs don't shrink much, so on a phone type and day get rows of their own. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 sm:flex sm:flex-wrap">
+        <div className="col-span-full">
+          <Field label="Type">
+            {(id) => (
+              <Select id={id} value={type} onChange={(e) => setType(e.target.value as ClassType)}>
+                {CLASS_TYPES.map((value) => (
+                  <option key={value} value={value}>
+                    {TYPE_LABELS[value]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </div>
+        <div className="col-span-full">
+          <Field label="Day">
+            {(id) => (
+              <Select id={id} value={day} onChange={(e) => setDay(Number(e.target.value))}>
+                {DAY_LABELS.map((label, value) => (
+                  <option key={label} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </div>
         <Field label="From">
           {(id) => (
             <Input id={id} type="time" value={start} onChange={(e) => setStart(e.target.value)} />
@@ -104,18 +109,20 @@ export function ScheduleEditor({
             <Input id={id} type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
           )}
         </Field>
-        <Field label="Room">
-          {(id) => (
-            <Input
-              id={id}
-              dir="auto"
-              className="w-32"
-              value={room}
-              maxLength={VALIDATION_LIMITS.COURSE_DETAIL_MAX}
-              onChange={(e) => setRoom(e.target.value)}
-            />
-          )}
-        </Field>
+        <div className="col-span-2">
+          <Field label="Room">
+            {(id) => (
+              <Input
+                id={id}
+                dir="auto"
+                className="sm:w-32"
+                value={room}
+                maxLength={VALIDATION_LIMITS.COURSE_DETAIL_MAX}
+                onChange={(e) => setRoom(e.target.value)}
+              />
+            )}
+          </Field>
+        </div>
         <IconButton aria-label="Add slot" onClick={addSlot}>
           <PlusIcon />
         </IconButton>

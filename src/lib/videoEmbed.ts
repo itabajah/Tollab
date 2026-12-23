@@ -1,3 +1,5 @@
+import { safeHref } from './safeHref'
+
 export type VideoPlatform = 'youtube' | 'panopto' | 'unknown'
 
 export function detectVideoPlatform(url: string): VideoPlatform {
@@ -21,11 +23,11 @@ export function getVideoEmbedInfo(url: string): VideoEmbedInfo {
     if (url.includes('youtu.be/')) {
       videoId = url.split('youtu.be/')[1]?.split(/[?#]/)[0]
     } else {
-      // Path forms (youtube.com/embed/<id>, /shorts/<id>) and the watch-form
+      // Path forms (youtube.com/embed/<id>, /shorts/<id>, /live/<id>) and the watch-form
       // ?v=/&v= query param. Ids are exactly 11 url-safe chars; the m./music.
       // subdomains are covered because the host still contains "youtube.com".
       videoId =
-        /youtube\.com\/(?:embed|shorts)\/([A-Za-z0-9_-]{11})/.exec(url)?.[1] ??
+        /youtube\.com\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/.exec(url)?.[1] ??
         /[?&]v=([A-Za-z0-9_-]{11})/.exec(url)?.[1]
     }
     // Keep the embed URL parameter-free (legacy note: extra params trigger Error 153).
@@ -57,7 +59,7 @@ export function getVideoEmbedInfo(url: string): VideoEmbedInfo {
  */
 function panoptoOrigin(url: string): string | null {
   try {
-    const { hostname, origin } = new URL(url)
+    const { hostname, origin } = new URL(safeHref(url) ?? url)
     const h = hostname.toLowerCase()
     const ok =
       h === 'panopto.com' ||

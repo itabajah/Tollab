@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CourseList } from './CourseList'
 import { Providers } from '@/features/app/Providers'
@@ -73,6 +73,18 @@ describe('CourseList', () => {
     expect(course.syllabus).toBe(syllabus)
   })
 
+  it('stops at the length limit of a field instead of failing to save', async () => {
+    const user = userEvent.setup()
+    const session = setup()
+    await user.click(screen.getByRole('button', { name: /add course/i }))
+    await user.type(screen.getByLabelText('Course name'), 'Algorithms')
+    await user.click(screen.getByLabelText('Lecturer'))
+    await user.paste('x'.repeat(300))
+    expect(screen.getByLabelText('Lecturer')).toHaveValue('x'.repeat(200))
+    await user.click(screen.getByRole('button', { name: 'Save Course' }))
+    expect(session.appStore.getState().data.semesters[0]!.courses).toHaveLength(1)
+  })
+
   it('blocks saving a course with no name', async () => {
     const user = userEvent.setup()
     const session = setup()
@@ -118,7 +130,7 @@ describe('CourseList', () => {
     const nameInput = screen.getByLabelText('Course name')
     await user.clear(nameInput)
     await user.type(nameInput, 'Discarded Name')
-    await user.keyboard('{Escape}') // cancel without saving
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(session.appStore.getState().data.semesters[0]!.courses[0]!.name).toBe('Algorithms 1')
 
@@ -126,6 +138,28 @@ describe('CourseList', () => {
     await user.click(screen.getByRole('button', { name: /edit algorithms 1/i }))
     await user.click(screen.getByRole('tab', { name: 'Details' }))
     expect(screen.getByLabelText('Course name')).toHaveValue('Algorithms 1')
+  })
+
+  it('asks before Escape or a click outside throws away typed details', async () => {
+    const user = userEvent.setup()
+    setup()
+    await user.click(screen.getByRole('button', { name: /add course/i }))
+    await user.type(screen.getByLabelText('Course name'), 'Half typed')
+    await user.keyboard('{Escape}')
+    await user.click(await screen.findByRole('button', { name: 'Keep Editing' }))
+    expect(screen.getByLabelText('Course name')).toHaveValue('Half typed')
+
+    await user.keyboard('{Escape}')
+    await user.click(await screen.findByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(screen.queryByLabelText('Course name')).not.toBeInTheDocument())
+  })
+
+  it('closes without asking when nothing was typed', async () => {
+    const user = userEvent.setup()
+    setup()
+    await user.click(screen.getByRole('button', { name: /add course/i }))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByLabelText('Course name')).not.toBeInTheDocument())
   })
 
   it('deletes a course after confirmation', async () => {

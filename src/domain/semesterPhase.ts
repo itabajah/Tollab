@@ -1,6 +1,12 @@
 import type { Semester } from './model'
 import { collectExams, getExamWindow } from './examMode'
-import { extractYear, seasonOf, type Season } from './semester'
+import {
+  extractYear,
+  generateSemesterOptions,
+  seasonOf,
+  sortSemesters,
+  type Season,
+} from './semester'
 import { daysUntil, formatYmd } from '@/lib/dates'
 
 /** Where a semester is: not begun, weekly classes, studying for and taking exams, or done. */
@@ -59,4 +65,13 @@ export function semesterPhase(semester: Semester, now: Date): SemesterPhase {
   }
   if (exams && today >= exams.first && today <= exams.last) return 'exams'
   return byName === 'over' ? 'over' : 'classes'
+}
+
+/** The generated choice a new semester most likely is: the one that began last. */
+export function currentSemesterOption(now: Date): string | undefined {
+  return sortSemesters(
+    generateSemesterOptions(now)
+      .filter((name) => phaseByName(name, now) === 'running')
+      .map((name) => ({ name })),
+  )[0]?.name
 }

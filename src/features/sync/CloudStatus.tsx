@@ -110,7 +110,7 @@ export function CloudStatus() {
       title: 'Replace Cloud Data?',
       message: 'Replace the unreadable cloud copy with the data on this device?',
       description:
-        'Your other devices will sync with it. The old cloud copy can be downloaded under Local Data.',
+        'Your other devices will sync with it. The old cloud copy can be downloaded under Backup.',
       confirmLabel: 'Replace',
       dangerous: true,
     })

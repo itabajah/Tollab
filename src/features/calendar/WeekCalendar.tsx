@@ -10,6 +10,7 @@ import {
   type GridConfig,
   type WeekEvent,
 } from '@/domain/calendar'
+import { textColorOn } from '@/domain/colors'
 import { weekRangeFor } from '@/lib/dates'
 import { useAppState } from '@/hooks/session'
 import { useNow } from '@/hooks/useNow'
@@ -150,7 +151,7 @@ export function WeekCalendar({ now: nowProp }: { now?: Date }) {
 
               {/* Time grid */}
               <div
-                role="grid"
+                role="group"
                 aria-label="Weekly schedule"
                 className="relative grid"
                 style={{
@@ -193,21 +194,20 @@ export function WeekCalendar({ now: nowProp }: { now?: Date }) {
                       // logical order and needs no isolation.
                       title={`${isolate(slot.courseName)} ${slot.start}–${slot.end}${slot.location ? ` · ${isolate(slot.location)}` : ''}`}
                       aria-label={`${slot.courseName} ${slot.start}–${slot.end}`}
-                      className="z-10 overflow-hidden rounded-control px-1 py-0.5 text-left text-[10px] leading-tight text-white/95 shadow-xs transition-[filter,box-shadow] duration-150 [text-shadow:0_1px_2px_rgba(0,0,0,0.35)] hover:z-20 hover:shadow-md hover:brightness-110 focus-visible:z-20 focus-visible:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:brightness-95"
+                      className="z-10 overflow-hidden rounded-control px-1 py-0.5 text-left text-[10px] leading-tight shadow-xs transition-[filter,box-shadow] duration-150 hover:z-20 hover:shadow-md hover:brightness-110 focus-visible:z-20 focus-visible:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus active:brightness-95"
                       style={{
                         gridColumn: slot.column + 2,
                         gridRowStart: slot.rowStart,
                         gridRowEnd: `span ${slot.rowSpan}`,
                         backgroundColor: slot.color,
+                        color: textColorOn(slot.color),
                         marginLeft: `${slot.lane * widthPct}%`,
                         width: `calc(${widthPct}% - 2px)`,
                         minHeight: 22,
                       }}
                     >
                       <span className="block truncate font-medium">{slot.courseName}</span>
-                      {showTime ? (
-                        <span className="block truncate opacity-90">{slot.start}</span>
-                      ) : null}
+                      {showTime ? <span className="block truncate">{slot.start}</span> : null}
                     </button>
                   )
                 })}

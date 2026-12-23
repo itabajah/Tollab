@@ -248,10 +248,10 @@ describe('WeekCalendar', () => {
   it('collapses and expands the grid', async () => {
     const user = userEvent.setup()
     setup()
-    expect(screen.getByRole('grid')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Weekly schedule' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /collapse schedule/i }))
-    expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Weekly schedule' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /expand schedule/i }))
-    expect(screen.getByRole('grid')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Weekly schedule' })).toBeInTheDocument()
   })
 })

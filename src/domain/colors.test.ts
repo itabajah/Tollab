@@ -1,4 +1,10 @@
-import { generateCourseColor, nextCourseColor, hueFromColor, courseColorFromHue } from './colors'
+import {
+  generateCourseColor,
+  nextCourseColor,
+  hueFromColor,
+  courseColorFromHue,
+  textColorOn,
+} from './colors'
 
 const colorful = { colorTheme: 'colorful', baseColorHue: 200 } as const
 const single = { colorTheme: 'single', baseColorHue: 200 } as const
@@ -78,5 +84,20 @@ describe('hueFromColor', () => {
 describe('courseColorFromHue', () => {
   it('builds the canonical course color for a hue', () => {
     expect(courseColorFromHue(42)).toBe('hsl(42, 45%, 50%)')
+  })
+})
+
+describe('textColorOn', () => {
+  it.each([
+    ['hsl(60, 45%, 50%)', 'black'], // yellow
+    ['hsl(137, 45%, 50%)', 'black'], // green
+    ['hsl(250, 45%, 50%)', 'white'], // blue-violet
+    ['hsl(0, 0%, 50%)', 'black'],
+    ['#fff', 'black'],
+    ['#123456', 'white'],
+    ['rgb(255, 230, 0)', 'black'],
+    ['tomato', 'white'], // names are not resolved
+  ])('writes on %s in %s', (background, text) => {
+    expect(textColorOn(background)).toBe(text)
   })
 })

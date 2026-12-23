@@ -24,6 +24,7 @@ import {
 } from '@/services/storage/localStore'
 import { loadSyncOwner } from '@/services/storage/accounts'
 import { profileKey } from '@/services/storage/keys'
+import { loadSelectedSemester, saveSelectedSemester } from '@/services/storage/selectedSemester'
 import { clearSyncBase } from '@/services/sync/syncBase'
 import {
   buildExportFile,
@@ -227,7 +228,24 @@ export function createSession(options: SessionOptions): Session {
     return data
   }
 
+  /** Opens the semester that was open last in this profile, if it still exists. */
+  const restoreSelection = (id: string) => {
+    const selected = loadSelectedSemester(storage, id)
+    const state = appStore.getState()
+    if (state.data.semesters.some((semester) => semester.id === selected)) {
+      state.selectSemester(selected)
+    }
+  }
+  restoreSelection(activeId)
+
   const unsubscribe = appStore.subscribe((state, prev) => {
+    if (state.currentSemesterId !== prev.currentSemesterId && !applyingExternal) {
+      saveSelectedSemester(
+        storage,
+        profilesStore.getState().activeProfileId,
+        state.currentSemesterId,
+      )
+    }
     if (state.data === prev.data || applyingExternal) return
     dirty = true
     onDirty?.()
@@ -249,6 +267,7 @@ export function createSession(options: SessionOptions): Session {
     profilesStore.getState().setActiveProfileId(id)
     persist(() => saveActiveProfileId(storage, id))
     setDataSilently(data)
+    restoreSelection(id)
   }
 
   /** Another tab may have added or removed profiles since this one loaded the list. */
@@ -339,6 +358,7 @@ export function createSession(options: SessionOptions): Session {
       reloadRegistry()
       const remaining = profilesStore.getState().profiles.filter((p) => p.id !== id)
       persist(() => deleteProfileData(storage, id))
+      saveSelectedSemester(storage, id, null)
 
       if (remaining.length === 0) {
         const meta: ProfileMeta = { id: newId(), name: DEFAULT_PROFILE_NAME }

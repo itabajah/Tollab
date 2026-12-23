@@ -4,6 +4,7 @@ import type { Course, ScheduleSlot } from '@/domain/model'
 import { examDatesSchema, VALIDATION_LIMITS } from '@/domain/model'
 import { createCourse, courseDetailFields, withExamDates, type CourseInput } from '@/domain/course'
 import { hueFromColor, nextCourseColor } from '@/domain/colors'
+import { deepEqual } from '@/lib/deepEqual'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useHighlight } from '@/hooks/useHighlight'
 import { useToast } from '@/components/ui/Toast'
@@ -125,6 +126,8 @@ export function CourseFormDialog({
     [courses, settings],
   )
   const [form, setForm] = useState<FormState>(() => initialState(course, defaultHue))
+  // What the form held when it opened, to tell whether closing would lose anything.
+  const [seed, setSeed] = useState(form)
   const [seededFor, setSeededFor] = useState<string>(course?.id ?? '__new__')
   const [errors, setErrors] = useState<FieldErrors>({})
   const [seededOpen, setSeededOpen] = useState(false)
@@ -143,7 +146,9 @@ export function CourseFormDialog({
   // reopening the same course would resurface edits the user had cancelled.
   const target = course?.id ?? '__new__'
   if (open && (!seededOpen || seededFor !== target)) {
-    setForm(initialState(course, defaultHue))
+    const initial = initialState(course, defaultHue)
+    setForm(initial)
+    setSeed(initial)
     setSeededFor(target)
     setErrors({})
     setSeededOpen(true)
@@ -208,6 +213,21 @@ export function CourseFormDialog({
     onOpenChange(false)
   }
 
+  /** Escape, a click outside and the close button are easy to hit by accident. */
+  const requestClose = async () => {
+    if (!deepEqual(form, seed)) {
+      const discard = await confirm({
+        title: 'Discard Changes?',
+        message: 'The course details you changed are not saved yet.',
+        confirmLabel: 'Discard',
+        cancelLabel: 'Keep Editing',
+        dangerous: true,
+      })
+      if (!discard) return
+    }
+    onOpenChange(false)
+  }
+
   const onDelete = async () => {
     if (!course) return
     const ok = await confirm({
@@ -231,6 +251,7 @@ export function CourseFormDialog({
           <Input
             id={id}
             value={form.name}
+            maxLength={VALIDATION_LIMITS.COURSE_NAME_MAX}
             autoFocus={!course}
             aria-invalid={errors.name ? true : undefined}
             onChange={(e) => {
@@ -244,7 +265,12 @@ export function CourseFormDialog({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Course number">
           {(id) => (
-            <Input id={id} value={form.number} onChange={(e) => patch('number', e.target.value)} />
+            <Input
+              id={id}
+              value={form.number}
+              maxLength={VALIDATION_LIMITS.COURSE_NUMBER_MAX}
+              onChange={(e) => patch('number', e.target.value)}
+            />
           )}
         </Field>
         <Field label="Points" error={errors.points}>
@@ -252,6 +278,7 @@ export function CourseFormDialog({
             <Input
               id={id}
               value={form.points}
+              maxLength={VALIDATION_LIMITS.COURSE_POINTS_MAX}
               inputMode="decimal"
               aria-invalid={errors.points ? true : undefined}
               onChange={(e) => {
@@ -266,6 +293,7 @@ export function CourseFormDialog({
             <Input
               id={id}
               value={form.lecturer}
+              maxLength={VALIDATION_LIMITS.COURSE_DETAIL_MAX}
               onChange={(e) => patch('lecturer', e.target.value)}
             />
           )}
@@ -275,6 +303,7 @@ export function CourseFormDialog({
             <Input
               id={id}
               value={form.faculty}
+              maxLength={VALIDATION_LIMITS.COURSE_DETAIL_MAX}
               onChange={(e) => patch('faculty', e.target.value)}
             />
           )}
@@ -284,6 +313,7 @@ export function CourseFormDialog({
             <Input
               id={id}
               value={form.location}
+              maxLength={VALIDATION_LIMITS.COURSE_DETAIL_MAX}
               onChange={(e) => patch('location', e.target.value)}
             />
           )}
@@ -293,6 +323,7 @@ export function CourseFormDialog({
             <Input
               id={id}
               value={form.grade}
+              maxLength={VALIDATION_LIMITS.COURSE_GRADE_MAX}
               inputMode="numeric"
               aria-invalid={errors.grade ? true : undefined}
               onChange={(e) => {
@@ -309,6 +340,7 @@ export function CourseFormDialog({
           <TextArea
             id={id}
             value={form.syllabus}
+            maxLength={VALIDATION_LIMITS.NOTES_MAX}
             onChange={(e) => patch('syllabus', e.target.value)}
           />
         )}
@@ -343,7 +375,12 @@ export function CourseFormDialog({
 
       <Field label="Notes">
         {(id) => (
-          <TextArea id={id} value={form.notes} onChange={(e) => patch('notes', e.target.value)} />
+          <TextArea
+            id={id}
+            value={form.notes}
+            maxLength={VALIDATION_LIMITS.NOTES_MAX}
+            onChange={(e) => patch('notes', e.target.value)}
+          />
         )}
       </Field>
 
@@ -399,7 +436,10 @@ export function CourseFormDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        if (next) onOpenChange(true)
+        else void requestClose()
+      }}
       title={renderCourse ? 'Edit Course' : 'Add Course'}
       wide
     >

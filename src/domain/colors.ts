@@ -70,3 +70,41 @@ export function hueFromColor(color: string): number {
   const match = /hsl\((\d+)/.exec(color)
   return match ? Number(match[1]) : 0
 }
+
+/** The red, green and blue (0-1) of a hex, rgb() or hsl() color; null for anything else. */
+function rgbOf(color: string): [number, number, number] | null {
+  const c = color.trim()
+  const hex = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(c)?.[1]
+  if (hex) {
+    const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex
+    const channel = (at: number) => parseInt(full.slice(at, at + 2), 16) / 255
+    return [channel(0), channel(2), channel(4)]
+  }
+  const [a = 0, b = 0, d = 0] = (c.match(/[\d.]+/g) ?? []).map(Number)
+  if (/^rgba?\(/i.test(c)) return [a / 255, b / 255, d / 255]
+  if (/^hsla?\(/i.test(c)) {
+    const [s, l] = [b / 100, d / 100]
+    const channel = (n: number) => {
+      const k = (n + a / 30) % 12
+      return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+    }
+    return [channel(0), channel(8), channel(4)]
+  }
+  return null
+}
+
+/**
+ * Black or white, whichever reads better on `background` (WCAG relative
+ * luminance). One of the two always reaches the 4.5:1 that small text needs.
+ */
+export function textColorOn(background: string): 'black' | 'white' {
+  const rgb = rgbOf(background)
+  if (!rgb) return 'white'
+  const [r, g, b] = rgb.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [
+    number,
+    number,
+    number,
+  ]
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  return (luminance + 0.05) / 0.05 > 1.05 / (luminance + 0.05) ? 'black' : 'white'
+}

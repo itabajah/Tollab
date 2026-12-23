@@ -299,7 +299,8 @@ describe('debounced persistence', () => {
     session.appStore.getState().addSemester('B 2026')
     session.appStore.getState().addSemester('C 2026')
     vi.advanceTimersByTime(250)
-    expect(setSpy).toHaveBeenCalledTimes(1)
+    const id = session.profilesStore.getState().activeProfileId
+    expect(setSpy.mock.calls.filter(([key]) => key === profileKey(id))).toHaveLength(1)
   })
 
   it('notifies onDirty immediately on every local change', () => {
@@ -484,6 +485,68 @@ describe('profile lifecycle', () => {
     expect(profiles[0]!.name).toBe('Default Profile')
     expect(profiles[0]!.id).not.toBe(onlyId)
     expect(activeProfileId).toBe(profiles[0]!.id)
+  })
+})
+
+describe('the selected semester', () => {
+  const selected = (session: Session) => {
+    const { data, currentSemesterId } = session.appStore.getState()
+    return data.semesters.find((s) => s.id === currentSemesterId)?.name
+  }
+  /** A session where Spring is open although Winter is newer. */
+  const withSpringOpen = (storage: StorageLike) => {
+    const session = makeSession(storage)
+    const spring = session.appStore.getState().addSemester('Spring 2026')
+    session.appStore.getState().addSemester('Winter 2026-2027')
+    session.appStore.getState().selectSemester(spring)
+    session.flush()
+    return session
+  }
+
+  it('is still open after a reload', () => {
+    const storage = createMemoryStorage()
+    withSpringOpen(storage)
+    expect(selected(makeSession(storage))).toBe('Spring 2026')
+  })
+
+  it('is remembered for each profile', () => {
+    const storage = createMemoryStorage()
+    const session = withSpringOpen(storage)
+    const firstId = session.profilesStore.getState().activeProfileId
+    session.createProfile('Second')
+    session.appStore.getState().addSemester('Summer 2025')
+    session.switchProfile(firstId)
+    expect(selected(session)).toBe('Spring 2026')
+  })
+
+  it('falls back to the newest when it was deleted, or the note is damaged', () => {
+    const storage = createMemoryStorage()
+    const session = withSpringOpen(storage)
+    session.appStore.getState().deleteSemester(session.appStore.getState().currentSemesterId!)
+    session.flush()
+    expect(selected(makeSession(storage))).toBe('Winter 2026-2027')
+
+    storage.setItem(STORAGE_KEYS.SELECTED_SEMESTER, '{broken')
+    expect(selected(makeSession(storage))).toBe('Winter 2026-2027')
+  })
+
+  it('is not an edit, and a full storage does not get in its way', () => {
+    const onDirty = vi.fn()
+    const onSaveError = vi.fn()
+    const storage = createMemoryStorage()
+    withSpringOpen(storage)
+    const full: StorageLike = {
+      getItem: (key) => storage.getItem(key),
+      removeItem: (key) => storage.removeItem(key),
+      setItem: () => {
+        throw new Error('full')
+      },
+    }
+    const session = makeSession(full, { onDirty, onSaveError })
+    session.appStore.getState().selectSemester(session.appStore.getState().data.semesters[1]!.id)
+    expect(selected(session)).toBe('Winter 2026-2027')
+    expect(onDirty).not.toHaveBeenCalled()
+    expect(onSaveError).not.toHaveBeenCalled()
   })
 })
 
