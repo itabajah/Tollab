@@ -7,7 +7,7 @@
 import { examDatesSchema, type ExamDates, type ScheduleSlot } from '@/domain/model'
 import { formatYmd, parseIcsDate } from '@/lib/dates'
 import { parseClassType } from './classTypes'
-import { isSameCourse, splitCourseNumber } from './courseIdentity'
+import { isSameCourse, splitCourseNumber } from '@/domain/courseIdentity'
 
 /** What an import knows about one weekly class. */
 export type ImportedClass = Pick<

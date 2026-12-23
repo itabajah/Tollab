@@ -15,7 +15,7 @@ import { nextCourseColor } from '@/domain/colors'
 import { createSemester, semesterTerm } from '@/domain/semester'
 import { deepEqual } from '@/lib/deepEqual'
 import type { CatalogEntry } from './catalog'
-import { isSameCourse } from './courseIdentity'
+import { isSameCourse } from '@/domain/courseIdentity'
 import type { ImportedClass } from './ics'
 import type { ImportedCourse, ImportedSemester } from './readImport'
 

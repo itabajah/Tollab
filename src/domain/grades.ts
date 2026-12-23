@@ -1,3 +1,5 @@
+import { canonicalCourseNumber } from './courseIdentity'
+
 /**
  * Technion grade averages.
  *
@@ -47,16 +49,6 @@ function parseNumber(value: string): number | null {
   return /^\d+(\.\d+)?$/.test(text) ? Number(text) : null
 }
 
-/**
- * One key for every spelling of a course number. The 2024 numbering turned the
- * six-digit AAABBB into 0AAA0BBB, and either form may be stored.
- */
-function courseKey(number: string): string {
-  const digits = number.replace(/\D/g, '')
-  if (digits.length === 6) return `0${digits.slice(0, 3)}0${digits.slice(3)}`
-  return digits.padStart(8, '0')
-}
-
 interface Attempt {
   points: number
   grade: number | null
@@ -80,7 +72,7 @@ function countedAttempts(courses: readonly GradedCourse[], openReplaces: boolean
       unnumbered.push(attempt)
       continue
     }
-    const key = courseKey(course.number)
+    const key = canonicalCourseNumber(course.number)
     if (attempt.grade === null && !openReplaces && byNumber.has(key)) continue
     byNumber.set(key, attempt)
   }

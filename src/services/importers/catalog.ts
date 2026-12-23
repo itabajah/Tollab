@@ -7,7 +7,11 @@ import { examDatesSchema, type ExamDates, type ScheduleSlot } from '@/domain/mod
 import { semesterTerm } from '@/domain/semester'
 import { convertDdMmYyyy } from '@/lib/dates'
 import { parseClassType } from './classTypes'
-import { canonicalCourseName, canonicalCourseNumber, splitCourseNumber } from './courseIdentity'
+import {
+  canonicalCourseName,
+  canonicalCourseNumber,
+  splitCourseNumber,
+} from '@/domain/courseIdentity'
 import type { ImportedClass } from './ics'
 
 export const TECHNION_SAP_BASE_URL =

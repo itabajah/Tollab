@@ -1,4 +1,4 @@
-import { canonicalCourseNumber, isSameCourse } from './courseIdentity'
+import { canonicalCourseNumber, isSameCourse } from '@/domain/courseIdentity'
 
 const named = (name: string, number = '') => ({ name, number })
 
