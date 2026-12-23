@@ -49,7 +49,16 @@ export function SemesterMap({
         {...courseColors(course.color)}
         className="course-colors font-semibold text-course-deep hover:underline"
       >
-        <bdi className={sideways ? 'break-words' : 'line-clamp-4 break-words'}>{course.name}</bdi>
+        {/* Phone columns are narrower than a word, so there the name runs upwards. */}
+        <bdi
+          className={
+            sideways
+              ? 'break-words'
+              : 'inline-block max-h-40 max-w-[2.4em] overflow-hidden align-bottom [writing-mode:vertical-rl]'
+          }
+        >
+          {course.name}
+        </bdi>
       </a>
     ) : (
       'Other'
@@ -90,7 +99,11 @@ export function SemesterMap({
             </tbody>
           </table>
         ) : (
-          <table className="w-full table-fixed border-collapse">
+          <table
+            className="w-full table-fixed border-collapse"
+            // With large text or many courses it scrolls sideways instead of overlapping.
+            style={{ minWidth: `${4.25 + lines.length * 2.1}rem` }}
+          >
             <thead>
               <tr>
                 <td className="w-17" />
@@ -98,7 +111,7 @@ export function SemesterMap({
                   <th
                     key={key}
                     scope="col"
-                    className="px-px pb-2 text-center align-bottom text-xs leading-tight font-normal text-ink-muted"
+                    className="px-px pb-2 text-center align-bottom text-note leading-[1.2] font-normal text-ink-muted"
                   >
                     {courseHead(course)}
                   </th>
