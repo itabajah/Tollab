@@ -89,3 +89,32 @@ describe('FetchDataTab — while an import is running', () => {
     await waitFor(() => expect(courseNames(session)).toEqual([]))
   })
 })
+
+describe('FetchDataTab — importing again after a class moved', () => {
+  const importMoved = async () => {
+    const user = userEvent.setup()
+    const session = setup()
+    await stubFetch(ics(['הרצאה - פיסיקה 1', '20260315', '1030', '1230']))()
+    await startFetch(user)
+    await screen.findByText(/Imported 1 new/)
+    await stubFetch(ics(['הרצאה - פיסיקה 1', '20260316', '0830', '1030']))()
+    await startFetch(user)
+    const dialog = await screen.findByRole('dialog', { name: 'Remove Old Class Times?' })
+    expect(dialog).toHaveTextContent(/Sun 10:30–12:30/)
+    const times = () =>
+      session.appStore.getState().data.semesters[0]!.courses[0]!.schedule.map((s) => s.start)
+    return { user, times }
+  }
+
+  it('removes the old time when asked to', async () => {
+    const { user, times } = await importMoved()
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(times()).toEqual(['08:30']))
+  })
+
+  it('keeps it otherwise', async () => {
+    const { user, times } = await importMoved()
+    await user.click(screen.getByRole('button', { name: 'Keep' }))
+    expect(times()).toEqual(['10:30', '08:30'])
+  })
+})

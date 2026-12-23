@@ -7,12 +7,18 @@ import { useNow } from '@/hooks/useNow'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { ProgressBar } from '@/components/ui/ProgressBar'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { useToast } from '@/components/ui/Toast'
-import { reconcileImport } from '@/services/importers/applyImport'
+import {
+  reconcileImport,
+  removeOutdatedTimes,
+  type OutdatedTime,
+} from '@/services/importers/applyImport'
 import type { BatchProgress } from '@/services/importers/runImport'
 import { SectionTitle } from './SectionTitle'
 
 const BATCH_SEASONS = ['Winter', 'Spring', 'Summer'] as const
+const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 type BatchSeason = (typeof BATCH_SEASONS)[number]
 
 /** Year choices for the batch range, relative to `now`: next year down to five back. */
@@ -27,6 +33,7 @@ export function FetchDataTab() {
   const session = useSession()
   const semester = useAppState((s) => s.data.semesters.find((x) => x.id === s.currentSemesterId))
   const toast = useToast()
+  const confirm = useConfirm()
   const now = useNow()
   const [icsUrl, setIcsUrl] = useState('')
   const [status, setStatus] = useState<string | null>(null)
@@ -63,6 +70,23 @@ export function FetchDataTab() {
           toast.error('Import could not be saved')
         }
         return saved
+      },
+      /** A class that moved still has its old time. Only the user knows if it should stay. */
+      askAboutOutdated: async (outdated: OutdatedTime[]) => {
+        if (outdated.length === 0 || !isActive()) return
+        const remove = await confirm({
+          title: 'Remove Old Class Times?',
+          message: 'These saved class times are not in the schedule you just fetched:',
+          items: outdated.map(
+            ({ courseName, slot }) =>
+              `${isolate(courseName)}: ${DAY_LABELS[slot.day]} ${slot.start}–${slot.end}`,
+          ),
+          description: 'Keep them if you added them yourself.',
+          confirmLabel: 'Remove',
+          cancelLabel: 'Keep',
+          dangerous: true,
+        })
+        if (remove) session.updateProfile(profileId, (d) => removeOutdatedTimes(d, outdated))
       },
     }
   }
@@ -102,6 +126,7 @@ export function FetchDataTab() {
         const names = result.imported.map((i) => i.name).join(', ')
         setStatus(`Imported ${names}${run.into()}.${enriched}${skipped}`)
         toast.success(`Imported ${result.imported.length} semesters${run.into()}`)
+        void run.askAboutOutdated(result.outdatedTimes)
       }
     } catch (e) {
       setStatus(
@@ -142,6 +167,7 @@ export function FetchDataTab() {
         `Imported ${createdCourses.length} new, updated ${updatedCourses.length} courses${run.into()}.${enriched}`,
       )
       toast.success(`Schedule imported${run.into()}`)
+      void run.askAboutOutdated(result.report.outdatedTimes)
     } catch {
       setStatus('Could not fetch the schedule. Check the link and try again.')
       toast.error('Schedule import failed')

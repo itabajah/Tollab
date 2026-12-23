@@ -8,6 +8,7 @@ import {
   courseSchema,
   type AppData,
   type Course,
+  type ScheduleSlot,
   type Semester,
   type Settings,
 } from '@/domain/model'
@@ -22,12 +23,17 @@ export interface ImportReport {
   createdSemester: boolean
   createdCourses: string[]
   updatedCourses: string[]
+  /** Saved class times of imported courses that the new schedule doesn't have. */
+  outdatedTimes: OutdatedTime[]
 }
 
-function isDuplicateSlot(
-  schedule: readonly { day: number; start: string; end: string }[],
-  slot: ImportedSchedule,
-): boolean {
+export interface OutdatedTime {
+  courseId: string
+  courseName: string
+  slot: ScheduleSlot
+}
+
+function hasSlot(schedule: readonly ImportedSchedule[], slot: ImportedSchedule): boolean {
   return schedule.some((s) => s.day === slot.day && s.start === slot.start && s.end === slot.end)
 }
 
@@ -50,7 +56,7 @@ function mergeImportedCourse(course: Course, imported: ImportedCourse): Course |
 
   const schedule = [...course.schedule]
   for (const slot of imported.schedule) {
-    if (!isDuplicateSlot(schedule, slot)) {
+    if (!hasSlot(schedule, slot)) {
       schedule.push({ ...slot })
       changed = true
     }
@@ -99,10 +105,14 @@ export function applyImportedCourses(
   const courses = [...semester.courses]
   const createdCourses: string[] = []
   const updatedCourses: string[] = []
+  /** What the file says about each course that was there before, by course id. */
+  const importedTimes = new Map<string, ImportedSchedule[]>()
 
   for (const importedCourse of imported) {
     const match = courses.find((c) => isSameCourse(c, importedCourse))
     if (match) {
+      const times = importedTimes.get(match.id) ?? []
+      importedTimes.set(match.id, [...times, ...importedCourse.schedule])
       const merged = mergeImportedCourse(match, importedCourse)
       if (merged) {
         courses[courses.indexOf(match)] = merged
@@ -119,6 +129,14 @@ export function applyImportedCourses(
     }
   }
 
+  const outdatedTimes = semester.courses.flatMap((course) => {
+    const times = importedTimes.get(course.id) ?? []
+    if (times.length === 0) return []
+    return course.schedule
+      .filter((slot) => !hasSlot(times, slot))
+      .map((slot) => ({ courseId: course.id, courseName: course.name, slot }))
+  })
+
   // A re-import into an existing semester that created/updated nothing must
   // return the input `data` by reference (like runCatalogEnrichment does on a
   // no-op). Otherwise a fresh semester clone defeats reconcileImport's identity
@@ -127,7 +145,7 @@ export function applyImportedCourses(
   if (existing && createdCourses.length === 0 && updatedCourses.length === 0) {
     return {
       data,
-      report: { createdSemester: false, createdCourses, updatedCourses },
+      report: { createdSemester: false, createdCourses, updatedCourses, outdatedTimes },
       semesterId: existing.id,
     }
   }
@@ -139,8 +157,27 @@ export function applyImportedCourses(
 
   return {
     data: { ...data, semesters, lastModified: nowIso },
-    report: { createdSemester: !existing, createdCourses, updatedCourses },
+    report: { createdSemester: !existing, createdCourses, updatedCourses, outdatedTimes },
     semesterId: semester.id,
+  }
+}
+
+/**
+ * Removes class times an import reported as outdated. A separate step, because
+ * nothing in the saved data tells a class that moved from one the user typed in.
+ */
+export function removeOutdatedTimes(data: AppData, outdated: readonly OutdatedTime[]): AppData {
+  const isOutdated = (courseId: string, slot: ScheduleSlot) =>
+    outdated.some((o) => o.courseId === courseId && hasSlot([o.slot], slot))
+  return {
+    ...data,
+    semesters: data.semesters.map((semester) => ({
+      ...semester,
+      courses: semester.courses.map((course) => ({
+        ...course,
+        schedule: course.schedule.filter((slot) => !isOutdated(course.id, slot)),
+      })),
+    })),
   }
 }
 

@@ -2,7 +2,7 @@ import type { AppData } from '@/domain/model'
 import { buildSemesterRange, semesterName, type SemesterRef } from '@/domain/semester'
 import { fetchViaProxies } from './corsProxy'
 import { parseIcs } from './ics'
-import { applyImportedCourses, type ImportReport } from './applyImport'
+import { applyImportedCourses, type ImportReport, type OutdatedTime } from './applyImport'
 import {
   TECHNION_SAP_BASE_URL,
   catalogTermOf,
@@ -83,6 +83,7 @@ export interface BatchIcsResult {
   data: AppData
   imported: Array<{ name: string; created: number; updated: number; enriched: number }>
   skipped: string[]
+  outdatedTimes: OutdatedTime[]
 }
 
 export class BatchIcsError extends Error {
@@ -120,6 +121,7 @@ export async function runBatchIcsImport(
   let current = data
   const imported: BatchIcsResult['imported'] = []
   const skipped: string[] = []
+  const outdatedTimes: OutdatedTime[] = []
 
   for (const ref of range) {
     const name = semesterName(ref.season, ref.year)
@@ -146,6 +148,7 @@ export async function runBatchIcsImport(
         continue
       }
       current = result.data
+      outdatedTimes.push(...result.report.outdatedTimes)
       imported.push({
         name,
         created: result.report.createdCourses.length,
@@ -158,7 +161,7 @@ export async function runBatchIcsImport(
   }
 
   options.onProgress?.({ completed: range.length, total: range.length, current: 'Done' })
-  return { data: current, imported, skipped }
+  return { data: current, imported, skipped, outdatedTimes }
 }
 
 /**

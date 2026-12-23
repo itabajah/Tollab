@@ -1,6 +1,6 @@
 import icsFixture from './__fixtures__/cheesefork.ics?raw'
 import { appDataSchema, type AppData } from '@/domain/model'
-import { applyImportedCourses, reconcileImport } from './applyImport'
+import { applyImportedCourses, reconcileImport, removeOutdatedTimes } from './applyImport'
 import { parseIcs, type ImportedCourse } from './ics'
 
 const NOW = '2026-07-05T10:00:00.000Z'
@@ -71,6 +71,7 @@ describe('applyImportedCourses — semesters', () => {
       createdSemester: true,
       createdCourses: [],
       updatedCourses: [],
+      outdatedTimes: [],
     })
     expect(result.data.semesters[0]?.courses).toEqual([])
     expect(result.data.lastModified).toBe(NOW)
@@ -206,6 +207,7 @@ describe('applyImportedCourses — merging into existing courses', () => {
       createdSemester: false,
       createdCourses: [],
       updatedCourses: [],
+      outdatedTimes: [],
     })
     // Reference-equal so reconcileImport treats the semester as unchanged and a
     // concurrent remote edit that synced in during the fetch isn't reverted.
@@ -305,6 +307,33 @@ describe('applyImportedCourses — merging into existing courses', () => {
       { day: 3, start: '14:30', end: '15:30' },
     ])
     expect(result.report.updatedCourses).toEqual(['אלגוריתמים 1'])
+  })
+
+  it('reports the old time of a class that moved, and removes it on request', () => {
+    const typedIn = { day: 4, start: '16:00', end: '17:00' }
+    const moved = { day: 0, start: '10:30', end: '12:30' }
+    const now = { day: 1, start: '08:30', end: '10:30' }
+    const other = algoCourse({ id: 'c2', name: 'Not in the file', schedule: [moved] })
+    const data = makeData([springWith([algoCourse({ schedule: [moved, typedIn] }), other])])
+    const imported = makeImported({ name: 'אלגוריתמים 1', schedule: [now] })
+    const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
+
+    expect(result.data.semesters[0]?.courses[0]?.schedule).toEqual([moved, typedIn, now])
+    expect(result.report.outdatedTimes.map((o) => [o.courseId, o.slot])).toEqual([
+      ['c1', moved],
+      ['c1', typedIn],
+    ])
+
+    const cleaned = removeOutdatedTimes(result.data, result.report.outdatedTimes.slice(0, 1))
+    expect(cleaned.semesters[0]?.courses.map((c) => c.schedule)).toEqual([[typedIn, now], [moved]])
+  })
+
+  it('does not call class times outdated when the file has none for the course', () => {
+    const schedule = [{ day: 0, start: '10:30', end: '12:30' }]
+    const data = makeData([springWith([algoCourse({ schedule })])])
+    const imported = [makeImported({ name: 'אלגוריתמים 1' })]
+    const result = applyImportedCourses(data, 'Spring 2026', imported, NOW)
+    expect(result.report.outdatedTimes).toEqual([])
   })
 
   it('reports nothing and keeps course identity when nothing changed', () => {
@@ -416,6 +445,7 @@ describe('applyImportedCourses — end-to-end with the ICS fixture', () => {
       createdSemester: false,
       createdCourses: [],
       updatedCourses: [],
+      outdatedTimes: [],
     })
     expect(second.data.semesters).toEqual(first.data.semesters)
   })
