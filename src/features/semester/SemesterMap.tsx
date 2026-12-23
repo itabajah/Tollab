@@ -1,0 +1,238 @@
+import type { ReactNode } from 'react'
+import type { Course, Semester } from '@/domain/model'
+import type { MapCell, MapHomework, MapWeek } from '@/domain/semesterMap'
+import type { ExamNode } from '@/domain/examMode'
+import { formatDay, formatShortDate, formatYmd } from '@/lib/dates'
+import { cn } from '@/lib/cn'
+import { courseColors } from '@/lib/courseColor'
+import { courseHref } from '@/lib/route'
+
+/** Weeks down the side on a phone, along the top where there is room. */
+export function SemesterMap({
+  semester,
+  weeks: allWeeks,
+  sideways,
+}: {
+  semester: Semester
+  weeks: MapWeek[]
+  sideways: boolean
+}) {
+  const hasOther = allWeeks.some((week) => week.cells.at(-1)!.exams.length > 0)
+  const lines: Array<{ key: string; course: Course | null }> = [
+    ...semester.courses.map((course) => ({ key: course.id, course })),
+    ...(hasOther ? [{ key: 'other', course: null }] : []),
+  ]
+  const isEmpty = (week: MapWeek) =>
+    week.cells.every((cell) => cell.homework.length === 0 && cell.exams.length === 0)
+  // Weeks after classes only matter when they hold an exam.
+  const weeks = allWeeks.filter(
+    (week) => week.number !== null || week.isNow || !semester.endDate || !isEmpty(week),
+  )
+  const weekLabel = (week: MapWeek) => (
+    <>
+      {week.number === null ? null : (
+        <span className={cn('font-semibold text-ink', sideways && 'block text-sm')}>
+          {week.number}{' '}
+        </span>
+      )}
+      <span className="whitespace-nowrap">
+        {week.isNow ? 'now' : formatShortDate(formatYmd(week.start))}
+      </span>
+    </>
+  )
+  const headClass = cn('font-normal text-ink-muted', sideways ? 'text-xs' : 'text-[13px]')
+  const nowClass = (week: MapWeek) => (week.isNow ? 'bg-inset' : undefined)
+  const courseHead = (course: Course | null) =>
+    course ? (
+      <a
+        href={courseHref(course.id)}
+        {...courseColors(course.color)}
+        className="course-colors font-semibold text-course-deep hover:underline"
+      >
+        <bdi className={sideways ? 'break-words' : 'line-clamp-4 break-words'}>{course.name}</bdi>
+      </a>
+    ) : (
+      'Other'
+    )
+
+  return (
+    <>
+      <div className="overflow-x-auto">
+        {sideways ? (
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>
+                <td className="min-w-44" />
+                {weeks.map((week) => (
+                  <th
+                    key={week.start.getTime()}
+                    scope="col"
+                    className={cn(headClass, 'min-w-10 py-1.5 align-bottom', nowClass(week))}
+                  >
+                    {weekLabel(week)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map(({ key, course }, line) => (
+                <tr key={key} className="border-t border-line">
+                  <th scope="row" className="py-2.5 pe-3 text-start text-[15px]">
+                    {courseHead(course)}
+                  </th>
+                  {weeks.map((week) => (
+                    <td key={week.start.getTime()} className={cn('text-center', nowClass(week))}>
+                      <Cell cell={week.cells[line]!} course={course} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <table className="w-full table-fixed border-collapse">
+            <thead>
+              <tr>
+                <td className="w-17" />
+                {lines.map(({ key, course }) => (
+                  <th
+                    key={key}
+                    scope="col"
+                    className="px-px pb-2 text-center align-bottom text-[11px] leading-tight font-normal text-ink-muted"
+                  >
+                    {courseHead(course)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {weeks.map((week) => (
+                <tr key={week.start.getTime()} className={cn('h-8', nowClass(week))}>
+                  <th
+                    scope="row"
+                    className={cn(headClass, 'rounded-s-xs ps-1.5 text-start whitespace-nowrap')}
+                  >
+                    {weekLabel(week)}
+                  </th>
+                  {lines.map(({ key, course }, line) => (
+                    <td key={key} className="text-center">
+                      <Cell cell={week.cells[line]!} course={course} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <Legend />
+    </>
+  )
+}
+
+function Cell({ cell, course }: { cell: MapCell; course: Course | null }) {
+  if (cell.homework.length === 0 && cell.exams.length === 0) return null
+  return (
+    <span className="inline-flex flex-wrap items-center justify-center align-middle">
+      {course
+        ? cell.homework.map((item) => (
+            <HomeworkMark key={item.homework.id} item={item} course={course} />
+          ))
+        : null}
+      {cell.exams.map((exam) => (
+        <ExamMark key={exam.id} exam={exam} />
+      ))}
+    </span>
+  )
+}
+
+const STATE_TEXT = { done: 'done', open: 'open', late: 'late' } as const
+
+function HomeworkMark({ item, course }: { item: MapHomework; course: Course }) {
+  const { homework, state } = item
+  const label = `${homework.title}, ${formatDay(homework.dueDate)}, ${STATE_TEXT[state]}`
+  return (
+    <a
+      href={courseHref(course.id, { kind: 'homework', id: homework.id })}
+      aria-label={label}
+      title={label}
+      {...courseColors(course.color)}
+      className="course-colors inline-flex size-6 items-center justify-center rounded-full"
+    >
+      <Mark state={state} />
+    </a>
+  )
+}
+
+function Mark({ state, neutral = false }: { state: MapHomework['state']; neutral?: boolean }) {
+  if (state === 'late') {
+    return (
+      <span className="flex size-4.5 items-center justify-center rounded-full bg-error-border text-xs font-bold text-white dark:text-black">
+        !
+      </span>
+    )
+  }
+  return (
+    <span
+      className={cn(
+        'block rounded-full',
+        state === 'done' ? 'size-3.5' : 'size-4 border-3',
+        state === 'done'
+          ? neutral
+            ? 'bg-ink-faint'
+            : 'bg-course'
+          : neutral
+            ? 'border-ink-faint'
+            : 'border-course',
+      )}
+    />
+  )
+}
+
+function ExamMark({ exam }: { exam: ExamNode }) {
+  const day = Number(exam.date.slice(8))
+  const label = `Exam: ${exam.name}${exam.label ? `, ${exam.label}` : ''}, ${formatDay(exam.date)}`
+  const props = {
+    ...courseColors(exam.color),
+    title: label,
+    className: cn(
+      'course-colors m-px inline-flex h-6 min-w-7 items-center justify-center rounded-[6px] px-1 text-[13px] font-bold',
+      // A second attempt is only outlined.
+      exam.moed === 'B' ? 'border-2 border-course text-course-deep' : 'bg-course-hero text-white',
+    ),
+  }
+  if (!exam.courseId || !exam.moed) {
+    return (
+      <span {...props} role="img" aria-label={label}>
+        {day}
+      </span>
+    )
+  }
+  return (
+    <a
+      href={courseHref(exam.courseId, { kind: 'exam', moed: exam.moed })}
+      aria-label={label}
+      {...props}
+    >
+      {day}
+    </a>
+  )
+}
+
+function Legend() {
+  const item = (mark: ReactNode, text: string) => (
+    <span className="flex items-center gap-2">
+      <span aria-hidden="true">{mark}</span>
+      {text}
+    </span>
+  )
+  return (
+    <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-ink-muted">
+      {item(<Mark state="done" neutral />, 'Homework done')}
+      {item(<Mark state="open" neutral />, 'Open')}
+      {item(<Mark state="late" neutral />, 'Late')}
+      {item(<span className="block h-4.5 w-6 rounded-[5px] bg-ink-faint" />, 'Moed A')}
+      {item(<span className="block h-4.5 w-6 rounded-[5px] border-2 border-ink-faint" />, 'Moed B')}
+    </p>
+  )
+}
