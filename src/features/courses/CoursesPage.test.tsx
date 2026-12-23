@@ -16,7 +16,7 @@ describe('CoursesPage', () => {
   it('offers the import while there are no courses', async () => {
     const { user } = renderApp({ address: '#/courses', semester: winter({ courses: [] }) })
     await user.click(screen.getByRole('button', { name: 'Import from Cheesefork' }))
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Import' })).toBeInTheDocument()
   })
 
   it('changes the order', async () => {

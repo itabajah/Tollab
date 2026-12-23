@@ -1,9 +1,10 @@
 import { useAppDialogs } from '@/features/app/useAppDialogs'
+import { navigate } from '@/hooks/useRoute'
 import { Button } from '@/components/ui/Button'
 
 /** What Today and Courses show while the semester is empty. */
 export function NoCourses() {
-  const { openAddCourse, openImport } = useAppDialogs()
+  const { openAddCourse } = useAppDialogs()
   return (
     <div className="flex max-w-md flex-col gap-4">
       <h2 className="text-2xl font-bold text-ink">No courses yet</h2>
@@ -12,7 +13,7 @@ export function NoCourses() {
         one by one.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={() => openImport()}>
+        <Button variant="primary" onClick={() => navigate({ screen: 'import' })}>
           Import from Cheesefork
         </Button>
         <Button onClick={openAddCourse}>Add a course</Button>

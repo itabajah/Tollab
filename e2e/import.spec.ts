@@ -28,9 +28,8 @@ test('importing a Cheesefork file into data from the first version', async ({ pa
   }, oldProfile)
   await page.goto('/')
 
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('tab', { name: 'Import' }).click()
-  await page.getByLabel('Calendar file').setInputFiles({
+  await page.getByRole('link', { name: 'Import', exact: true }).click()
+  await page.getByLabel('Cheesefork calendar file').setInputFiles({
     name: 'winter-2026-2027.ics',
     mimeType: 'text/calendar',
     buffer: Buffer.from(calendar),

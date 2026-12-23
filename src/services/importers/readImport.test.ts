@@ -1,4 +1,5 @@
 import { semesterSchema } from '@/domain/model'
+import moodleText from './__fixtures__/moodle.ics?raw'
 import calendarText from './__fixtures__/cheesefork-winter-2026.ics?raw'
 import catalogRaw from './__fixtures__/catalog-2026-200.json?raw'
 import datesRaw from './__fixtures__/semester-dates.json?raw'
@@ -48,6 +49,12 @@ const calendarOf = (summary: string, day = '20260315', name = '') =>
   ].join('\r\n')
 
 describe('readCalendar', () => {
+  it('does not take homework from a Moodle file for classes', async () => {
+    await expect(readCalendar(moodleText, 'x', sourceOf({}).source)).rejects.toThrow(
+      'Open it with the Moodle import',
+    )
+  })
+
   it('reads a real calendar and finds each course in its own semester', async () => {
     const semester = await readCalendar(calendarText, 'Spring 2020', sourceOf(TECHNION).source)
     expect(semester).toMatchObject({

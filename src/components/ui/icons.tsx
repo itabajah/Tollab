@@ -248,6 +248,12 @@ export const CoursesIcon = (props: LineIconProps) => (
   </LineIcon>
 )
 
+export const ImportIcon = (props: LineIconProps) => (
+  <LineIcon {...props}>
+    <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15" />
+  </LineIcon>
+)
+
 /** Points to where reading starts, so it turns around on a right-to-left page. */
 export const BackIcon = ({ className, ...props }: LineIconProps) => (
   <LineIcon {...props} className={cn('rtl:-scale-x-100', className)}>

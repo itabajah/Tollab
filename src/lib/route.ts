@@ -9,11 +9,11 @@ export type CourseFocus =
   | { kind: 'exam'; moed: 'A' | 'B' }
   | { kind: 'recordings' }
 
-export type Place = 'today' | 'week' | 'semester' | 'exams' | 'courses'
+export type Place = 'today' | 'week' | 'semester' | 'exams' | 'courses' | 'import'
 export type Route =
   { screen: Place } | { screen: 'course'; courseId: string; focus?: CourseFocus | undefined }
 
-const PLACES: readonly Place[] = ['today', 'week', 'semester', 'exams', 'courses']
+const PLACES: readonly Place[] = ['today', 'week', 'semester', 'exams', 'courses', 'import']
 
 function parseFocus(kind: string | undefined, value: string | undefined): CourseFocus | undefined {
   if (kind === 'recordings') return { kind }

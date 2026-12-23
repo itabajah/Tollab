@@ -7,6 +7,7 @@ describe('routes', () => {
     ['#/semester', { screen: 'semester' }],
     ['#/exams', { screen: 'exams' }],
     ['#/courses', { screen: 'courses' }],
+    ['#/import', { screen: 'import' }],
     ['#/course/abc', { screen: 'course', courseId: 'abc' }],
     [
       '#/course/a%2Fb/homework/h%201',

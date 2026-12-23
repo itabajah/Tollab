@@ -8,7 +8,8 @@ import {
   type StorageLike,
 } from '@/services/storage/localStore'
 import { STORAGE_KEYS, profileKey } from '@/services/storage/keys'
-import { createEmptyAppData, courseSchema, type AppData } from '@/domain/model'
+import { appDataSchema, createEmptyAppData, courseSchema, type AppData } from '@/domain/model'
+import { parseImportFile, type SavedProfile } from '@/services/storage/exportImport'
 import { createSemester } from '@/domain/semester'
 
 const T1 = new Date('2026-07-04T12:00:00.000Z')
@@ -75,10 +76,9 @@ describe('bootstrap', () => {
   it('clamps an over-long imported profile name so the registry survives a reload', () => {
     const storage = createMemoryStorage()
     const session = makeSession(storage)
-    session.importProfile({
-      profileName: 'y'.repeat(80),
-      data: createEmptyAppData(T1.toISOString()),
-    })
+    session.restoreProfiles([
+      { name: 'y'.repeat(80), active: true, data: createEmptyAppData(T1.toISOString()) },
+    ])
     session.dispose()
 
     const reloaded = makeSession(storage)
@@ -642,26 +642,105 @@ describe('refreshFromStorage', () => {
 })
 
 describe('import / export', () => {
-  it('imports as a new profile with a unique name and switches to it', () => {
+  const saved = (name: string, semester = name, active = false): SavedProfile => ({
+    name,
+    active,
+    data: appDataSchema.parse({
+      semesters: [{ id: 's', name: semester }],
+      lastModified: T1.toISOString(),
+    }),
+  })
+  const names = (session: Session) => session.profilesStore.getState().profiles.map((p) => p.name)
+  const openSemester = (session: Session) =>
+    session.appStore.getState().data.semesters.map((s) => s.name)
+
+  it('restores next to a profile of the same name, and opens it', () => {
     const session = makeSession()
-    session.createProfile('Backup')
-    const imported = session.importProfile({
-      profileName: 'Backup',
-      data: session.appStore.getState().data,
-    })
-    expect(imported.name).toBe('Backup (2)')
-    const { profiles, activeProfileId } = session.profilesStore.getState()
-    expect(profiles.map((p) => p.name)).toContain('Backup (2)')
-    expect(activeProfileId).toBe(imported.profileId)
+    session.createProfile('Main')
+    session.appStore.getState().addSemester('Mine')
+    const restored = session.restoreProfiles([saved('Main', 'Saved', true)])
+    expect(restored).toMatchObject([{ name: 'Main (2)', status: 'restored' }])
+    expect(names(session)).toEqual(['Default Profile', 'Main', 'Main (2)'])
+    expect(openSemester(session)).toEqual(['Saved'])
   })
 
-  it('falls back to "Imported" when the file has no profile name', () => {
+  it('names a profile from a file without a name', () => {
+    expect(makeSession().restoreProfiles([saved('', 'Saved')])).toMatchObject([
+      { name: 'Imported' },
+    ])
+  })
+
+  it('brings a backup of everything back in a new browser', () => {
+    const first = makeSession()
+    first.appStore.getState().addSemester('One')
+    first.createProfile('Second')
+    first.appStore.getState().addSemester('Two')
+    first.createProfile('Third')
+    first.switchProfile(first.profilesStore.getState().profiles[1]!.id)
+    const { file, unreadable } = first.buildBackup()
+    expect(unreadable).toEqual([])
+
+    const storage = createMemoryStorage()
+    const session = makeSession(storage)
+    const { profiles } = parseImportFile(JSON.parse(JSON.stringify(file)))
+    session.restoreProfiles(profiles)
+    // The empty profile a browser starts with became the restored one.
+    expect(names(session)).toEqual(['Default Profile', 'Second', 'Third'])
+    expect(openSemester(session)).toEqual(['Two'])
+    session.dispose()
+
+    const reloaded = makeSession(storage)
+    expect(openSemester(reloaded)).toEqual(['Two'])
+    reloaded.switchProfile(reloaded.profilesStore.getState().profiles[0]!.id)
+    expect(openSemester(reloaded)).toEqual(['One'])
+  })
+
+  it('does not add what is already here', () => {
     const session = makeSession()
-    const imported = session.importProfile({
-      profileName: null,
-      data: session.appStore.getState().data,
-    })
-    expect(imported.name).toBe('Imported')
+    session.appStore.getState().addSemester('One')
+    session.createProfile('Empty')
+    const { file } = session.buildBackup()
+    const restored = session.restoreProfiles(file.profiles)
+    expect(restored?.map((r) => r.status)).toEqual(['alreadyHere', 'alreadyHere'])
+    expect(names(session)).toEqual(['Default Profile', 'Empty'])
+  })
+
+  it('keeps two saved profiles that hold the same', () => {
+    const session = makeSession()
+    session.restoreProfiles([saved('A', 'Same'), saved('B', 'Same')])
+    expect(names(session)).toEqual(['Default Profile', 'A', 'B'])
+  })
+
+  it('restores nothing when there is no room for everything', () => {
+    const storage = createMemoryStorage()
+    let room = Infinity
+    const full: StorageLike = {
+      ...storage,
+      setItem(key, value) {
+        if (room-- <= 0) throw new Error('full')
+        storage.setItem(key, value)
+      },
+    }
+    const onSaveError = vi.fn()
+    const session = makeSession(full, { onSaveError })
+    const keys = () => ['A', 'B'].filter((name) => names(session).includes(name))
+    room = 1
+    expect(session.restoreProfiles([saved('A'), saved('B')])).toBeNull()
+    expect(onSaveError).toHaveBeenCalled()
+    expect(keys()).toEqual([])
+    room = Infinity
+    expect(session.restoreProfiles([saved('A'), saved('B')])).toHaveLength(2)
+  })
+
+  it('says which profiles a backup leaves out', () => {
+    const storage = createMemoryStorage()
+    const session = makeSession(storage)
+    const { id } = session.profilesStore.getState().profiles[0]!
+    session.createProfile('Fine')
+    storage.setItem(profileKey(id), '{"v":3,"dataVersion":99}')
+    const { file, unreadable } = session.buildBackup()
+    expect(unreadable).toEqual(['Default Profile'])
+    expect(file.profiles.map((p) => p.name)).toEqual(['Fine'])
   })
 
   it('builds an export file for the active profile', () => {

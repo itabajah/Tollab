@@ -6,7 +6,7 @@ import { courseMeeting } from '@/domain/meetings'
 import { unwatched, upcomingExams } from '@/domain/today'
 import { daysBetween, WEEKDAY_NAMES } from '@/lib/dates'
 import { courseColors } from '@/lib/courseColor'
-import { courseHref } from '@/lib/route'
+import { courseHref, routeHref } from '@/lib/route'
 import { useAppActions } from '@/hooks/session'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useNow } from '@/hooks/useNow'
@@ -18,6 +18,9 @@ import { ChevronDownIcon, ChevronUpIcon, GearIcon } from '@/components/ui/icons'
 import { GradesSection } from '@/features/grades/GradesSection'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
 import { NoCourses } from './NoCourses'
+
+const addClass =
+  'flex min-h-13 items-center justify-center rounded-card border-2 border-dashed border-line-strong font-medium text-ink transition-colors hover:bg-inset'
 
 export function CoursesPage() {
   const semester = useSemester()
@@ -76,13 +79,14 @@ export function CoursesPage() {
         ))}
       </ul>
       {courses.length > 0 ? (
-        <button
-          type="button"
-          onClick={openAddCourse}
-          className="mt-2.5 min-h-13 w-full rounded-card border-2 border-dashed border-line-strong font-medium text-ink transition-colors hover:bg-inset"
-        >
-          Add a course
-        </button>
+        <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+          <button type="button" onClick={openAddCourse} className={addClass}>
+            Add a course
+          </button>
+          <a href={routeHref({ screen: 'import' })} className={addClass}>
+            Import
+          </a>
+        </div>
       ) : null}
       {courses.length > 0 ? (
         <div className="mt-8 max-w-xl">

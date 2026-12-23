@@ -34,8 +34,10 @@ Technion coursework is scattered across Cheesefork, the SAP catalog, Panopto, an
 | 🎓 **Exam roadmap**             | All exams as one winding road: days between them, countdowns, what is behind you, a Moed filter, your own exams and the ones you leave out. Each stop shows the hours studied and recordings left. Two weeks before the exam period it takes over the Semester tab on phones.          |
 | ☀️ **Today**                    | Opens first, in the color of the class you are in: room, time left, the rest of the day, and all open homework. In the exam period it turns to the next exam. With a playful quip.                                                                                                     |
 | 🎥 **Recordings**               | Per-course tabs with inline YouTube/Panopto previews, natural-order sorting, and bulk import from a playlist or Panopto folder.                                                                                                                                                        |
-| 📥 **One-click import**         | Open a Cheesefork calendar file or paste its link (one semester or a range). Courses are looked up in the public Technion catalog of the same semester, and a preview shows every change before it is saved.                                                                           |
+| 📥 **Import screen**            | One place for a Cheesefork calendar (file or link, one semester or a range), updates from the public Technion catalog, and homework from Moodle. A preview shows every change before it is saved.                                                                                      |
+| 💾 **Backup**                   | Save every profile to one file and open it in another browser. Opening one adds its profiles and never replaces yours.                                                                                                                                                                 |
 | 🎓 **Grades**                   | Your average by the Technion's rules, a target, and the grade you still need to reach it.                                                                                                                                                                                              |
+| 🎓 **Homework from Moodle**     | Open the calendar file Moodle exports and pick what to add. Opening a newer file later adds only what is new and moves changed due dates; ticks, notes and your own changes stay.                                                                                                      |
 | 📝 **Midterms**                 | Imported from the Technion catalog or typed in, and shown wherever exams show.                                                                                                                                                                                                         |
 | 🔎 **Course catalog**           | Search the semester's Technion catalog by name or number, and add a course with one group's classes and its exam dates.                                                                                                                                                                |
 | ⏱️ **Study planner**            | Say how many hours each exam needs; the sessions are spread over the days before it, missed ones move on, and today's has a timer.                                                                                                                                                     |
@@ -57,7 +59,7 @@ domain/      Pure logic — no React / zustand / firebase / DOM.
       ▲
 services/    Framework-free side effects. storage (v3 codec + export/import),
              sync (protocol / engine / backends), firebase adapters, and
-             importers (Cheesefork ICS, Technion catalog, YouTube / Panopto).
+             importers (Cheesefork ICS, Moodle ICS, Technion catalog, YouTube / Panopto).
       ▲
 store/       Zustand stores + a session controller (persistence, profiles)
              and the sync host/controller wiring.

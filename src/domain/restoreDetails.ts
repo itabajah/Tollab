@@ -6,8 +6,8 @@ const DETAILS_DATA_VERSION = 4
 /** Data version that added grade types, midterms, study plans and the grade goal. */
 const PLANNING_DATA_VERSION = 5
 
-/** Data version that added following the device's light or dark mode. */
-const DEVICE_THEME_DATA_VERSION = 6
+/** Data version that added Moodle's deadlines and following the device's light or dark mode. */
+const MOODLE_AND_THEME_DATA_VERSION = 6
 
 const byId = <T extends { id: string }>(items: readonly T[]) =>
   new Map(items.map((item) => [item.id, item]))
@@ -89,16 +89,27 @@ function restoreDeviceTheme(old: AppData, known: AppData): AppData {
   return { ...old, settings: { ...old.settings, themeFromDevice } }
 }
 
+function restoreMoodle(old: AppData, known: AppData): AppData {
+  const semesters = byId(known.semesters)
+  return {
+    ...old,
+    semesters: old.semesters.map((semester) => {
+      const { moodleItems } = semesters.get(semester.id) ?? semester
+      return { ...semester, moodleItems }
+    }),
+  }
+}
+
 /**
  * An older app drops the fields it doesn't know when it saves. That is not an
  * edit, so put back what was `known` before it, for everything the old app left
  * as it was. `version` is the data version of the app that saved `old`.
  */
 export function restoreDetails(old: AppData, known: AppData, version: number): AppData {
-  if (version >= DEVICE_THEME_DATA_VERSION) return old
-  const themed = restoreDeviceTheme(old, known)
-  if (version >= PLANNING_DATA_VERSION) return themed
-  const restored = restorePlanning(themed, known)
+  if (version >= MOODLE_AND_THEME_DATA_VERSION) return old
+  const recent = restoreDeviceTheme(restoreMoodle(old, known), known)
+  if (version >= PLANNING_DATA_VERSION) return recent
+  const restored = restorePlanning(recent, known)
   if (version >= DETAILS_DATA_VERSION) return restored
   const semesters = byId(known.semesters)
   return {

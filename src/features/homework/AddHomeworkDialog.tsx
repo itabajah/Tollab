@@ -11,6 +11,7 @@ import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Field, Input, TextArea } from '@/components/ui/Field'
+import { MoodleImport } from '@/features/import/MoodleImport'
 import { EmptyNote, TextButton } from '@/components/ui/Section'
 
 /** One line of text becomes homework; the buttons below correct what was read from it. */
@@ -27,9 +28,22 @@ export function AddHomeworkDialog({
   onAddCourse: () => void
 }) {
   const courses = useCourses()
+  const [moodle, setMoodle] = useState(false)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    // On opening, not on closing: the window is still visible while it fades out.
+    if (open) setMoodle(false)
+  }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Add homework">
-      {courses.length === 0 ? (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={moodle ? 'Homework from Moodle' : 'Add homework'}
+    >
+      {moodle ? (
+        <MoodleImport onDone={() => onOpenChange(false)} />
+      ) : courses.length === 0 ? (
         <>
           <EmptyNote>Homework belongs to a course. Add the course first.</EmptyNote>
           <Button variant="primary" className="w-full" onClick={onAddCourse}>
@@ -37,7 +51,12 @@ export function AddHomeworkDialog({
           </Button>
         </>
       ) : (
-        <AddHomeworkForm courses={courses} from={courseId} onDone={() => onOpenChange(false)} />
+        <AddHomeworkForm
+          courses={courses}
+          from={courseId}
+          onDone={() => onOpenChange(false)}
+          onMoodle={() => setMoodle(true)}
+        />
       )}
     </Dialog>
   )
@@ -59,10 +78,12 @@ function AddHomeworkForm({
   courses,
   from,
   onDone,
+  onMoodle,
 }: {
   courses: Course[]
   from: string | undefined
   onDone: () => void
+  onMoodle: () => void
 }) {
   const now = useNow()
   const undoable = useUndoable()
@@ -223,6 +244,10 @@ function AddHomeworkForm({
           Add notes or a link
         </TextButton>
       )}
+
+      <TextButton className="-my-2 self-start" onClick={onMoodle}>
+        Import from Moodle
+      </TextButton>
 
       {/* Stays in reach on a phone, where the choices are taller than the window. */}
       <div className="sticky -bottom-5 z-10 -mx-5 -mb-5 bg-panel px-5 pt-3 pb-5">

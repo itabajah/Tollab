@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { renderApp, winter } from '../tests/renderApp'
 
 describe('App', () => {
@@ -29,7 +29,7 @@ describe('App', () => {
   it('offers the Cheesefork import on the first visit', async () => {
     const { user } = renderApp({ semester: null })
     await user.click(screen.getByRole('button', { name: 'Import from Cheesefork' }))
-    expect(await screen.findByRole('button', { name: 'Open a file' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Open Cheesefork file' })).toBeInTheDocument()
   })
 
   it('moves between the places', async () => {
@@ -139,5 +139,49 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: /Winter 2026-2027/ }))
     await user.click(await screen.findByRole('menuitemradio', { name: 'Spring 2026' }))
     expect(session.appStore.getState().currentSemesterId).toBe('s2')
+  })
+})
+
+describe('the Import screen', () => {
+  const calendar = [
+    'BEGIN:VCALENDAR',
+    'BEGIN:VEVENT',
+    'SUMMARY:הרצאה 10 - פיסיקה 1',
+    'DTSTART:20261104T103000',
+    'DTEND:20261104T123000',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n')
+
+  it('offers every source, and more than one semester by link', async () => {
+    const { user } = renderApp({ address: '#/courses' })
+    expect(screen.getByRole('link', { name: 'Import' })).toHaveAttribute('href', '#/import')
+    await act(async () => {
+      window.location.hash = '#/import'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    for (const name of ['Cheesefork', 'Technion catalog', 'Moodle'])
+      expect(screen.getByRole('region', { name })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'I have a link instead' }))
+    await user.click(screen.getByRole('button', { name: 'Import from link' }))
+    expect(screen.getByText('Paste a Cheesefork calendar link first.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Start season')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: 'Import several semesters' }))
+    expect(screen.getByLabelText('Start season')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import these semesters' })).toBeInTheDocument()
+  })
+
+  it('starts with the schedule alone, and shows Today once it is in', async () => {
+    const { user, semesterNow } = renderApp({ semester: null, address: '#/import' })
+    expect(screen.queryByRole('region', { name: 'Moodle' })).not.toBeInTheDocument()
+    await user.upload(
+      screen.getByLabelText('Cheesefork calendar file'),
+      new File([calendar], 'winter.ics'),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Import' }))
+    expect(semesterNow().courses).toHaveLength(1)
+    await waitFor(() => expect(window.location.hash).toBe('#/'))
+    expect(screen.getByText(/1 new and 0 changed courses/)).toBeInTheDocument()
   })
 })
