@@ -100,8 +100,11 @@ function timedLines(date: string, start: string, end: string): string[] {
   ]
 }
 
+/** An id from a file someone else made can hold line breaks, which would start new lines here. */
+const cleanUid = (uid: string) => uid.replace(/\p{Cc}/gu, '')
+
 function event(uid: string, stamp: string, lines: string[]): string[] {
-  return ['BEGIN:VEVENT', `UID:${uid}@tollab`, `DTSTAMP:${stamp}`, ...lines, 'END:VEVENT']
+  return ['BEGIN:VEVENT', `UID:${cleanUid(uid)}@tollab`, `DTSTAMP:${stamp}`, ...lines, 'END:VEVENT']
 }
 
 function textLines(item: { title: string; location?: string; description: string }): string[] {

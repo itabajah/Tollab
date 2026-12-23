@@ -97,6 +97,15 @@ describe('buildCalendarIcs', () => {
     expect(ics.match(/\r\nEND:VEVENT/g)).toHaveLength(1)
   })
 
+  it('keeps an id with line breaks on one line', () => {
+    const uid = 'x\r\nEND:VEVENT\nBEGIN:VEVENT'
+    const ics = build({
+      dated: [{ uid, title: 'Exam', description: '', date: '2027-01-21', start: '', end: '' }],
+    })
+    expect(ics).toContain('UID:xEND:VEVENTBEGIN:VEVENT@tollab')
+    expect(ics.match(/\r\nBEGIN:VEVENT/g)).toHaveLength(1)
+  })
+
   it('folds long Hebrew lines at 75 bytes without splitting a letter', () => {
     const title = 'מבוא למערכות הפעלה '.repeat(8).trim()
     const ics = build({
