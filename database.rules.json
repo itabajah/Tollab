@@ -16,7 +16,9 @@
             "clientId": { ".validate": "newData.isString()" },
             "writeId": { ".validate": "newData.isString()" },
             "payload": { ".validate": "newData.hasChildren(['profiles'])" }
-          }
+          },
+
+          "$other": { ".validate": false }
         }
       }
     }
