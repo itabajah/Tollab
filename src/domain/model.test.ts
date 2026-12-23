@@ -185,6 +185,7 @@ describe('settingsSchema', () => {
   it('matches legacy defaults', () => {
     expect(settingsSchema.parse({})).toEqual({
       theme: 'light',
+      themeFromDevice: false,
       colorTheme: 'colorful',
       baseColorHue: 200,
       showCompleted: false,

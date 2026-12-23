@@ -11,6 +11,7 @@ import { createLazyCloud } from '@/services/firebase/lazyCloud'
 import { Providers } from '@/features/app/Providers'
 import { notifySaveError } from '@/features/app/saveError'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { DEVICE_DARK_QUERY, shownTheme } from '@/lib/theme'
 import App from '@/App'
 
 const storage = localStorage
@@ -50,7 +51,10 @@ if (firebaseConfig) {
 }
 
 // Apply the persisted theme before first paint to avoid a flash of wrong theme.
-document.documentElement.dataset.theme = session.appStore.getState().data.settings.theme
+document.documentElement.dataset.theme = shownTheme(
+  session.appStore.getState().data.settings,
+  window.matchMedia(DEVICE_DARK_QUERY).matches,
+)
 
 // Never lose the debounce window on tab close / reload.
 const flushAll = () => {
