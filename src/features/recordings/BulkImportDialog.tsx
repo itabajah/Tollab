@@ -40,7 +40,7 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
 
 function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded border border-line-strong bg-inset px-1 py-0.5 font-mono text-[11px] text-ink">
+    <kbd className="rounded border border-line-strong bg-inset px-1 py-0.5 font-mono text-xs text-ink">
       {children}
     </kbd>
   )
@@ -280,7 +280,7 @@ export function BulkImportDialog({
               and press <Kbd>Enter</Kbd>:
             </Step>
             <div className="flex items-stretch gap-2 pl-7">
-              <code className="min-w-0 flex-1 overflow-x-auto rounded-control border border-line bg-inset px-2.5 py-1.5 font-mono text-[11px] whitespace-nowrap text-ink">
+              <code className="min-w-0 flex-1 overflow-x-auto rounded-control border border-line bg-inset px-2.5 py-1.5 font-mono text-xs whitespace-nowrap text-ink">
                 {PANOPTO_CONSOLE_SNIPPET}
               </code>
               <Button variant="secondary" className="shrink-0" onClick={copySnippet}>

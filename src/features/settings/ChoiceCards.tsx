@@ -29,7 +29,7 @@ export function ChoiceCards<T extends string>({
           <label
             key={choice.value}
             className={cn(
-              'flex min-h-11 cursor-pointer flex-col items-center justify-center gap-2 rounded-control border px-2 py-2.5 text-center text-[15px] leading-tight text-ink transition-colors has-focus-visible:ring-2 has-focus-visible:ring-focus',
+              'flex min-h-11 cursor-pointer flex-col items-center justify-center gap-2 rounded-control border px-2 py-2.5 text-center text-body leading-tight text-ink transition-colors has-focus-visible:ring-2 has-focus-visible:ring-focus',
               choice.value === value
                 ? 'border-accent bg-inset font-medium ring-1 ring-accent'
                 : 'border-line-strong hover:bg-inset',

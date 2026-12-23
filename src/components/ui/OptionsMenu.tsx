@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn'
 import { CheckIcon, MoreIcon } from './icons'
 
 const itemClass =
-  'flex min-h-11 cursor-pointer items-center gap-2 rounded-control pe-3 ps-9 text-[15px] text-ink outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-inset'
+  'flex min-h-11 cursor-pointer items-center gap-2 rounded-control pe-3 ps-9 text-body text-ink outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-inset'
 
 /** The "..." button for the less used choices of a list. */
 export function OptionsMenu({ label, children }: { label: string; children: ReactNode }) {

@@ -121,8 +121,8 @@ export function HeadlineBlock({
       )}
       <div className="relative flex flex-col gap-1.5 px-5 pt-4 pb-5 lg:px-6 lg:py-6">
         {top}
-        <p className="text-[15px] font-medium">{line}</p>
-        <p className="text-[27px] leading-tight font-bold text-balance">
+        <p className="text-body font-medium">{line}</p>
+        <p className="text-display leading-tight font-bold text-balance">
           {href ? (
             <a href={href} className="rounded-xs hover:underline">
               <bdi>{title}</bdi>
@@ -138,7 +138,7 @@ export function HeadlineBlock({
           </p>
         ) : null}
         {quip ? (
-          <p className="mt-1 text-[15px] text-white/90">
+          <p className="mt-1 text-body text-white/90">
             <bdi>{quip}</bdi>
           </p>
         ) : null}

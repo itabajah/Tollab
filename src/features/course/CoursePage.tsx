@@ -56,7 +56,7 @@ export function CoursePage({
           >
             <BackIcon />
           </a>
-          <h1 className="text-[27px] leading-tight font-bold text-balance">
+          <h1 className="text-display leading-tight font-bold text-balance">
             <bdi>{course.name}</bdi>
           </h1>
           <CourseStatus course={course} semester={semester} now={now} />

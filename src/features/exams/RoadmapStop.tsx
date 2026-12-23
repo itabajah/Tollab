@@ -102,7 +102,7 @@ function Road({
       <span
         data-testid="gap"
         className={cn(
-          'shrink-0 rounded-full border px-2 py-0.5 text-[13px] leading-tight font-semibold whitespace-nowrap',
+          'shrink-0 rounded-full border px-2 py-0.5 text-note leading-tight font-semibold whitespace-nowrap',
           passed && !current
             ? 'border-line text-ink-muted'
             : days <= TIGHT_GAP_DAYS
@@ -169,7 +169,7 @@ function ExamCard({
       )}
     >
       <div className="flex items-start gap-1">
-        <span className="min-w-0 flex-1 text-[15px] leading-snug">
+        <span className="min-w-0 flex-1 text-body leading-snug">
           {href ? (
             <a href={href} className={nameClass}>
               {name}

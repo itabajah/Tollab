@@ -50,7 +50,7 @@ export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean
   return (
     <Section title="Grades">
       <Rows>
-        <li className="flex min-h-12 items-center justify-between gap-4 py-2 text-[15px]">
+        <li className="flex min-h-12 items-center justify-between gap-4 py-2 text-body">
           <span className="text-ink-muted">Average</span>
           <span className="text-end font-medium text-ink">
             {average === null
@@ -90,7 +90,7 @@ export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean
         </li>
       </Rows>
       {goal.target === null ? null : (
-        <p className="mt-1 text-[15px] font-medium text-ink">
+        <p className="mt-1 text-body font-medium text-ink">
           {targetText(neededForTarget(courses, goal.target, prior), goal.target)}
         </p>
       )}

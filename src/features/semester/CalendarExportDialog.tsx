@@ -52,7 +52,7 @@ export function CalendarExportDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Export to calendar">
       <fieldset>
-        <legend className="text-[15px] text-ink-muted">What to put in the calendar</legend>
+        <legend className="text-body text-ink-muted">What to put in the calendar</legend>
         {CHOICES.map(({ key, label }) => (
           <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 text-ink">
             <Checkbox

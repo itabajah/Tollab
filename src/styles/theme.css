@@ -130,6 +130,11 @@
   /* One family with matching Latin, Hebrew and Arabic letters. */
   --font-sans: 'Rubik Variable', system-ui, sans-serif;
 
+  /* Sizes between Tailwind's own. In rem, so they follow the browser's text size. */
+  --text-note: 0.8125rem;
+  --text-body: 0.9375rem;
+  --text-display: 1.6875rem;
+
   --radius-xs: 6px;
   --radius-control: 10px;
   --radius-card: 12px;

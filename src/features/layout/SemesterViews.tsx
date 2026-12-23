@@ -19,7 +19,7 @@ export function SemesterViews() {
           key={place}
           href={routeHref({ screen: place })}
           aria-current={place === screen ? 'page' : undefined}
-          className="flex min-h-10 items-center justify-center rounded-xs text-[15px] font-medium text-ink-muted aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-xs"
+          className="flex min-h-10 items-center justify-center rounded-xs text-body font-medium text-ink-muted aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-xs"
         >
           {label}
         </a>

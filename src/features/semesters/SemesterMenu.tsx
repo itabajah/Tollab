@@ -8,7 +8,7 @@ import { CheckIcon, ChevronDownIcon } from '@/components/ui/icons'
 import { cn } from '@/lib/cn'
 
 const itemClass =
-  'flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-3 text-[15px] text-ink outline-none data-[highlighted]:bg-inset'
+  'flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-3 text-body text-ink outline-none data-[highlighted]:bg-inset'
 
 /** Shows the selected semester; opens the others, adding and editing. */
 export function SemesterMenu({ className }: { className?: string }) {
@@ -30,7 +30,7 @@ export function SemesterMenu({ className }: { className?: string }) {
     <Menu.Root>
       <Menu.Trigger
         className={cn(
-          'flex min-h-11 items-center gap-1.5 rounded-control px-3 text-[15px] text-ink transition-colors hover:bg-inset',
+          'flex min-h-11 items-center gap-1.5 rounded-control px-3 text-body text-ink transition-colors hover:bg-inset',
           className,
         )}
       >

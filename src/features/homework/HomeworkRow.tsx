@@ -68,7 +68,7 @@ export function HomeworkRow({
             <bdi>{homework.title}</bdi>
           </span>
           {showCourse ? (
-            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-ink-muted">
+            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-note text-ink-muted">
               <span
                 aria-hidden="true"
                 {...courseColors(course.color)}

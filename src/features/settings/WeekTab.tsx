@@ -49,7 +49,7 @@ export function WeekTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-[15px] text-ink-muted">
+      <p className="text-body text-ink-muted">
         What the Week screen shows in <bdi>{semester.name}</bdi>.
       </p>
       <div className="grid grid-cols-2 gap-3">

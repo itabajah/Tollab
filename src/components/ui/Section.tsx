@@ -65,5 +65,5 @@ export function TextButton({ className, ...props }: ButtonHTMLAttributes<HTMLBut
 }
 
 export function EmptyNote({ children }: { children: ReactNode }) {
-  return <p className="py-3 text-[15px] text-ink-muted">{children}</p>
+  return <p className="py-3 text-body text-ink-muted">{children}</p>
 }

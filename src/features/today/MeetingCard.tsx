@@ -43,8 +43,8 @@ function MeetingCard({ meeting }: { meeting: Meeting }) {
       className="course-colors grid grid-cols-[3rem_minmax(0,1fr)] gap-3 rounded-control"
     >
       <span className="pt-2">
-        <span className="block text-[15px] font-semibold text-ink">{slot.start}</span>
-        <span className="block text-[13px] text-ink-muted">{slot.end}</span>
+        <span className="block text-body font-semibold text-ink">{slot.start}</span>
+        <span className="block text-note text-ink-muted">{slot.end}</span>
       </span>
       <span
         className={cn(

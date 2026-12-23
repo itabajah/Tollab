@@ -40,7 +40,7 @@ export function SemesterMap({
       </span>
     </>
   )
-  const headClass = cn('font-normal text-ink-muted', sideways ? 'text-xs' : 'text-[13px]')
+  const headClass = cn('font-normal text-ink-muted', sideways ? 'text-xs' : 'text-note')
   const nowClass = (week: MapWeek) => (week.isNow ? 'bg-inset' : undefined)
   const courseHead = (course: Course | null) =>
     course ? (
@@ -77,7 +77,7 @@ export function SemesterMap({
             <tbody>
               {lines.map(({ key, course }, line) => (
                 <tr key={key} className="border-t border-line">
-                  <th scope="row" className="py-2.5 pe-3 text-start text-[15px]">
+                  <th scope="row" className="py-2.5 pe-3 text-start text-body">
                     {courseHead(course)}
                   </th>
                   {weeks.map((week) => (
@@ -98,7 +98,7 @@ export function SemesterMap({
                   <th
                     key={key}
                     scope="col"
-                    className="px-px pb-2 text-center align-bottom text-[11px] leading-tight font-normal text-ink-muted"
+                    className="px-px pb-2 text-center align-bottom text-xs leading-tight font-normal text-ink-muted"
                   >
                     {courseHead(course)}
                   </th>
@@ -198,7 +198,7 @@ function ExamMark({ exam }: { exam: ExamNode }) {
     ...courseColors(exam.color),
     title: label,
     className: cn(
-      'course-colors m-px inline-flex h-6 min-w-7 items-center justify-center rounded-[6px] px-1 text-[13px] font-bold',
+      'course-colors m-px inline-flex h-6 min-w-7 items-center justify-center rounded-[6px] px-1 text-note font-bold',
       // A second attempt is only outlined.
       exam.moed === 'B'
         ? 'border-2 border-course text-course-deep'

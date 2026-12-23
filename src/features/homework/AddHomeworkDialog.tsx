@@ -257,7 +257,7 @@ function Choices({
 }
 
 const chipClass =
-  'flex min-h-11 max-w-full items-center gap-2 rounded-full border px-4 text-[15px] font-medium transition-colors'
+  'flex min-h-11 max-w-full items-center gap-2 rounded-full border px-4 text-body font-medium transition-colors'
 
 function Chip({
   selected,

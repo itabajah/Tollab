@@ -23,9 +23,9 @@ export function FirstVisit() {
           Start empty
         </Button>
       </div>
-      <p className="mt-6 text-[15px] text-ink-muted">
+      <p className="mt-6 text-body text-ink-muted">
         Everything is saved in this browser.{' '}
-        <TextButton className="!text-[15px]" onClick={() => openSettings('profile')}>
+        <TextButton className="!text-body" onClick={() => openSettings('profile')}>
           Open saved data
         </TextButton>
       </p>

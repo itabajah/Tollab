@@ -51,7 +51,7 @@ export function WeekPage() {
       {semester.courses.length === 0 ? (
         <EmptyNote>
           No courses yet.{' '}
-          <TextButton className="!text-[15px]" onClick={openAddCourse}>
+          <TextButton className="!text-body" onClick={openAddCourse}>
             Add a course
           </TextButton>
         </EmptyNote>

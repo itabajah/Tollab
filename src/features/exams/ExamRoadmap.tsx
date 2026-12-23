@@ -102,7 +102,7 @@ export function ExamRoadmap({ semester, now }: { semester: Semester; now: Date }
   return (
     <Section title="Exam roadmap" className="mt-5">
       {exams.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 text-[15px] text-ink-muted">
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 text-body text-ink-muted">
           <p>
             {next ? (
               <>
@@ -176,7 +176,7 @@ export function ExamRoadmap({ semester, now }: { semester: Semester; now: Date }
       {hidden.length > 0 ? (
         <div className="max-w-3xl border-t border-line pt-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-[15px] font-medium text-ink-muted">Not in your plan</h3>
+            <h3 className="text-body font-medium text-ink-muted">Not in your plan</h3>
             {hidden.length > 1 ? (
               <TextButton
                 onClick={() =>
@@ -192,7 +192,7 @@ export function ExamRoadmap({ semester, now }: { semester: Semester; now: Date }
           </div>
           <ul>
             {hidden.map((exam) => (
-              <li key={exam.id} className="flex items-center gap-3 text-[15px] text-ink-muted">
+              <li key={exam.id} className="flex items-center gap-3 text-body text-ink-muted">
                 <span className="min-w-0 flex-1">
                   <bdi>{exam.name}</bdi>
                   {exam.label ? (

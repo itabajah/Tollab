@@ -105,7 +105,7 @@ export function HomeworkEditor({
                       target="_blank"
                       rel="noreferrer"
                       title={link.url}
-                      className="min-w-0 flex-1 truncate text-[15px] text-ink underline underline-offset-[3px]"
+                      className="min-w-0 flex-1 truncate text-body text-ink underline underline-offset-[3px]"
                     >
                       <bdi>{/^Link \d+$/.test(link.label) ? link.url : link.label || link.url}</bdi>
                     </a>

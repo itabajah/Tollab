@@ -180,8 +180,8 @@ function ClassBlock({
         narrow
           ? 'px-0.5 py-0.5 text-xs'
           : small
-            ? 'px-1.5 py-0.5 text-[13px]'
-            : 'px-2 py-1 text-[15px]',
+            ? 'px-1.5 py-0.5 text-note'
+            : 'px-2 py-1 text-body',
         slot.type === 'tutorial' ? 'border-course bg-surface' : 'border-course-tint bg-course-tint',
       )}
       style={{

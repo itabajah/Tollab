@@ -133,7 +133,7 @@ function TabBar() {
 }
 
 const sideLink =
-  'flex min-h-10 items-center gap-2.5 rounded-control px-3 text-[15px] text-ink transition-colors hover:bg-line/70 aria-[current=page]:bg-line aria-[current=page]:font-semibold'
+  'flex min-h-10 items-center gap-2.5 rounded-control px-3 text-body text-ink transition-colors hover:bg-line/70 aria-[current=page]:bg-line aria-[current=page]:font-semibold'
 
 function Sidebar() {
   const route = useRoute()
@@ -151,7 +151,7 @@ function Sidebar() {
       <button
         type="button"
         onClick={add}
-        className="mb-2 flex min-h-11 items-center gap-2.5 rounded-control bg-accent px-3 text-[15px] font-medium text-on-accent transition-colors hover:bg-accent-hover"
+        className="mb-2 flex min-h-11 items-center gap-2.5 rounded-control bg-accent px-3 text-body font-medium text-on-accent transition-colors hover:bg-accent-hover"
       >
         <PlusIcon width={20} height={20} strokeWidth={2.2} />
         Add homework

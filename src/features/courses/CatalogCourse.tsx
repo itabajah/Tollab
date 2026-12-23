@@ -73,7 +73,7 @@ export function CatalogCourse({
   const restricted = [entry.examNotes.A, entry.examNotes.B].some(Boolean)
 
   const option = (value: string, title: string, classes: CatalogClass[]) => (
-    <label key={value} className="flex cursor-pointer items-start gap-3 py-3 text-[15px] text-ink">
+    <label key={value} className="flex cursor-pointer items-start gap-3 py-3 text-body text-ink">
       <input
         type="radio"
         name={name}
@@ -120,7 +120,7 @@ export function CatalogCourse({
         </p>
       </div>
       {dates.length > 0 ? (
-        <ul className="text-[15px] text-ink">
+        <ul className="text-body text-ink">
           {dates.map(({ label, date, note }, i) => (
             <li key={i}>
               {label}: {formatDay(date)}
@@ -139,7 +139,7 @@ export function CatalogCourse({
         </p>
       ) : null}
       {groups.length === 0 ? (
-        <p className="text-[15px] text-ink-muted">
+        <p className="text-body text-ink-muted">
           The catalog has no class times for it yet. You can add them on its page.
         </p>
       ) : (

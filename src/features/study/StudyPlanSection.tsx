@@ -53,7 +53,7 @@ export function StudyPlanSection({ semester, now }: { semester: Semester; now: D
       className="mt-8 max-w-3xl"
       note={total > 0 ? `${hoursText(total)} to go` : null}
     >
-      <p className="py-1 text-[15px] text-ink-muted">
+      <p className="py-1 text-body text-ink-muted">
         Say how many hours each exam needs. Tollab spreads them over the days before it, and moves
         what you miss.
       </p>
@@ -112,7 +112,7 @@ export function StudyPlanSection({ semester, now }: { semester: Semester; now: D
       {days.length > 0 ? (
         <ol className="mt-4 flex flex-col gap-2">
           {(all ? days : days.slice(0, DAY_LIMIT)).map((date) => (
-            <li key={date} className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3 text-[15px]">
+            <li key={date} className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3 text-body">
               <span className="text-ink-muted">{date === today ? 'Today' : formatDay(date)}</span>
               <ul className="flex flex-col gap-1">
                 {ahead
@@ -189,7 +189,7 @@ function ExamHours({
           {studied > 0 ? `, ${hoursText(studied)} studied` : ''}
         </span>
       </span>
-      <label className="flex shrink-0 items-center gap-2 text-[15px] text-ink-muted">
+      <label className="flex shrink-0 items-center gap-2 text-body text-ink-muted">
         <Input
           aria-label={`Hours for ${examName(exam)}`}
           inputMode="decimal"

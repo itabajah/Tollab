@@ -295,7 +295,7 @@ function ExamList({
                   )}
                   <bdi className="block text-sm text-ink-muted">{exam.label}</bdi>
                 </span>
-                <span className="shrink-0 text-[15px] font-medium text-ink">
+                <span className="shrink-0 text-body font-medium text-ink">
                   {formatDay(exam.date)}
                 </span>
               </div>

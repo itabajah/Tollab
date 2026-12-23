@@ -108,7 +108,7 @@ function CourseCard({ course, semester, now }: { course: Course; semester: Semes
     <a
       href={courseHref(course.id)}
       {...courseColors(course.color)}
-      className="course-colors flex h-full min-w-0 flex-1 flex-col gap-1 rounded-card bg-course-tint px-4 py-3.5 text-[15px] text-course-deep transition-[filter] hover:brightness-97 dark:hover:brightness-110"
+      className="course-colors flex h-full min-w-0 flex-1 flex-col gap-1 rounded-card bg-course-tint px-4 py-3.5 text-body text-course-deep transition-[filter] hover:brightness-97 dark:hover:brightness-110"
     >
       <span className="text-lg leading-snug font-semibold break-words">
         <bdi>{course.name}</bdi>

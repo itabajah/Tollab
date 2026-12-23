@@ -164,7 +164,7 @@ export function ImportPreview({
               {report.created ? ' (new)' : ''}
             </h3>
             {report.datesChanged && semesters[i]?.dates ? (
-              <p className="mb-2 text-[15px] text-ink-muted">
+              <p className="mb-2 text-body text-ink-muted">
                 Classes run {formatShortDate(semesters[i].dates.startDate) || '?'} to{' '}
                 {formatShortDate(semesters[i].dates.endDate) || '?'}, with{' '}
                 {formatDays(semesters[i].dates.daysOff.length)} off.

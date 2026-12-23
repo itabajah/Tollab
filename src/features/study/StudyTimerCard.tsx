@@ -15,7 +15,7 @@ function countdownText(ms: number): string {
 }
 
 const buttonClass =
-  'min-h-11 rounded-control bg-white/15 px-4 text-[15px] font-medium transition-colors hover:bg-white/25'
+  'min-h-11 rounded-control bg-white/15 px-4 text-body font-medium transition-colors hover:bg-white/25'
 
 /** The session being timed, in the color of its course. */
 export function StudyTimerCard({ timer, exam }: { timer: StudyTimer; exam: ExamNode | undefined }) {
@@ -45,7 +45,7 @@ export function StudyTimerCard({ timer, exam }: { timer: StudyTimer; exam: ExamN
         style={{ width: `${share * 100}%` }}
       />
       <div className="relative flex flex-col gap-1 p-4">
-        <p className="text-[15px]">
+        <p className="text-body">
           Studying for <bdi className="font-semibold">{exam?.name ?? 'an exam'}</bdi>
           {exam?.label ? (
             <>

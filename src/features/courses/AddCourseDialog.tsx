@@ -122,7 +122,7 @@ function AddCourseForm({ onDone }: { onDone: () => void }) {
                 <button
                   type="button"
                   onClick={() => setPicked(entry)}
-                  className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xs py-2 text-start text-[15px] hover:underline"
+                  className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xs py-2 text-start text-body hover:underline"
                 >
                   <bdi className="min-w-0 font-medium break-words text-ink">{entry.name}</bdi>
                   <span className="shrink-0 text-sm text-ink-muted">{entry.number}</span>

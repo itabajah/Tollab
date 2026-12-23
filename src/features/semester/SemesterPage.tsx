@@ -28,9 +28,9 @@ export function SemesterPage() {
       </PageHeader>
       {wide ? null : <SemesterViews />}
       {semester.startDate && semester.endDate ? null : (
-        <p className="mt-2 text-[15px] text-ink-muted">
+        <p className="mt-2 text-body text-ink-muted">
           Tollab doesn't know when classes start and end.{' '}
-          <TextButton className="!text-[15px]" onClick={openEditSemester}>
+          <TextButton className="!text-body" onClick={openEditSemester}>
             Add the dates
           </TextButton>
         </p>
