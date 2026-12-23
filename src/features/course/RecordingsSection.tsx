@@ -126,6 +126,9 @@ export function RecordingsSection({ course, focused }: { course: Course; focused
               )}
             >
               <bdi>{t.name}</bdi>
+              {t.items.length > 0 ? (
+                <span className="ms-1.5 font-normal opacity-75">{t.items.length}</span>
+              ) : null}
             </button>
           ))}
         </div>

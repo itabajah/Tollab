@@ -8,6 +8,11 @@ const page = (address = '#/course/calc') => {
 const section = (name: string) => within(screen.getByRole('region', { name }))
 
 describe('CoursePage', () => {
+  it('counts the recordings of each group', () => {
+    renderApp({ address: '#/course/calc' })
+    expect(screen.getByRole('button', { name: /^Lectures/ })).toHaveTextContent('Lectures2')
+  })
+
   it('shows how much is done, and leaves out empty lists', async () => {
     const { user, open } = renderApp({ address: '#/course/calc' })
     const progress = () => screen.getByRole('list', { name: 'Progress' })
