@@ -13,7 +13,7 @@ import { parseYmd } from '@/lib/dates'
  * that meets a higher number must not write, because it would strip the fields
  * it doesn't know. A missing `dataVersion` means 3.
  */
-export const SUPPORTED_DATA_VERSION = 6
+export const SUPPORTED_DATA_VERSION = 7
 
 /** True when a stored, cloud or exported record was written by a newer build. */
 export function isFromNewerVersion(record: unknown): boolean {
@@ -33,6 +33,7 @@ export const VALIDATION_LIMITS = {
   /** Lecturer, faculty and location. */
   COURSE_DETAIL_MAX: 200,
   HOMEWORK_TITLE_MAX: 200,
+  HOMEWORK_GROUP_NAME_MAX: 50,
   RECORDING_TAB_NAME_MAX: 50,
   NOTES_MAX: 5000,
   URL_MAX: 2048,
@@ -132,6 +133,9 @@ export const homeworkLinkSchema = z.object({
 })
 export type HomeworkLink = z.infer<typeof homeworkLinkSchema>
 
+/** The number a teacher gave, with room for bonus points; null when there is none. */
+const markSchema = z.number().min(0).max(200).nullable().default(null).catch(null)
+
 export const homeworkSchema = z
   .object({
     id: z.string(),
@@ -143,10 +147,35 @@ export const homeworkSchema = z
     completed: z.boolean().default(false),
     notes: limitedText(VALIDATION_LIMITS.NOTES_MAX).default(''),
     links: z.array(homeworkLinkSchema).default([]),
+    /** The group whose rules it counts under; '' = none. One that is gone counts as none. */
+    groupId: z.string().default(''),
+    mark: markSchema,
   })
   // A time means nothing without its date.
   .transform((hw) => (hw.dueTime && !hw.dueDate ? { ...hw, dueTime: '' } : hw))
 export type Homework = z.infer<typeof homeworkSchema>
+
+const countSchema = z.number().int().min(0).max(100)
+
+/**
+ * Homework of one kind and how it counts, as the course's syllabus states it:
+ * "Webwork, 10 of 12, 5% magen". What the user hasn't filled in is null or ''.
+ */
+export const homeworkGroupSchema = z.object({
+  id: z.string(),
+  name: limitedText(VALIDATION_LIMITS.HOMEWORK_GROUP_NAME_MAX).default(''),
+  /** How many are given in the semester. */
+  total: countSchema.nullable().default(null).catch(null),
+  /** How many of them have to be handed in, and so count. */
+  required: countSchema.nullable().default(null).catch(null),
+  /** Percent of the final grade. */
+  weight: z.number().min(0).max(100).nullable().default(null).catch(null),
+  /** Magen counts only when it raises the final grade, takef always. */
+  rule: z.enum(['', 'magen', 'takef']).default('').catch(''),
+  /** Finished ones that aren't in the homework list. */
+  doneElsewhere: countSchema.default(0).catch(0),
+})
+export type HomeworkGroup = z.infer<typeof homeworkGroupSchema>
 
 export const recordingItemSchema = z.object({
   id: z.string(),
@@ -242,6 +271,9 @@ export const courseSchema = z.object({
   midterms: z.array(midtermSchema).default([]),
   schedule: z.array(scheduleSlotSchema).default([]).transform(withClassIds),
   homework: z.array(homeworkSchema).default([]),
+  homeworkGroups: z.array(homeworkGroupSchema).default([]),
+  /** The exam grade below which homework doesn't count; null = none known. */
+  homeworkMinExam: z.number().min(0).max(100).nullable().default(null).catch(null),
   recordings: z
     .object({ tabs: z.array(recordingTabSchema) })
     .default(() => ({ tabs: createDefaultRecordingTabs() })),

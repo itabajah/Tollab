@@ -17,6 +17,7 @@ import { Page, PageHeader } from '@/features/layout/PageHeader'
 import { ClassesSection } from './ClassesSection'
 import { DetailsSection } from './DetailsSection'
 import { ExamsSection } from './ExamsSection'
+import { HomeworkGradeSection } from './HomeworkGradeSection'
 import { HomeworkSection } from './HomeworkSection'
 import { RecordingsSection } from './RecordingsSection'
 
@@ -77,6 +78,7 @@ export function CoursePage({
             focusId={focus?.kind === 'homework' ? focus.id : undefined}
             onAdd={() => openAddHomework(course.id)}
           />
+          <HomeworkGradeSection key={`${course.id}-homework-grade`} course={course} now={now} />
           <RecordingsSection
             key={`${course.id}-recordings`}
             course={course}

@@ -59,9 +59,31 @@ describe('restoreDetails', () => {
     expect(restored.semesters[0]?.courses[0]?.gradeType).toBe('numeric')
   })
 
+  it('puts back homework groups and marks for a version 6 app, and only those', () => {
+    const homeworkGroups = [{ id: 'g', name: 'Webwork', total: 12, required: 10 }]
+    const before = data({
+      gradeType: 'passFail',
+      homeworkGroups,
+      homeworkMinExam: 55,
+      homework: [{ id: 'h', title: 'x', dueDate: '', groupId: 'g', mark: 90 }],
+    })
+    const old = data({
+      homework: [
+        { id: 'h', title: 'y', dueDate: '' },
+        { id: 'new', title: 'z', dueDate: '' },
+      ],
+    })
+    const [course] = restoreDetails(old, before, 6).semesters[0]!.courses
+    expect(course).toMatchObject({ homeworkGroups, homeworkMinExam: 55, gradeType: 'numeric' })
+    expect(course!.homework).toMatchObject([
+      { title: 'y', groupId: 'g', mark: 90 },
+      { title: 'z', groupId: '', mark: null },
+    ])
+  })
+
   it('changes nothing written by this version', () => {
     const current = data({})
-    expect(restoreDetails(current, known, 6)).toBe(current)
+    expect(restoreDetails(current, known, 7)).toBe(current)
   })
 
   it('keeps following the device, unless a theme was picked in the older app', () => {

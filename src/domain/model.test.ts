@@ -40,6 +40,8 @@ describe('homeworkSchema', () => {
       title: 'Ex 1',
       dueDate: '',
       dueTime: '',
+      groupId: '',
+      mark: null,
       completed: false,
       notes: '',
       links: [],

@@ -1,5 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { VALIDATION_LIMITS, type Course } from '@/domain/model'
+import { groupById, guessGroup } from '@/domain/homeworkGroups'
 import { parseQuickAdd } from '@/domain/quickAdd'
 import { addDays, formatYmd, parseYmd } from '@/lib/dates'
 import { cn } from '@/lib/cn'
@@ -9,6 +10,7 @@ import { useCourses } from '@/hooks/useSemester'
 import { useNow } from '@/hooks/useNow'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
+import { Chip, ChipField, Choices } from '@/components/ui/Chips'
 import { Dialog } from '@/components/ui/Dialog'
 import { Field, Input, TextArea } from '@/components/ui/Field'
 import { MoodleImport } from '@/features/import/MoodleImport'
@@ -94,6 +96,7 @@ function AddHomeworkForm({
   const [pickedCourse, setPickedCourse] = useState<string | null>(null)
   const [pickedDate, setPickedDate] = useState<string | null>(null)
   const [pickedTime, setPickedTime] = useState<string | null>(null)
+  const [pickedGroup, setPickedGroup] = useState<{ courseId: string; id: string } | null>(null)
   const [more, setMore] = useState(false)
   const [notes, setNotes] = useState('')
   const [link, setLink] = useState('')
@@ -113,6 +116,12 @@ function AddHomeworkForm({
   const dueTime = dueDate ? (pickedTime ?? read.dueTime) : ''
   const title = read.title.trim()
   const due = parseYmd(dueDate)
+  // A choice made for one course says nothing about another.
+  const groupId = !course
+    ? ''
+    : pickedGroup?.courseId === course.id
+      ? pickedGroup.id
+      : guessGroup(course, title)
 
   const titleError = tried && !title ? t.homework.writeTitle : null
   const courseError = tried && !course ? t.homework.pickCourse : null
@@ -124,6 +133,7 @@ function AddHomeworkForm({
     undoable(t.homework.added(title), () => {
       const id = addHomework(course.id, title, dueDate, dueTime)
       if (id === null) return
+      if (groupById(course, groupId)) updateHomework(course.id, id, { groupId })
       if (notes.trim()) updateHomework(course.id, id, { notes })
       if (link.trim()) addHomeworkLink(course.id, id, link.trim())
     })
@@ -196,6 +206,20 @@ function AddHomeworkForm({
         ))}
       </Choices>
 
+      {course && course.homeworkGroups.length > 0 ? (
+        <Choices label={t.magen.group}>
+          {[...course.homeworkGroups, { id: '', name: t.magen.noGroup }].map(({ id, name }) => (
+            <Chip
+              key={id}
+              selected={id === groupId}
+              onClick={() => setPickedGroup({ courseId: course.id, id })}
+            >
+              <bdi className="truncate">{name}</bdi>
+            </Chip>
+          ))}
+        </Choices>
+      ) : null}
+
       <Choices label={t.homework.dueLabel}>
         {dueChoices(now).map(({ label, date }) => (
           <Chip
@@ -267,79 +291,5 @@ function AddHomeworkForm({
         </Button>
       </div>
     </form>
-  )
-}
-
-function Choices({
-  label,
-  error,
-  children,
-}: {
-  label: string
-  error?: string | null
-  children: ReactNode
-}) {
-  return (
-    <fieldset>
-      <legend className="label-caps mb-2 text-ink-muted">{label}</legend>
-      <div className="flex flex-wrap gap-2">{children}</div>
-      {error ? (
-        <p role="alert" className="mt-2 text-sm text-error-text">
-          {error}
-        </p>
-      ) : null}
-    </fieldset>
-  )
-}
-
-const chipClass =
-  'flex min-h-11 max-w-full items-center gap-2 rounded-full border px-4 text-body font-medium transition-colors'
-
-function Chip({
-  selected,
-  onClick,
-  children,
-}: {
-  selected: boolean
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onClick}
-      className={cn(
-        chipClass,
-        selected
-          ? 'border-accent bg-accent text-on-accent'
-          : 'border-line-strong text-ink hover:bg-inset',
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-function ChipField({
-  label,
-  disabled = false,
-  children,
-}: {
-  label: string
-  disabled?: boolean
-  children: ReactNode
-}) {
-  return (
-    <label
-      className={cn(
-        chipClass,
-        'border-line-strong text-ink focus-within:ring-2 focus-within:ring-focus',
-        disabled && 'opacity-50',
-      )}
-    >
-      {label}
-      {children}
-    </label>
   )
 }

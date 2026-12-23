@@ -86,6 +86,7 @@ export function HomeworkRow({
       {open ? (
         <HomeworkEditor
           courseId={course.id}
+          groups={course.homeworkGroups}
           homework={homework}
           onMove={onMove}
           onClose={() => setOpen(false)}

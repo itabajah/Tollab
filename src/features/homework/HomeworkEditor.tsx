@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { VALIDATION_LIMITS, type Homework } from '@/domain/model'
+import { VALIDATION_LIMITS, type Homework, type HomeworkGroup } from '@/domain/model'
 import { t } from '@/lib/i18n'
+import { readNumber } from '@/lib/readNumber'
 import { safeHref } from '@/lib/safeHref'
 import { useAppActions } from '@/hooks/session'
 import { useUndoable } from '@/hooks/useUndoable'
 import { useToast } from '@/components/ui/Toast'
 import { Button } from '@/components/ui/Button'
-import { Field, Input, TextArea } from '@/components/ui/Field'
+import { Field, Input, Select, TextArea } from '@/components/ui/Field'
 import { IconButton } from '@/components/ui/IconButton'
 import { CloseIcon } from '@/components/ui/icons'
 
@@ -21,11 +22,14 @@ function linkName(label: string): string {
 /** Everything about one piece of homework. Changes save as they are typed. */
 export function HomeworkEditor({
   courseId,
+  groups,
   homework,
   onMove,
   onClose,
 }: {
   courseId: string
+  /** The kinds of homework that count toward the course's grade. */
+  groups: readonly HomeworkGroup[]
   homework: Homework
   onMove: ((delta: -1 | 1) => void) | undefined
   onClose: () => void
@@ -91,6 +95,27 @@ export function HomeworkEditor({
           )}
         </Field>
       </div>
+      {groups.length > 0 ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t.magen.group}>
+            {(id) => (
+              <Select
+                id={id}
+                value={groups.some((g) => g.id === homework.groupId) ? homework.groupId : ''}
+                onChange={(e) => update({ groupId: e.target.value })}
+              >
+                <option value="">{t.magen.noGroup}</option>
+                {groups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <MarkField mark={homework.mark} onChange={(mark) => update({ mark })} />
+        </div>
+      ) : null}
       <Field label={t.common.notes}>
         {(id) => (
           <TextArea
@@ -172,5 +197,41 @@ export function HomeworkEditor({
         </Button>
       </div>
     </div>
+  )
+}
+
+const MARK_MAX = 200
+
+/** Saves as it is typed; what isn't a mark stays in the field and isn't saved. */
+function MarkField({
+  mark,
+  onChange,
+}: {
+  mark: number | null
+  onChange: (mark: number | null) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const read = (text: string) => readNumber(text, MARK_MAX)
+  const wrong = draft !== null && draft.trim() !== '' && read(draft) === null
+  return (
+    <Field label={t.magen.mark} error={wrong ? t.magen.enterMark : null}>
+      {(id) => (
+        <Input
+          id={id}
+          inputMode="decimal"
+          value={draft ?? (mark === null ? '' : String(mark))}
+          aria-invalid={wrong || undefined}
+          onChange={(e) => {
+            const text = e.target.value
+            setDraft(text)
+            if (!text.trim()) onChange(null)
+            else if (read(text) !== null) onChange(read(text))
+          }}
+          onBlur={() => {
+            if (!wrong) setDraft(null)
+          }}
+        />
+      )}
+    </Field>
   )
 }

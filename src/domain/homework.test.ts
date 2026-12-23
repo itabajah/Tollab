@@ -16,6 +16,8 @@ function hw(overrides: Partial<Homework> & { id: string }): Homework {
     completed: false,
     notes: '',
     links: [],
+    groupId: '',
+    mark: null,
     ...overrides,
   }
 }

@@ -435,6 +435,56 @@ export const en = {
     },
   },
 
+  /** Homework that counts toward the final grade. */
+  magen: {
+    title: 'Homework grade',
+    help: 'How many you have to hand in, and what they are worth, is in the syllabus or on the course’s Moodle.',
+    add: 'Add homework rules',
+    addAnother: 'Add another kind',
+    /** The words Technion courses use, also in English. */
+    rules: { magen: 'Magen', takef: 'Takef' },
+    doneOf: (done: number, required: number) => `${done} of ${required} handed in`,
+    done: (done: number) => `${done} handed in`,
+    needed: (n: number) => `${n} more to hand in`,
+    enough: 'You handed in enough',
+    canSkip: (n: number) => (n === 0 ? 'none can be skipped' : `${n} can be skipped`),
+    worth: (percent: number) => `${percent}% of the final grade`,
+    markSoFar: (mark: string, marks: number) =>
+      `Mark so far ${mark}, ${plural(marks, { one: 'from 1 mark', other: 'from # marks' })}`,
+    points: (points: string, of: number) => `${points} of ${of} points of the final grade so far`,
+    addRules: 'Add how many you have to hand in',
+
+    minExam: 'Exam grade needed',
+    addMinExam: 'Add, if there is one',
+    minExamHint:
+      'Homework counts only from this exam grade up. Leave empty if there is no such rule.',
+    enterMinExam: 'Enter a grade from 0 to 100',
+
+    name: 'Kind of homework',
+    nameExample: 'Such as Webwork',
+    enterName: 'Write what kind it is',
+    total: 'How many are given',
+    required: 'How many are required',
+    weight: '% of final grade',
+    enterCount: 'Enter whole numbers from 0 to 100',
+    tooMany: 'More are required than given',
+    enterWeight: 'Enter a percentage from 0 to 100',
+    rule: 'How it counts',
+    ruleChoices: {
+      magen: 'Magen, only if it raises your grade',
+      takef: 'Takef, always',
+      unknown: 'Not sure yet',
+    },
+    elsewhere: 'Already handed in, not in Tollab',
+    which: 'Which homework is it?',
+    deleted: (name: string) => `${name} deleted, the homework stays`,
+
+    group: 'Counts as',
+    noGroup: 'Not counted',
+    mark: 'Mark',
+    enterMark: 'Enter a mark from 0 to 200',
+  },
+
   courses: {
     title: 'Courses',
     changeOrder: 'Change order',

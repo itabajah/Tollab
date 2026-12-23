@@ -1,4 +1,4 @@
-import { appDataSchema, type AppData } from './model'
+import { appDataSchema, SUPPORTED_DATA_VERSION, type AppData } from './model'
 import { fromOlderApp, refillDetails } from './olderApp'
 
 const EARLY = '2026-12-01T10:00:00.000Z'
@@ -44,7 +44,7 @@ describe('fromOlderApp', () => {
 
   it('takes what this version saved as it is', () => {
     const own = data({}, EARLY)
-    expect(fromOlderApp(own, known, 6)).toBe(own)
+    expect(fromOlderApp(own, known, SUPPORTED_DATA_VERSION)).toBe(own)
   })
 })
 

@@ -18,11 +18,20 @@ function olderApp(id: string, seen: AppData) {
     semesters: data.semesters.map(({ id, name, courses }) => ({
       id,
       name,
-      courses: courses.map(({ midterms: _m, gradeType: _g, ...course }) => ({
+      courses: courses.map((course) => ({
         ...course,
+        midterms: undefined,
+        gradeType: undefined,
+        homeworkGroups: undefined,
+        homeworkMinExam: undefined,
         exams: { moedA: course.exams.moedA, moedB: course.exams.moedB },
         schedule: course.schedule.map(({ day, start, end }) => ({ day, start, end })),
-        homework: course.homework.map(({ dueTime: _t, ...hw }) => hw),
+        homework: course.homework.map((hw) => ({
+          ...hw,
+          dueTime: undefined,
+          groupId: undefined,
+          mark: undefined,
+        })),
       })),
     })),
   })
@@ -81,7 +90,9 @@ function addDetails(d: Device) {
         schedule: [
           { id: 'k1', day: 1, start: '10:00', end: '12:00', type: 'lecture', room: 'Taub 2' },
         ],
-        homework: c.homework.map((hw) => ({ ...hw, dueTime: '14:00' })),
+        homeworkGroups: [{ id: 'g1', name: 'Wet', total: 6, required: 5, weight: 10 }],
+        homeworkMinExam: 55,
+        homework: c.homework.map((hw) => ({ ...hw, dueTime: '14:00', groupId: 'g1', mark: 92 })),
       }),
     )
   })
@@ -96,13 +107,15 @@ function addDetails(d: Device) {
 
 const details = (data: AppData) => {
   const semester = data.semesters[0]!
-  const { gradeType, midterms, exams, schedule, homework } = semester.courses[0]!
+  const { gradeType, midterms, exams, schedule, homework, homeworkGroups, homeworkMinExam } =
+    semester.courses[0]!
+  const { dueTime, groupId, mark } = homework.find((h) => h.title === 'Wet 1')!
   return {
     goal: data.gradeGoal,
     plan: semester.studyPlan,
     dates: [semester.startDate, semester.endDate],
-    ...{ gradeType, midterms, exams, schedule },
-    dueTime: homework.find((h) => h.title === 'Wet 1')!.dueTime,
+    ...{ gradeType, midterms, exams, schedule, homeworkGroups, homeworkMinExam },
+    ...{ dueTime, groupId, mark },
   }
 }
 const cloudData = async (cloud: FakeBackend) =>

@@ -40,9 +40,16 @@ function withoutDetails(data: AppData): AppData {
         ...course,
         gradeType: undefined,
         midterms: undefined,
+        homeworkGroups: undefined,
+        homeworkMinExam: undefined,
         exams: { moedA: course.exams.moedA, moedB: course.exams.moedB },
         schedule: course.schedule.map(({ day, start, end }) => ({ day, start, end })),
-        homework: course.homework.map((hw) => ({ ...hw, dueTime: undefined })),
+        homework: course.homework.map((hw) => ({
+          ...hw,
+          dueTime: undefined,
+          groupId: undefined,
+          mark: undefined,
+        })),
       })),
     })),
   })

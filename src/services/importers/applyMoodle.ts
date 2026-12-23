@@ -1,3 +1,4 @@
+import { guessGroup } from '@/domain/homeworkGroups'
 import { homeworkSchema, type Course, type Homework, type Semester } from '@/domain/model'
 import {
   canonicalCourseName,
@@ -181,7 +182,17 @@ export function applyMoodle(
         const { title, notes } = event
         additions.set(courseId, [
           ...(additions.get(courseId) ?? []),
-          homeworkSchema.parse({ id: homeworkId, title, dueDate, dueTime, notes }),
+          homeworkSchema.parse({
+            id: homeworkId,
+            title,
+            dueDate,
+            dueTime,
+            notes,
+            groupId: guessGroup(
+              semester.courses.find((c) => c.id === courseId)!,
+              title,
+            ),
+          }),
         ])
         added++
       }

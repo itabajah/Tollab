@@ -77,7 +77,7 @@ export interface AppStoreState {
   updateHomework: (
     courseId: string,
     homeworkId: string,
-    patch: Partial<Pick<Homework, 'title' | 'dueDate' | 'dueTime' | 'notes'>>,
+    patch: Partial<Pick<Homework, 'title' | 'dueDate' | 'dueTime' | 'notes' | 'groupId' | 'mark'>>,
   ) => void
   removeHomework: (courseId: string, homeworkId: string) => void
   toggleHomework: (courseId: string, homeworkId: string) => void
@@ -334,6 +334,8 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
               completed: false,
               notes: '',
               links: [],
+              groupId: '',
+              mark: null,
             })
           })
           return id

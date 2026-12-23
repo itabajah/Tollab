@@ -9,6 +9,9 @@ const PLANNING_DATA_VERSION = 5
 /** Data version that added Moodle's deadlines and following the device's light or dark mode. */
 const MOODLE_AND_THEME_DATA_VERSION = 6
 
+/** Data version that added homework groups and marks. */
+const HOMEWORK_GROUPS_DATA_VERSION = 7
+
 const byId = <T extends { id: string }>(items: readonly T[]) =>
   new Map(items.map((item) => [item.id, item]))
 
@@ -104,14 +107,44 @@ function restoreMoodle(old: AppData, known: AppData): AppData {
   }
 }
 
+function restoreHomeworkGroups(old: AppData, known: AppData): AppData {
+  const semesters = byId(known.semesters)
+  return {
+    ...old,
+    semesters: old.semesters.map((semester) => {
+      const courses = byId(semesters.get(semester.id)?.courses ?? [])
+      return {
+        ...semester,
+        courses: semester.courses.map((course) => {
+          const match = courses.get(course.id)
+          if (!match) return course
+          const { homeworkGroups, homeworkMinExam } = match
+          const homework = byId(match.homework)
+          return {
+            ...course,
+            homeworkGroups,
+            homeworkMinExam,
+            homework: course.homework.map((hw) => {
+              const { groupId, mark } = homework.get(hw.id) ?? hw
+              return { ...hw, groupId, mark }
+            }),
+          }
+        }),
+      }
+    }),
+  }
+}
+
 /**
  * An older app drops the fields it doesn't know when it saves. That is not an
  * edit, so put back what was `known` before it, for everything the old app left
  * as it was. `version` is the data version of the app that saved `old`.
  */
 export function restoreDetails(old: AppData, known: AppData, version: number): AppData {
-  if (version >= MOODLE_AND_THEME_DATA_VERSION) return old
-  const recent = restoreDeviceTheme(restoreMoodle(old, known), known)
+  if (version >= HOMEWORK_GROUPS_DATA_VERSION) return old
+  const grouped = restoreHomeworkGroups(old, known)
+  if (version >= MOODLE_AND_THEME_DATA_VERSION) return grouped
+  const recent = restoreDeviceTheme(restoreMoodle(grouped, known), known)
   if (version >= PLANNING_DATA_VERSION) return recent
   const restored = restorePlanning(recent, known)
   if (version >= DETAILS_DATA_VERSION) return restored

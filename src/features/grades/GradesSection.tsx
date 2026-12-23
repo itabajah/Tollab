@@ -8,15 +8,10 @@ import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input } from '@/components/ui/Field'
 import { Rows, Section } from '@/components/ui/Section'
 import { t } from '@/lib/i18n'
+import { readNumber } from '@/lib/readNumber'
 
 const round = (value: number, digits: number) => Number(value.toFixed(digits))
 const pointsText = (points: number) => t.grades.points(round(points, 2))
-
-/** A number from `min` to `max`; null when it is anything else. */
-function readNumber(text: string, max: number): number | null {
-  const value = text.trim() === '' ? NaN : Number(text)
-  return value >= 0 && value <= max ? value : null
-}
 
 function targetText(result: TargetResult, target: number): string {
   switch (result.status) {

@@ -56,6 +56,8 @@ describe('updateCourseDetails', () => {
         completed: false,
         notes: '',
         links: [],
+        groupId: '',
+        mark: null,
       })
     })
     store.getState().updateCourseDetails(course.id, {

@@ -35,6 +35,14 @@ const exams = (n: number) =>
     many: '# امتحانًا',
     other: '# امتحان',
   })
+const homework = (n: number) =>
+  plural(n, {
+    one: 'وظيفة واحدة',
+    two: 'وظيفتان',
+    few: '# وظائف',
+    many: '# وظيفة',
+    other: '# وظيفة',
+  })
 const toWatch = (n: number) =>
   plural(n, {
     one: 'تسجيل واحد للمشاهدة',
@@ -464,6 +472,65 @@ export const ar: Messages = {
       noRecordings:
         'لم يُعثر على تسجيلات. لا يعرض Panopto فيديوهات المجلد إلا إذا كان مفتوحًا للجميع، لذلك لا يمكن الاستيراد برابط مجلد يتطلب تسجيل الدخول.',
     },
+  },
+
+  // Magen and takef are Hebrew terms that syllabi use as they are, so the Arabic
+  // says what they mean and shows the word to look for.
+  magen: {
+    title: 'علامة الوظائف',
+    help: 'عدد الوظائف المطلوب تسليمها ووزنها في العلامة مكتوبان في خطة المساق أو في صفحته على Moodle.',
+    add: 'إضافة شروط الوظائف',
+    addAnother: 'إضافة نوع آخر',
+    rules: { magen: 'تُحسب إن رفعت العلامة (מגן)', takef: 'تُحسب دائمًا (תקף)' },
+    doneOf: (done, required) => `تم تسليم ${done} من ${required}`,
+    done: (done) => `تم تسليم ${done}`,
+    needed: (n) => `بقي للتسليم: ${homework(n)}`,
+    enough: 'سلّمتم العدد المطلوب',
+    canSkip: (n) =>
+      n === 0
+        ? 'لا يمكن الاستغناء عن أي وظيفة'
+        : `يمكن الاستغناء عن ${n === 2 ? 'وظيفتين' : homework(n)}`,
+    worth: (percent) => `${percent}% من العلامة النهائية`,
+    markSoFar: (mark, marks) =>
+      `المعدل حتى الآن ${mark}، ${plural(marks, {
+        one: 'حسب علامة واحدة',
+        two: 'حسب علامتين',
+        few: 'حسب # علامات',
+        many: 'حسب # علامة',
+        other: 'حسب # علامة',
+      })}`,
+    points: (points, of) => `جمعتم ${points} من ${of} من نقاط العلامة النهائية`,
+    addRules: 'إضافة عدد الوظائف المطلوب',
+
+    minExam: 'أدنى علامة في الامتحان',
+    addMinExam: 'إضافة، إن وُجدت',
+    minExamHint:
+      'لا تُحسب الوظائف إلا ابتداءً من هذه العلامة في الامتحان. اتركوه فارغًا إن لم يوجد شرط كهذا.',
+    enterMinExam: 'يجب إدخال علامة من 0 إلى 100',
+
+    name: 'نوع الوظائف',
+    nameExample: 'مثلًا ويب وورك',
+    enterName: 'يجب كتابة نوع الوظائف',
+    total: 'عدد الوظائف الكلي',
+    required: 'العدد المطلوب تسليمه',
+    weight: '% من العلامة النهائية',
+    enterCount: 'يجب إدخال أعداد صحيحة من 0 إلى 100',
+    tooMany: 'العدد المطلوب أكبر من العدد الكلي',
+    enterWeight: 'يجب إدخال نسبة من 0 إلى 100',
+    rule: 'كيف تُحسب',
+    ruleChoices: {
+      magen: 'فقط إن رفعت علامتكم (מגן)',
+      takef: 'دائمًا (תקף)',
+      unknown: 'لا أعرف بعد',
+    },
+    elsewhere: 'سُلّمت وليست في Tollab',
+    which: 'أي وظائف تتبع لهذا النوع؟',
+    deleted: (name) => `تم حذف ${isolate(name)}، والوظائف باقية`,
+
+    group: 'تُحسب ضمن',
+    noGroup: 'لا تدخل في العلامة',
+    mark: 'العلامة',
+    enterMark: 'يجب إدخال علامة من 0 إلى 200',
   },
 
   courses: {
