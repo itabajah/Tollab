@@ -1,0 +1,495 @@
+import { z } from 'zod'
+import { collectExams } from './examMode'
+import { withExamDates } from './course'
+import { isOverdue, sortHomework } from './homework'
+import { newId } from './ids'
+import {
+  clampText,
+  hhmmSchema,
+  homeworkSchema,
+  midtermSchema,
+  VALIDATION_LIMITS,
+  ymdSchema,
+  type Course,
+  type Homework,
+  type Semester,
+} from './model'
+import { semesterStudy } from './studyPlan'
+import { addDays, formatClock, formatYmd, parseYmd } from '@/lib/dates'
+
+/**
+ * The assistant: what it is told about a semester, how its answer is read, and
+ * what its changes do. Its answer is a proposal in a fixed form. Everything in it
+ * is checked here against the semester, and nothing else can be changed by it.
+ */
+
+// ---------------------------------------------------------------------------
+// The answer
+// ---------------------------------------------------------------------------
+
+const dateOrNone = z.union([ymdSchema, z.literal('')])
+const timeOrNone = z.union([hhmmSchema, z.literal('')])
+const titleSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .transform((title) => clampText(title, VALIDATION_LIMITS.HOMEWORK_TITLE_MAX))
+/** Plans are made in half hours. */
+const halfHours = (max: number) =>
+  z
+    .number()
+    .min(0)
+    .max(max)
+    .transform((hours) => Math.round(hours * 2) / 2)
+
+export const assistantChangeSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('add_homework'),
+    course: z.string(),
+    title: titleSchema,
+    due_date: dateOrNone.default(''),
+    due_time: timeOrNone.default(''),
+  }),
+  z.object({
+    type: z.literal('edit_homework'),
+    homework: z.string(),
+    title: titleSchema.optional(),
+    due_date: dateOrNone.optional(),
+    due_time: timeOrNone.optional(),
+  }),
+  z.object({
+    type: z.literal('finish_homework'),
+    homework: z.string(),
+    done: z.boolean().default(true),
+  }),
+  z.object({ type: z.literal('delete_homework'), homework: z.string() }),
+  z.object({
+    type: z.literal('day_off'),
+    date: ymdSchema,
+    off: z.boolean().default(true),
+  }),
+  z.object({
+    type: z.literal('exam_date'),
+    course: z.string(),
+    exam: z.enum(['A', 'B', 'midterm']),
+    date: ymdSchema,
+    start: timeOrNone.optional(),
+  }),
+  z.object({ type: z.literal('exam_hours'), exam: z.string(), hours: halfHours(1000) }),
+  z.object({
+    type: z.literal('weekday_hours'),
+    weekday: z.number().int().min(0).max(6),
+    hours: halfHours(24),
+  }),
+])
+export type AssistantChange = z.infer<typeof assistantChangeSchema>
+
+export interface AssistantAnswer {
+  reply: string
+  changes: AssistantChange[]
+  /** Changes in a form this app can't use. */
+  unreadable: number
+  /** Next messages the student can send with one tap. */
+  choices: string[]
+}
+
+const REPLY_MAX = 2000
+/** A syllabus can list the homework of a whole semester. */
+const CHANGES_MAX = 40
+const CHOICES_MAX = 3
+const CHOICE_LENGTH_MAX = 80
+
+const answerSchema = z.object({
+  reply: z.string().default(''),
+  changes: z.array(z.unknown()).default([]),
+  choices: z.array(z.string()).default([]).catch([]),
+})
+
+/** The JSON object in a text: models like to put a code fence or a word around it. */
+function jsonIn(text: string): unknown {
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start < 0 || end < start) return null
+  try {
+    return JSON.parse(text.slice(start, end + 1))
+  } catch {
+    return null
+  }
+}
+
+/** Reads what the agent sent: an object, or a text with one in it. Null when it is neither. */
+export function readAnswer(output: unknown): AssistantAnswer | null {
+  const parsed = answerSchema.safeParse(typeof output === 'string' ? jsonIn(output) : output)
+  if (!parsed.success) return null
+  const { reply, changes, choices } = parsed.data
+  const read = changes.slice(0, CHANGES_MAX).map((item) => assistantChangeSchema.safeParse(item))
+  return {
+    reply: clampText(reply.trim(), REPLY_MAX),
+    changes: read.flatMap((result) => (result.success ? [result.data] : [])),
+    unreadable: read.filter((result) => !result.success).length,
+    choices: choices
+      .map((choice) => clampText(choice.trim(), CHOICE_LENGTH_MAX))
+      .filter(Boolean)
+      .slice(0, CHOICES_MAX),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// What the assistant is told
+// ---------------------------------------------------------------------------
+
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const DAYS_AHEAD = 14
+/** Finished homework is only sent to recognise it by name. */
+const DONE_MAX = 15
+
+/** Models get weekdays wrong when they work them out themselves. */
+function weekdayOf(ymd: string): string | undefined {
+  const date = parseYmd(ymd)
+  return date ? WEEKDAY_NAMES[date.getDay()] : undefined
+}
+
+/** Leaves out what is empty, which is most of it, to keep messages small. */
+function compact<T extends Record<string, unknown>>(value: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      ([, item]) => item !== '' && item !== undefined && !(Array.isArray(item) && !item.length),
+    ),
+  ) as Partial<T>
+}
+
+const sum = (numbers: readonly number[]) => numbers.reduce((total, n) => total + n, 0)
+
+/**
+ * The semester as the assistant sees it. Grades, marks, notes, links and
+ * recordings are left out on purpose: the screen promises it.
+ */
+export function assistantView(semester: Semester, now: Date, language: string) {
+  const today = formatYmd(now)
+  const study = semesterStudy(semester, today)
+  const { plan } = study
+  const missing = new Map(study.shortfalls.map(({ examId, hours }) => [examId, hours]))
+  const studied = (examId: string) =>
+    sum(plan.sessions.filter((s) => s.done && s.examId === examId).map((s) => s.hours))
+
+  return {
+    now: `${today} ${WEEKDAY_NAMES[now.getDay()]} ${formatClock(now)}`,
+    language,
+    days: Array.from({ length: DAYS_AHEAD }, (_, offset) => {
+      const day = addDays(now, offset)
+      return `${WEEKDAY_NAMES[day.getDay()]} ${formatYmd(day)}`
+    }),
+    semester: compact({
+      name: semester.name,
+      first_class_day: semester.startDate,
+      last_class_day: semester.endDate,
+      days_without_classes: semester.daysOff.filter((day) => day >= today),
+    }),
+    courses: semester.courses.map((course) =>
+      compact({
+        id: course.id,
+        name: course.name,
+        classes: course.schedule.map((slot) =>
+          [WEEKDAY_NAMES[slot.day], `${slot.start}-${slot.end}`, slot.type, slot.room]
+            .filter((part) => part && part !== 'other')
+            .join(' '),
+        ),
+        homework: [
+          ...sortHomework(
+            course.homework.filter((item) => !item.completed),
+            'date_asc',
+          ),
+          ...sortHomework(
+            course.homework.filter((item) => item.completed),
+            'date_desc',
+          ).slice(0, DONE_MAX),
+        ].map((item) =>
+          compact({
+            id: item.id,
+            title: item.title,
+            due_date: item.dueDate,
+            due_day: weekdayOf(item.dueDate),
+            due_time: item.dueTime,
+            done: item.completed || undefined,
+            late: isOverdue(item, now) || undefined,
+          }),
+        ),
+      }),
+    ),
+    exams: collectExams(semester)
+      .filter((exam) => exam.date >= today)
+      .map((exam) =>
+        compact({
+          id: exam.id,
+          name: exam.name,
+          kind: exam.label,
+          date: exam.date,
+          day: weekdayOf(exam.date),
+          start: exam.start,
+          study_hours: plan.hours[exam.id] ?? 0,
+          studied_hours: studied(exam.id) || undefined,
+          missing_hours: missing.get(exam.id),
+        }),
+      ),
+    study_plan: compact({
+      hours_by_weekday_from_sunday: plan.hoursByWeekday,
+      days_off: plan.daysOff.filter((day) => day >= today),
+      next_sessions: plan.sessions
+        .filter((s) => !s.done && s.date >= today)
+        .slice(0, DAYS_AHEAD)
+        .map(({ date, examId, hours }) => ({ date, exam: examId, hours })),
+    }),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Changes
+// ---------------------------------------------------------------------------
+
+/** How a change moved the study hours still ahead. */
+export interface StudyShift {
+  days: Array<{ date: string; hours: number }>
+  /** Hours that don't fit before an exam now. */
+  missing: number
+}
+
+/** What a change did, or would do, for the card that shows it. */
+export type ChangeEffect =
+  | {
+      kind: 'homework'
+      action: 'added' | 'edited' | 'finished' | 'reopened' | 'deleted'
+      course: string
+      title: string
+      dueDate: string
+      dueTime: string
+    }
+  | {
+      kind: 'examDate'
+      course: string
+      exam: 'A' | 'B' | 'midterm'
+      date: string
+      start: string
+    }
+  | { kind: 'dayOff'; date: string; off: boolean; shift: StudyShift }
+  | { kind: 'examHours'; exam: string; label: string; hours: number; shift: StudyShift }
+  | { kind: 'weekdayHours'; weekday: number; hours: number; shift: StudyShift }
+
+export type ChangeProblem = 'notFound' | 'nothingToChange'
+export type ChangeOutcome =
+  { ok: true; semester: Semester; effect: ChangeEffect } | { ok: false; problem: ChangeProblem }
+
+const failed = (problem: ChangeProblem): ChangeOutcome => ({ ok: false, problem })
+
+function studyShift(before: Semester, after: Semester, today: string): StudyShift {
+  const [was, is] = [before, after].map((semester) => semesterStudy(semester, today))
+  const change = new Map<string, number>()
+  const count = (study: typeof was, sign: 1 | -1) => {
+    for (const { date, hours, done } of study!.plan.sessions) {
+      if (!done) change.set(date, (change.get(date) ?? 0) + sign * hours)
+    }
+  }
+  count(was, -1)
+  count(is, 1)
+  return {
+    days: [...change]
+      .filter(([, hours]) => hours !== 0)
+      .map(([date, hours]) => ({ date, hours }))
+      .sort((a, b) => (a.date < b.date ? -1 : 1)),
+    missing: sum(is!.shortfalls.map(({ hours }) => hours)),
+  }
+}
+
+function findHomework(semester: Semester, id: string) {
+  for (const course of semester.courses) {
+    const homework = course.homework.find((item) => item.id === id)
+    if (homework) return { course, homework }
+  }
+  return null
+}
+
+/** The course with one exam moved. The end time of the old date no longer holds. */
+function withExam(
+  course: Course,
+  { exam, date, start }: Extract<AssistantChange, { type: 'exam_date' }>,
+): Course {
+  if (exam === 'midterm') {
+    const old = course.midterms.find(({ moed }) => moed === 'A')
+    const time = start ?? (old?.date === date ? old.start : '')
+    const same = old?.date === date && old.start === time
+    const next = midtermSchema.parse({
+      ...(old ?? { id: newId() }),
+      date,
+      start: time,
+      end: same ? old.end : '',
+    })
+    return {
+      ...course,
+      midterms: old
+        ? course.midterms.map((item) => (item === old ? next : item))
+        : [...course.midterms, next],
+    }
+  }
+  const { moedA, moedB } = course.exams
+  const moved = withExamDates(
+    course.exams,
+    exam === 'A' ? { moedA: date, moedB } : { moedA, moedB: date },
+  )
+  const time = start ?? moved[`moed${exam}Start`]
+  return {
+    ...course,
+    exams: {
+      ...moved,
+      [`moed${exam}Start`]: time,
+      [`moed${exam}End`]: time === moved[`moed${exam}Start`] ? moved[`moed${exam}End`] : '',
+    },
+  }
+}
+
+const examTime = (course: Course, exam: 'A' | 'B' | 'midterm') => {
+  if (exam !== 'midterm') {
+    return { date: course.exams[`moed${exam}`], start: course.exams[`moed${exam}Start`] }
+  }
+  const midterm = course.midterms.find(({ moed }) => moed === 'A')
+  return { date: midterm?.date ?? '', start: midterm?.start ?? '' }
+}
+
+function withHomework(
+  semester: Semester,
+  courseId: string,
+  change: (list: Homework[]) => Homework[],
+): Semester {
+  return {
+    ...semester,
+    courses: semester.courses.map((course) =>
+      course.id === courseId ? { ...course, homework: change(course.homework) } : course,
+    ),
+  }
+}
+
+const homeworkEffect = (
+  action: Extract<ChangeEffect, { kind: 'homework' }>['action'],
+  course: string,
+  { title, dueDate, dueTime }: Homework,
+): ChangeEffect => ({ kind: 'homework', action, course, title, dueDate, dueTime })
+
+/**
+ * The semester with one change made. Nothing is guessed: an id that isn't in the
+ * semester, or a change that leaves it as it was, is refused.
+ */
+export function applyChange(semester: Semester, change: AssistantChange, now: Date): ChangeOutcome {
+  const today = formatYmd(now)
+  const { studyPlan } = semester
+  const withPlan = (patch: Partial<typeof studyPlan>): Semester => ({
+    ...semester,
+    studyPlan: { ...studyPlan, ...patch },
+  })
+
+  switch (change.type) {
+    case 'add_homework': {
+      const course = semester.courses.find(({ id }) => id === change.course)
+      if (!course) return failed('notFound')
+      const homework = homeworkSchema.parse({
+        id: newId(),
+        title: change.title,
+        dueDate: change.due_date,
+        dueTime: change.due_time,
+      })
+      return {
+        ok: true,
+        semester: withHomework(semester, course.id, (list) => [...list, homework]),
+        effect: homeworkEffect('added', course.name, homework),
+      }
+    }
+    case 'edit_homework':
+    case 'finish_homework': {
+      const found = findHomework(semester, change.homework)
+      if (!found) return failed('notFound')
+      const { course, homework } = found
+      const next =
+        change.type === 'finish_homework'
+          ? { ...homework, completed: change.done }
+          : homeworkSchema.parse({
+              ...homework,
+              title: change.title ?? homework.title,
+              dueDate: change.due_date ?? homework.dueDate,
+              dueTime: change.due_time ?? homework.dueTime,
+            })
+      const same = (['title', 'dueDate', 'dueTime', 'completed'] as const).every(
+        (field) => next[field] === homework[field],
+      )
+      if (same) return failed('nothingToChange')
+      return {
+        ok: true,
+        semester: withHomework(semester, course.id, (list) =>
+          list.map((item) => (item.id === homework.id ? next : item)),
+        ),
+        effect: homeworkEffect(
+          change.type === 'edit_homework' ? 'edited' : change.done ? 'finished' : 'reopened',
+          course.name,
+          next,
+        ),
+      }
+    }
+    case 'delete_homework': {
+      const found = findHomework(semester, change.homework)
+      if (!found) return failed('notFound')
+      return {
+        ok: true,
+        semester: withHomework(semester, found.course.id, (list) =>
+          list.filter(({ id }) => id !== change.homework),
+        ),
+        effect: homeworkEffect('deleted', found.course.name, found.homework),
+      }
+    }
+    case 'exam_date': {
+      const course = semester.courses.find(({ id }) => id === change.course)
+      if (!course) return failed('notFound')
+      const next = withExam(course, change)
+      const was = examTime(course, change.exam)
+      const is = examTime(next, change.exam)
+      if (was.date === is.date && was.start === is.start) return failed('nothingToChange')
+      return {
+        ok: true,
+        semester: {
+          ...semester,
+          courses: semester.courses.map((item) => (item === course ? next : item)),
+        },
+        effect: { kind: 'examDate', course: course.name, exam: change.exam, ...is },
+      }
+    }
+    case 'day_off': {
+      if (studyPlan.daysOff.includes(change.date) === change.off) return failed('nothingToChange')
+      const next = withPlan({
+        daysOff: change.off
+          ? [...studyPlan.daysOff, change.date].sort()
+          : studyPlan.daysOff.filter((day) => day !== change.date),
+      })
+      const { date, off } = change
+      const shift = studyShift(semester, next, today)
+      return { ok: true, semester: next, effect: { kind: 'dayOff', date, off, shift } }
+    }
+    case 'exam_hours': {
+      const exam = collectExams(semester).find(({ id }) => id === change.exam)
+      if (!exam) return failed('notFound')
+      const { hours } = change
+      if ((studyPlan.hours[exam.id] ?? 0) === hours) return failed('nothingToChange')
+      const next = withPlan({ hours: { ...studyPlan.hours, [exam.id]: hours } })
+      const shift = studyShift(semester, next, today)
+      const { name, label } = exam
+      return {
+        ok: true,
+        semester: next,
+        effect: { kind: 'examHours', exam: name, label, hours, shift },
+      }
+    }
+    case 'weekday_hours': {
+      const { weekday, hours } = change
+      if (studyPlan.hoursByWeekday[weekday] === hours) return failed('nothingToChange')
+      const next = withPlan({
+        hoursByWeekday: studyPlan.hoursByWeekday.map((h, day) => (day === weekday ? hours : h)),
+      })
+      const shift = studyShift(semester, next, today)
+      return { ok: true, semester: next, effect: { kind: 'weekdayHours', weekday, hours, shift } }
+    }
+  }
+}
