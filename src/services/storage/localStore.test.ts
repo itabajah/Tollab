@@ -7,7 +7,9 @@ import {
   loadProfileData,
   saveProfileData,
   deleteProfileData,
-  hasStoredProfile,
+  inspectProfile,
+  keepUnreadableCopy,
+  loadUnreadableCopies,
   ensureClientId,
 } from './localStore'
 import { STORAGE_KEYS, profileKey } from './keys'
@@ -56,13 +58,40 @@ describe('profiles list', () => {
   })
 })
 
-describe('hasStoredProfile', () => {
-  it('reports blob presence independent of decodability', () => {
+describe('inspectProfile', () => {
+  it('tells missing, readable, damaged and newer data apart', () => {
     const storage = createMemoryStorage()
-    expect(hasStoredProfile(storage, 'p1')).toBe(false)
+    const status = () => inspectProfile(storage, 'p1').status
+    expect(status()).toBe('missing')
     storage.setItem(profileKey('p1'), '{"totally":"broken"}')
-    expect(hasStoredProfile(storage, 'p1')).toBe(true)
-    expect(loadProfileData(storage, 'p1')).toBeNull() // present but undecodable
+    expect(status()).toBe('damaged')
+    storage.setItem(profileKey('p1'), '{oops')
+    expect(status()).toBe('damaged')
+    storage.setItem(profileKey('p1'), '{"v":4,"data":{}}')
+    expect(status()).toBe('newer')
+    const data = createEmptyAppData(NOW)
+    storage.setItem(profileKey('p1'), JSON.stringify({ v: 3, dataVersion: 9, savedAt: NOW, data }))
+    expect(status()).toBe('newer')
+    saveProfileData(storage, 'p1', data, NOW)
+    expect(status()).toBe('ok')
+  })
+})
+
+describe('keepUnreadableCopy', () => {
+  it('keeps the exact bytes once', () => {
+    const storage = createMemoryStorage()
+    keepUnreadableCopy(storage, 'p1') // nothing stored: nothing to keep
+    expect(loadUnreadableCopies(storage)).toEqual([])
+    storage.setItem(profileKey('p1'), '{oops')
+    keepUnreadableCopy(storage, 'p1')
+    keepUnreadableCopy(storage, 'p1')
+    expect(loadUnreadableCopies(storage)).toEqual([{ profileId: 'p1', raw: '{oops' }])
+  })
+
+  it('reads a damaged list of copies as empty', () => {
+    const storage = createMemoryStorage()
+    storage.setItem(STORAGE_KEYS.UNREADABLE, '{bad')
+    expect(loadUnreadableCopies(storage)).toEqual([])
   })
 })
 

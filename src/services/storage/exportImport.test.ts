@@ -63,6 +63,12 @@ describe('parseImportFile — validation', () => {
     ).toThrow(ImportError)
   })
 
+  it('says so when the file comes from a newer version', () => {
+    const file = buildExportFile('Mine', createEmptyAppData(NOW), NOW)
+    expect(() => parseImportFile({ ...file, dataVersion: 99 })).toThrow(/newer version/)
+    expect(() => parseImportFile({ ...file, version: 4 })).toThrow(/newer version/)
+  })
+
   it('parses an empty export', () => {
     const file = buildExportFile('Empty', createEmptyAppData(NOW), NOW)
     expect(parseImportFile(JSON.parse(JSON.stringify(file))).data.semesters).toEqual([])

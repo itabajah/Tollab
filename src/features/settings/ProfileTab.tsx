@@ -66,6 +66,8 @@ export function ProfileTab() {
     toast.success('Profile exported')
   }
 
+  const unreadable = session.unreadableCopies()
+
   const importProfile = (fileList: FileList | null) => {
     const file = fileList?.[0]
     if (!file) return
@@ -118,6 +120,11 @@ export function ProfileTab() {
       <div className="flex flex-wrap gap-2">
         <Button onClick={exportProfile}>Export Data</Button>
         <Button onClick={() => fileInput.current?.click()}>Import Data</Button>
+        {unreadable.length > 0 ? (
+          <Button onClick={() => downloadJson('tollab-unreadable-data.json', unreadable)}>
+            Download unreadable data
+          </Button>
+        ) : null}
         <input
           ref={fileInput}
           type="file"

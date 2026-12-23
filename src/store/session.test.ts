@@ -77,6 +77,67 @@ describe('bootstrap', () => {
   })
 })
 
+describe('unreadable saved data', () => {
+  const setupWith = (raw: string) => {
+    const storage = createMemoryStorage()
+    saveProfiles(storage, [{ id: 'p1', name: 'Mine' }])
+    saveActiveProfileId(storage, 'p1')
+    storage.setItem(profileKey('p1'), raw)
+    const onSaveError = vi.fn()
+    return { storage, onSaveError, session: makeSession(storage, { onSaveError }) }
+  }
+
+  it('keeps a copy of damaged data before an edit overwrites it', () => {
+    const { storage, session } = setupWith('{"v":3,"broken":true}')
+    session.appStore.getState().addSemester('Spring 2026')
+    session.flush()
+    expect(loadProfileData(storage, 'p1')!.semesters).toHaveLength(1)
+    expect(session.unreadableCopies()).toEqual([{ profileId: 'p1', raw: '{"v":3,"broken":true}' }])
+  })
+
+  it('never overwrites data saved by a newer version', () => {
+    const raw = '{"v":3,"dataVersion":99,"data":{}}'
+    const { storage, session, onSaveError } = setupWith(raw)
+    session.appStore.getState().addSemester('Spring 2026')
+    session.flush()
+    expect(storage.getItem(profileKey('p1'))).toBe(raw)
+    expect(onSaveError).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'newer' }))
+
+    // Other profiles keep working.
+    session.createProfile('Second')
+    session.appStore.getState().addSemester('Spring 2026')
+    session.flush()
+    const second = session.profilesStore.getState().activeProfileId
+    expect(loadProfileData(storage, second)!.semesters).toHaveLength(1)
+  })
+
+  it('leaves damaged data alone when there is no room for a copy', () => {
+    const storage = createMemoryStorage()
+    saveProfiles(storage, [{ id: 'p1', name: 'Mine' }])
+    saveActiveProfileId(storage, 'p1')
+    storage.setItem(profileKey('p1'), '{oops')
+    const realSet = storage.setItem.bind(storage)
+    storage.setItem = (key, value) => {
+      if (key === STORAGE_KEYS.UNREADABLE) throw new DOMException('quota', 'QuotaExceededError')
+      realSet(key, value)
+    }
+    const session = makeSession(storage)
+    session.appStore.getState().addSemester('Spring 2026')
+    session.flush()
+    expect(storage.getItem(profileKey('p1'))).toBe('{oops')
+  })
+
+  it('protects damaged data when switching to its profile', () => {
+    const { storage, session } = setupWith('{oops')
+    session.createProfile('Second')
+    storage.setItem(profileKey('p1'), '{other')
+    session.switchProfile('p1')
+    session.appStore.getState().addSemester('Spring 2026')
+    session.flush()
+    expect(session.unreadableCopies().map((c) => c.raw)).toContain('{other')
+  })
+})
+
 describe('saved data can always be read back', () => {
   it('survives a cleared title and over-long fields', () => {
     const storage = createMemoryStorage()

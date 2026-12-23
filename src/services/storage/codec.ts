@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { appDataSchema, type AppData } from '@/domain/model'
+import { appDataSchema, isFromNewerVersion, type AppData } from '@/domain/model'
 
 /**
  * v3 stored-profile envelope. Unlike the legacy compact codec, v3 stores the
@@ -16,12 +16,28 @@ export function encodeStoredProfile(data: AppData, savedAt: string): string {
   return JSON.stringify({ v: 3, savedAt, data })
 }
 
-export function decodeStoredProfile(json: string | null): AppData | null {
-  if (json === null) return null
+export type StoredProfile =
+  | { status: 'missing' }
+  | { status: 'ok'; data: AppData }
+  /** Not valid: damaged bytes, or a shape this build can't parse. */
+  | { status: 'damaged' }
+  /** Written by a newer build. Must not be overwritten. */
+  | { status: 'newer' }
+
+export function readStoredProfile(json: string | null): StoredProfile {
+  if (json === null) return { status: 'missing' }
+  let raw: unknown
   try {
-    const result = storedProfileSchema.safeParse(JSON.parse(json))
-    return result.success ? result.data.data : null
+    raw = JSON.parse(json)
   } catch {
-    return null
+    return { status: 'damaged' }
   }
+  if (isFromNewerVersion(raw)) return { status: 'newer' }
+  const result = storedProfileSchema.safeParse(raw)
+  return result.success ? { status: 'ok', data: result.data.data } : { status: 'damaged' }
+}
+
+export function decodeStoredProfile(json: string | null): AppData | null {
+  const stored = readStoredProfile(json)
+  return stored.status === 'ok' ? stored.data : null
 }

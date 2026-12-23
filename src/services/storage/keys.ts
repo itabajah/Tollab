@@ -5,6 +5,8 @@ export const STORAGE_KEYS = {
   CLIENT: 'tollab:v3:client',
   /** Radar snoozes (device-local UI state, not synced). */
   RADAR_SNOOZE: 'tollab:v3:radar-snooze',
+  /** Safety copies of saved data that couldn't be read (device-local). */
+  UNREADABLE: 'tollab:v3:unreadable',
 } as const
 
 export function profileKey(profileId: string): string {

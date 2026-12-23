@@ -13,7 +13,10 @@ import {
   saveProfileData,
   saveProfiles,
   deleteProfileData,
-  hasStoredProfile,
+  inspectProfile,
+  keepUnreadableCopy,
+  loadUnreadableCopies,
+  type UnreadableCopy,
   type StorageLike,
 } from '@/services/storage/localStore'
 import {
@@ -38,6 +41,18 @@ export interface SessionOptions {
   onSaveError?: (error: unknown) => void
 }
 
+/** Saved data that this build can't read. `reason` decides what the user can do about it. */
+export class UnreadableDataError extends Error {
+  constructor(readonly reason: 'damaged' | 'newer') {
+    super(
+      reason === 'newer'
+        ? 'The saved data was written by a newer version of Tollab.'
+        : 'The saved data could not be read. A copy was kept.',
+    )
+    this.name = 'UnreadableDataError'
+  }
+}
+
 export type Result = { ok: true } | { ok: false; error: string }
 
 export interface Session {
@@ -49,6 +64,8 @@ export interface Session {
   switchProfile: (id: string) => void
   importProfile: (parsed: ParsedImport) => { profileId: string; name: string }
   buildExport: () => ExportFileV3
+  /** Safety copies of saved data that could not be read, for the user to download. */
+  unreadableCopies: () => UnreadableCopy[]
   /** Silently re-reads profiles, active id and active data from storage (post-sync). */
   refreshFromStorage: () => void
   flush: () => void
@@ -88,22 +105,36 @@ export function createSession(options: SessionOptions): Session {
     persist(() => saveActiveProfileId(storage, activeId!))
   }
 
-  let initialData = loadProfileData(storage, activeId)
-  if (initialData === null) {
-    // Distinguish "no data yet" from "data present but unreadable". Only the
-    // former may be filled with empty; overwriting an undecodable blob would
-    // destroy recoverable bytes, so we preserve them and surface the problem.
-    const corrupt = hasStoredProfile(storage, activeId)
-    initialData = createEmptyAppData(now().toISOString())
-    if (corrupt) {
-      onSaveError?.(
-        new Error('Stored data for the active profile is unreadable; leaving it untouched.'),
-      )
-    } else {
-      const data = initialData
-      persist(() => saveProfileData(storage, activeId!, data, data.lastModified))
+  // Saving is refused while the active profile holds bytes that must survive.
+  let saveBlock: UnreadableDataError | null = null
+
+  /**
+   * Reads a profile that is about to become active. Unreadable data opens as
+   * empty, so its bytes are either copied aside first (damaged) or protected
+   * from every later save (newer build, or no room for the copy).
+   */
+  const openProfile = (id: string): AppData => {
+    saveBlock = null
+    const stored = inspectProfile(storage, id)
+    if (stored.status === 'ok') return stored.data
+    const empty = createEmptyAppData(now().toISOString())
+    if (stored.status === 'missing') {
+      persist(() => saveProfileData(storage, id, empty, empty.lastModified))
+      return empty
     }
+    const error = new UnreadableDataError(stored.status)
+    const copied =
+      stored.status === 'damaged' &&
+      persist(() => {
+        keepUnreadableCopy(storage, id)
+        return true
+      })
+    if (!copied) saveBlock = error
+    onSaveError?.(error)
+    return empty
   }
+
+  const initialData = openProfile(activeId)
 
   const appStore = createAppStore(initialData, { now })
   const profilesStore = createProfilesStore({ profiles, activeProfileId: activeId })
@@ -119,6 +150,10 @@ export function createSession(options: SessionOptions): Session {
       pendingTimer = null
     }
     if (!dirty) return
+    if (saveBlock !== null) {
+      onSaveError?.(saveBlock)
+      return
+    }
     const { data } = appStore.getState()
     const id = profilesStore.getState().activeProfileId
     const ok = persist(() => {
@@ -148,6 +183,7 @@ export function createSession(options: SessionOptions): Session {
   }
 
   const activateProfile = (id: string, data: AppData) => {
+    dirty = false // whatever is still unsaved belongs to the previous profile
     profilesStore.getState().setActiveProfileId(id)
     persist(() => saveActiveProfileId(storage, id))
     setDataSilently(data)
@@ -183,6 +219,7 @@ export function createSession(options: SessionOptions): Session {
       saveProfiles(storage, nextProfiles)
       saveProfileData(storage, meta.id, data, data.lastModified)
     })
+    saveBlock = null
     activateProfile(meta.id, data)
     onDirty?.() // profile registry changed — let the sync engine push it
     return meta
@@ -236,6 +273,7 @@ export function createSession(options: SessionOptions): Session {
           saveProfiles(storage, [meta])
           saveProfileData(storage, meta.id, empty, empty.lastModified)
         })
+        saveBlock = null
         activateProfile(meta.id, empty)
         onDirty?.() // deletion must propagate (else another device re-broadcasts it)
         return
@@ -245,8 +283,7 @@ export function createSession(options: SessionOptions): Session {
       persist(() => saveProfiles(storage, remaining))
       if (profilesStore.getState().activeProfileId === id) {
         const next = remaining[0]!
-        const data = loadProfileData(storage, next.id) ?? createEmptyAppData(now().toISOString())
-        activateProfile(next.id, data)
+        activateProfile(next.id, openProfile(next.id))
       }
       onDirty?.() // deletion must propagate (else another device re-broadcasts it)
     },
@@ -255,8 +292,7 @@ export function createSession(options: SessionOptions): Session {
       if (!profilesStore.getState().profiles.some((p) => p.id === id)) return
       if (profilesStore.getState().activeProfileId === id) return
       writePending()
-      const data = loadProfileData(storage, id) ?? createEmptyAppData(now().toISOString())
-      activateProfile(id, data)
+      activateProfile(id, openProfile(id))
       onDirty?.() // active-profile change is part of the synced payload
     },
 
@@ -279,6 +315,8 @@ export function createSession(options: SessionOptions): Session {
       return buildExportFile(meta?.name ?? 'Profile', appStore.getState().data, now().toISOString())
     },
 
+    unreadableCopies: () => loadUnreadableCopies(storage),
+
     refreshFromStorage() {
       const nextProfiles = loadProfiles(storage)
       if (nextProfiles.length > 0) profilesStore.getState().setProfiles(nextProfiles)
@@ -290,8 +328,7 @@ export function createSession(options: SessionOptions): Session {
           : profilesStore.getState().activeProfileId
       profilesStore.getState().setActiveProfileId(nextActive)
 
-      const data = loadProfileData(storage, nextActive)
-      if (data !== null) setDataSilently(data)
+      setDataSilently(openProfile(nextActive))
     },
 
     flush: writePending,

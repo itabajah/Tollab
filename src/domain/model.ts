@@ -7,6 +7,24 @@ import { parseYmd } from '@/lib/dates'
  * state flow through these schemas; parsing fills defaults and validates.
  */
 
+/**
+ * Newest saved-data revision this build understands. Raise it whenever a saved
+ * field is added or changed, and write it as `dataVersion` next to `v`. A build
+ * that meets a higher number must not write, because it would strip the fields
+ * it doesn't know. A missing `dataVersion` means 3.
+ */
+export const SUPPORTED_DATA_VERSION = 3
+
+/** True when a stored, cloud or exported record was written by a newer build. */
+export function isFromNewerVersion(record: unknown): boolean {
+  if (typeof record !== 'object' || record === null) return false
+  const { v, version, dataVersion } = record as Record<string, unknown>
+  return (
+    [v, version].some((n) => typeof n === 'number' && n > 3) ||
+    (typeof dataVersion === 'number' && dataVersion > SUPPORTED_DATA_VERSION)
+  )
+}
+
 export const VALIDATION_LIMITS = {
   COURSE_NAME_MAX: 100,
   COURSE_NUMBER_MAX: 20,

@@ -24,7 +24,7 @@ const session = createSession({
   onDirty: () => syncController?.notifyLocalChange(),
   onSaveError: (error) => {
     console.error('[Tollab] Failed to save data', error)
-    notifySaveError()
+    notifySaveError(error)
   },
 })
 
