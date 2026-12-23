@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SettingsDialog } from './SettingsDialog'
 import { Providers } from '@/features/app/Providers'
+import { courseSchema } from '@/domain/model'
 import { createSession } from '@/store/session'
 import { createMemoryStorage } from '@/services/storage/localStore'
 
@@ -55,39 +56,42 @@ describe('SettingsDialog — Profile tab', () => {
 })
 
 describe('SettingsDialog — Appearance tab', () => {
-  it('shows apply/cancel only after a change, and applies course recoloring', async () => {
+  const colors = (session: ReturnType<typeof createSession>) =>
+    session.appStore.getState().data.semesters[0]!.courses.map((c) => c.color)
+
+  it('recolors the courses at once, and gives the old colors back', async () => {
     const user = userEvent.setup()
     const { session } = setup((s) => {
       const app = s.appStore.getState()
       app.addSemester('Spring 2026')
+      app.addCourse(courseSchema.parse({ id: 'a', name: 'Algebra', color: 'hsl(123, 45%, 50%)' }))
     })
     await user.click(screen.getByRole('tab', { name: 'Appearance' }))
-    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
-
-    await user.selectOptions(screen.getByLabelText('Course colors'), 'mono')
-    expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Apply' }))
-
+    await user.click(screen.getByRole('radio', { name: 'Gray' }))
     expect(session.appStore.getState().data.settings.colorTheme).toBe('mono')
+    expect(colors(session)).toEqual(['hsl(0, 0%, 50%)'])
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(session.appStore.getState().data.settings.colorTheme).toBe('colorful')
+    expect(colors(session)).toEqual(['hsl(123, 45%, 50%)'])
   })
 
-  it('cancel reverts the pending selection', async () => {
+  it('asks for a main color only for similar colors', async () => {
     const user = userEvent.setup()
     const { session } = setup()
     await user.click(screen.getByRole('tab', { name: 'Appearance' }))
-    await user.selectOptions(screen.getByLabelText('Course colors'), 'single')
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(session.appStore.getState().data.settings.colorTheme).toBe('colorful')
-    expect(screen.getByLabelText('Course colors')).toHaveValue('colorful')
+    expect(screen.queryByRole('group', { name: 'Main color' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Similar colors' }))
+    expect(screen.getByRole('radio', { name: 'Blue' })).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: 'Green' }))
+    expect(session.appStore.getState().data.settings.baseColorHue).toBe(110)
   })
 
-  it('shows the base hue slider only for the monochromatic scheme', async () => {
+  it('keeps a color picked with the slider of an older version', async () => {
     const user = userEvent.setup()
-    setup()
+    setup((s) => s.appStore.getState().applyColorTheme('single', 213))
     await user.click(screen.getByRole('tab', { name: 'Appearance' }))
-    expect(screen.queryByLabelText('Base hue')).not.toBeInTheDocument()
-    await user.selectOptions(screen.getByLabelText('Course colors'), 'single')
-    expect(screen.getByLabelText('Base hue')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Your color' })).toBeChecked()
   })
 })
 
