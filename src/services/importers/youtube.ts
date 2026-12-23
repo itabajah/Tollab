@@ -13,6 +13,8 @@ export interface PlaylistVideo {
 export interface ParsedPlaylist {
   title: string | null
   videos: PlaylistVideo[]
+  /** The playlist goes on, but the page only carries its first part (100 videos). */
+  truncated: boolean
 }
 
 const WATCH_URL_PREFIX = 'https://www.youtube.com/watch?v='
@@ -101,6 +103,26 @@ function videosFromInitialData(data: unknown): PlaylistVideo[] {
   return videos
 }
 
+/**
+ * YouTube puts the first 100 videos in the page and a "load more" item right
+ * after them. Other lists on the page have such items too, so only one that sits
+ * in the same list as the videos counts.
+ */
+function hasMoreVideos(node: unknown): boolean {
+  if (!node || typeof node !== 'object') return false
+  if (Array.isArray(node)) {
+    const has = (key: string) =>
+      node.some((item) => item && typeof item === 'object' && key in (item as object))
+    if (
+      has('continuationItemRenderer') &&
+      (has('playlistVideoRenderer') || has('lockupViewModel'))
+    ) {
+      return true
+    }
+  }
+  return Object.values(node).some(hasMoreVideos)
+}
+
 function videosFromWatchLinks(html: string): PlaylistVideo[] {
   const videos: PlaylistVideo[] = []
   const seenIds = new Set<string>()
@@ -146,5 +168,5 @@ export function parseYouTubePlaylistHtml(html: string): ParsedPlaylist {
   if (videos.length === 0) {
     videos = videosFromWatchLinks(html)
   }
-  return { title: extractTitle(html, data), videos }
+  return { title: extractTitle(html, data), videos, truncated: hasMoreVideos(data) }
 }

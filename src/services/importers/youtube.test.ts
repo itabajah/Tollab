@@ -215,6 +215,6 @@ describe('parseYouTubePlaylistHtml', () => {
   })
 
   it('returns null title and no videos for empty HTML', () => {
-    expect(parseYouTubePlaylistHtml('')).toEqual({ title: null, videos: [] })
+    expect(parseYouTubePlaylistHtml('')).toEqual({ title: null, videos: [], truncated: false })
   })
 })
