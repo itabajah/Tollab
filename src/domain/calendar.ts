@@ -1,4 +1,4 @@
-import type { Course, ScheduleSlot } from '@/domain/model'
+import type { Course, ScheduleSlot, Semester } from '@/domain/model'
 import type { Moed } from '@/domain/ids'
 import { hhmmToMinutes, parseYmd, weekRangeFor } from '@/lib/dates'
 
@@ -15,6 +15,37 @@ export interface GridConfig {
   startHour: number
   endHour: number
   visibleDays: number[]
+}
+
+/** End of a class in minutes from its own day's midnight; past 24:00 when it runs overnight. */
+function slotEndMinutes(slot: ScheduleSlot): number {
+  const end = hhmmToMinutes(slot.end)
+  return end < hhmmToMinutes(slot.start) ? end + 24 * 60 : end
+}
+
+/**
+ * The settings, widened to whatever this week holds. They describe the usual
+ * week; an evening or Saturday class outside them must not vanish silently.
+ */
+export function gridForWeek(semester: Semester, now: Date): GridConfig {
+  const { startHour, endHour, visibleDays } = semester.calendarSettings
+  const slots = semester.courses.flatMap((course) => course.schedule)
+  const everyDay: GridConfig = { startHour, endHour, visibleDays: [0, 1, 2, 3, 4, 5, 6] }
+  const eventDays = collectWeekEvents(semester.courses, now, everyDay).map((event) => event.day)
+  const hiddenDays = [...slots.map((slot) => slot.day), ...eventDays].filter(
+    (day) => !visibleDays.includes(day),
+  )
+  return {
+    startHour: Math.min(startHour, ...slots.map((s) => Math.floor(hhmmToMinutes(s.start) / 60))),
+    endHour: Math.min(
+      24,
+      Math.max(endHour, ...slots.map((s) => Math.ceil(slotEndMinutes(s) / 60))),
+    ),
+    visibleDays:
+      hiddenDays.length > 0
+        ? [...new Set([...visibleDays, ...hiddenDays])].sort((a, b) => a - b)
+        : visibleDays,
+  }
 }
 
 /** 5-minute grid resolution. */

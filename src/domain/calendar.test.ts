@@ -2,6 +2,7 @@ import {
   ROWS_PER_HOUR,
   collectWeekEvents,
   dayColumnIndex,
+  gridForWeek,
   gridRowCount,
   hasWeekEvents,
   hourLabels,
@@ -10,7 +11,7 @@ import {
   positionSlot,
   type GridConfig,
 } from './calendar'
-import { courseSchema, type Course } from './model'
+import { courseSchema, semesterSchema, type Course } from './model'
 
 const cfg: GridConfig = { startHour: 8, endHour: 20, visibleDays: [0, 1, 2, 3, 4, 5] }
 
@@ -72,6 +73,42 @@ describe('dayColumnIndex', () => {
     expect(dayColumnIndex(3, reordered)).toBe(0)
     expect(dayColumnIndex(0, reordered)).toBe(1)
     expect(dayColumnIndex(5, reordered)).toBe(2)
+  })
+})
+
+describe('gridForWeek', () => {
+  const semesterWith = (...courses: Course[]) =>
+    semesterSchema.parse({ id: 's1', name: 'Summer 2026', courses })
+
+  it('is the settings when everything fits them', () => {
+    const semester = semesterWith(
+      makeCourse({ schedule: [{ day: 3, start: '08:00', end: '20:00' }] }),
+    )
+    expect(gridForWeek(semester, wednesday(12, 0))).toEqual(cfg)
+  })
+
+  it('grows for evening, early and Saturday classes', () => {
+    const semester = semesterWith(
+      makeCourse({
+        schedule: [
+          { day: 1, start: '18:30', end: '21:30' },
+          { day: 6, start: '07:30', end: '09:00' },
+        ],
+      }),
+    )
+    expect(gridForWeek(semester, wednesday(12, 0))).toEqual({
+      startHour: 7,
+      endHour: 22,
+      visibleDays: [0, 1, 2, 3, 4, 5, 6],
+    })
+  })
+
+  it('shows a hidden day in the week something is due on it', () => {
+    const semester = semesterWith(
+      makeCourse({ homework: [{ id: 'h1', title: 'HW', dueDate: '2026-07-04' }] }),
+    )
+    expect(gridForWeek(semester, wednesday(12, 0)).visibleDays).toContain(6)
+    expect(gridForWeek(semester, new Date(2026, 6, 8)).visibleDays).not.toContain(6)
   })
 })
 

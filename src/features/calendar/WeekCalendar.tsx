@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   collectWeekEvents,
+  gridForWeek,
   gridRowCount,
   hourLabels,
   layoutWeek,
@@ -66,10 +67,8 @@ export function WeekCalendar({ now: nowProp }: { now?: Date }) {
     }
   }
 
-  const cfg: GridConfig =
-    singleDay && isMobile
-      ? { ...semester.calendarSettings, visibleDays: [now.getDay()] }
-      : semester.calendarSettings
+  const week = gridForWeek(semester, now)
+  const cfg: GridConfig = singleDay && isMobile ? { ...week, visibleDays: [now.getDay()] } : week
   const visibleDays = cfg.visibleDays
 
   const slots = layoutWeek(semester.courses, cfg)
