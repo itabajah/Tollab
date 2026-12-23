@@ -1,10 +1,5 @@
-import {
-  mergePayloads,
-  compareIso,
-  isEmptyProfile,
-  type CloudPayload,
-  type CloudProfile,
-} from './merge'
+import { mergePayloads, isEmptyProfile, type CloudPayload, type CloudProfile } from './merge'
+import { compareIso } from './merge3'
 import { appDataSchema, createEmptyAppData, type AppData } from './model'
 
 const NOW = new Date('2026-07-04T12:00:00Z')

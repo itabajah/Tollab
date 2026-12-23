@@ -77,6 +77,89 @@ describe('bootstrap', () => {
   })
 })
 
+describe('two tabs on the same storage', () => {
+  const twoTabs = () => {
+    const storage = createMemoryStorage()
+    const first = makeSession(storage)
+    first.appStore.getState().addSemester('Spring 2026')
+    first.appStore
+      .getState()
+      .addCourse(courseSchema.parse({ id: 'c1', name: 'Algo', color: 'hsl(0, 45%, 50%)' }))
+    first.flush()
+    return { storage, first, second: makeSession(storage) }
+  }
+  const titles = (s: Session) =>
+    s.appStore.getState().data.semesters[0]!.courses[0]!.homework.map((h) => h.title)
+
+  it('keeps edits made in both tabs, even if a tab never heard about the other', () => {
+    const { storage, first, second } = twoTabs()
+    first.appStore.getState().addHomework('c1', 'From tab 1', '')
+    first.flush()
+    second.appStore.getState().addHomework('c1', 'From tab 2', '')
+    second.flush()
+    expect(titles(second).sort()).toEqual(['From tab 1', 'From tab 2'])
+    expect(titles(makeSession(storage)).sort()).toEqual(['From tab 1', 'From tab 2'])
+  })
+
+  it('shows the other tab’s changes and keeps an unsaved edit', () => {
+    vi.useFakeTimers()
+    const { first, second } = twoTabs()
+    const onDirty = vi.fn()
+    second.appStore.getState().addHomework('c1', 'Unsaved', '')
+    first.appStore.getState().addHomework('c1', 'Saved', '')
+    first.flush()
+    second.syncFromOtherTab()
+    first.syncFromOtherTab()
+    expect(titles(second).sort()).toEqual(['Saved', 'Unsaved'])
+    expect(titles(first).sort()).toEqual(['Saved', 'Unsaved'])
+    expect(onDirty).not.toHaveBeenCalled()
+  })
+
+  it('stays on its own profile when the other tab switches or adds one', () => {
+    const { first, second } = twoTabs()
+    const active = second.profilesStore.getState().activeProfileId
+    first.createProfile('Work')
+    second.syncFromOtherTab()
+    expect(second.profilesStore.getState().activeProfileId).toBe(active)
+    second.createProfile('Third')
+    const names = second.profilesStore.getState().profiles.map((p) => p.name)
+    expect(names).toEqual(['Default Profile', 'Work', 'Third'])
+  })
+
+  it('does not bring back a profile the other tab deleted', () => {
+    vi.useFakeTimers()
+    const { storage, first, second } = twoTabs()
+    const doomed = second.profilesStore.getState().activeProfileId
+    first.createProfile('Work')
+    second.appStore.getState().addHomework('c1', 'Too late', '')
+    first.deleteProfile(doomed)
+    second.syncFromOtherTab()
+    expect(second.profilesStore.getState().profiles.map((p) => p.name)).toEqual(['Work'])
+    expect(second.appStore.getState().data.semesters).toEqual([])
+    expect(storage.getItem(profileKey(doomed))).toBeNull()
+  })
+
+  it('does not write over data a newer version saved in the other tab', () => {
+    const { storage, second } = twoTabs()
+    const id = second.profilesStore.getState().activeProfileId
+    storage.setItem(profileKey(id), '{"v":3,"dataVersion":99}')
+    second.appStore.getState().addHomework('c1', 'X', '')
+    second.flush()
+    expect(storage.getItem(profileKey(id))).toBe('{"v":3,"dataVersion":99}')
+  })
+
+  it('writes everything back after storage was cleared elsewhere', () => {
+    const { storage, second } = twoTabs()
+    const id = second.profilesStore.getState().activeProfileId
+    storage.removeItem(STORAGE_KEYS.PROFILES)
+    storage.removeItem(profileKey(id))
+    second.syncFromOtherTab()
+    second.appStore.getState().addHomework('c1', 'Still here', '')
+    second.flush()
+    expect(titles(makeSession(storage))).toEqual(['Still here'])
+  })
+})
+
 describe('unreadable saved data', () => {
   const setupWith = (raw: string) => {
     const storage = createMemoryStorage()

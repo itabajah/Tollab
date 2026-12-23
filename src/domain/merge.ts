@@ -1,4 +1,5 @@
 import type { AppData } from '@/domain/model'
+import { compareIso } from './merge3'
 
 /**
  * The framework-free cloud-merge core. Mirrors the legacy single-node-per-user
@@ -16,24 +17,6 @@ export interface CloudProfile {
 export interface CloudPayload {
   activeProfileId: string | null
   profiles: CloudProfile[]
-}
-
-/**
- * Orders two ISO timestamps the way the legacy sync did: a present value beats a
- * missing one, two missing/unparseable values compare equal, otherwise it is a
- * plain chronological comparison. Returns <0 when `a` is older, >0 when newer,
- * 0 when equal or indeterminate.
- */
-export function compareIso(a: string | null, b: string | null): number {
-  if (!a && !b) return 0
-  if (!a) return -1
-  if (!b) return 1
-  const at = Date.parse(a)
-  const bt = Date.parse(b)
-  if (Number.isNaN(at) && Number.isNaN(bt)) return 0
-  if (Number.isNaN(at)) return -1
-  if (Number.isNaN(bt)) return 1
-  return at - bt
 }
 
 /**

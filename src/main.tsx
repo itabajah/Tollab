@@ -51,6 +51,11 @@ const flushAll = () => {
 window.addEventListener('beforeunload', flushAll)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) flushAll()
+  else session.syncFromOtherTab() // a frozen tab misses storage events
+})
+// Fired only for changes made by other tabs.
+window.addEventListener('storage', (event) => {
+  if (event.key === null || event.key.startsWith('tollab:v3:')) session.syncFromOtherTab()
 })
 
 createRoot(document.getElementById('root')!).render(
