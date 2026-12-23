@@ -274,7 +274,8 @@ export function FetchDataTab() {
           <p className="mb-2 text-xs text-ink-faint">
             Fills missing points, lecturer, faculty, syllabus, and exam dates from the public
             Technion catalog — existing values are never overwritten. This runs automatically after
-            a Cheesefork fetch; use it to re-check later (e.g. once exam dates are published).
+            a Cheesefork fetch; use it to re-check later (e.g. once exam dates are published). Exam
+            dates need a semester name with a season and a year, like “Spring 2026”.
           </p>
           <Button variant="secondary" loading={busy} onClick={() => void fetchCatalog()}>
             Fetch Course Data

@@ -3,8 +3,10 @@ import lastSemestersRaw from './__fixtures__/last-semesters.json?raw'
 import { courseSchema, type Course } from '@/domain/model'
 import {
   TECHNION_SAP_BASE_URL,
+  catalogTermOf,
   catalogUrls,
   enrichCourse,
+  findCatalogEntry,
   matchCatalogEntry,
   parseCatalog,
   parseLastSemesters,
@@ -169,6 +171,48 @@ describe('matchCatalogEntry', () => {
   it('returns null when nothing matches or the catalog is empty', () => {
     expect(matchCatalogEntry(catalog, { number: '999999', name: 'מקצוע עלום' })).toBeNull()
     expect(matchCatalogEntry(new Map(), { number: '02340247', name: 'אלגוריתמים 1' })).toBeNull()
+  })
+})
+
+describe('exam values with several lines', () => {
+  const moedA = (value: string) =>
+    parseCatalog([{ 'מספר מקצוע': '1', 'מועד א': value }]).get('1')?.moedA
+
+  it('skips a sitting that is only for some students when there is another', () => {
+    expect(moedA('11-02-2027 (עבור סטודנטים בינ"ל בלבד)\n18-02-2027')).toBe('2027-02-18')
+    expect(moedA('18-02-2027\n11-02-2027 (עבור סטודנטים בינ"ל בלבד)')).toBe('2027-02-18')
+  })
+
+  it('uses a restricted sitting when it is the only one', () => {
+    expect(moedA('02-02-2027 (עבור סטודנטים בינ"ל בלבד)')).toBe('2027-02-02')
+  })
+})
+
+describe('catalogTermOf', () => {
+  it.each([
+    ['Winter 2025-2026', 2025, 200],
+    ['Spring 2026', 2025, 201],
+    ['קיץ 2026', 2025, 202],
+  ])('files %s under %i-%i', (name, year, semester) => {
+    expect(catalogTermOf(name)).toEqual({ year, semester })
+  })
+
+  it('knows no file for a name without a season or a year', () => {
+    expect(catalogTermOf('Exchange 2026')).toBeNull()
+    expect(catalogTermOf('Spring')).toBeNull()
+  })
+})
+
+describe('findCatalogEntry', () => {
+  it('leaves a name unmatched when its own semester has it twice', () => {
+    const twice = parseCatalog([
+      { 'מספר מקצוע': '01040823', 'שם מקצוע': 'מערכות הפעלה' },
+      { 'מספר מקצוע': '02340123', 'שם מקצוע': 'מערכות הפעלה' },
+    ])
+    const once = parseCatalog([{ 'מספר מקצוע': '02340123', 'שם מקצוע': 'מערכות הפעלה' }])
+    const course = { number: '', name: 'מערכות הפעלה' }
+    expect(findCatalogEntry({ term: twice, others: once }, course)).toBeNull()
+    expect(findCatalogEntry({ term: once, others: twice }, course)?.number).toBe('02340123')
   })
 })
 

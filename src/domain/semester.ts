@@ -12,12 +12,18 @@ export function extractYear(name: string): number {
   return match ? Number(match[0]) : 0
 }
 
-export function seasonValue(name: string): number {
+export function seasonOf(name: string): Season | null {
   const lower = name.toLowerCase()
-  if (lower.includes('spring') || lower.includes('אביב')) return 1
-  if (lower.includes('summer') || lower.includes('קיץ')) return 2
-  if (lower.includes('winter') || lower.includes('חורף')) return 3
-  return 0
+  if (lower.includes('spring') || lower.includes('אביב')) return 'Spring'
+  if (lower.includes('summer') || lower.includes('קיץ')) return 'Summer'
+  if (lower.includes('winter') || lower.includes('חורף')) return 'Winter'
+  return null
+}
+
+/** Chronological rank within a year number (1-3), or 0 for a name without a season. */
+export function seasonValue(name: string): number {
+  const season = seasonOf(name)
+  return season === null ? 0 : SEASON_ORDER.indexOf(season) + 1
 }
 
 export function compareSemesters(a: { name: string }, b: { name: string }): number {

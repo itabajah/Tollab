@@ -5,12 +5,16 @@ import { parseIcs } from './ics'
 import { applyImportedCourses, type ImportReport } from './applyImport'
 import {
   TECHNION_SAP_BASE_URL,
+  catalogTermOf,
   catalogUrls,
   enrichCourse,
+  findCatalogEntry,
   matchCatalogEntry,
   parseCatalog,
   parseLastSemesters,
   type CatalogEntry,
+  type CatalogSemesterRef,
+  type SemesterCatalogs,
 } from './catalog'
 
 /**
@@ -30,8 +34,8 @@ export interface IcsImportOptions {
    * courses — points, lecturer, faculty, syllabus, exam dates — in one step.
    */
   enrich?: boolean
-  /** A pre-fetched catalog to enrich from, so a batch downloads it only once. */
-  catalog?: Map<string, CatalogEntry>
+  /** Shared by a batch, so it downloads each catalog file only once. */
+  catalog?: CatalogSource
   /** Batch only: called as each semester is processed, so the UI can show real progress. */
   onProgress?: (progress: BatchProgress) => void
 }
@@ -110,14 +114,8 @@ export async function runBatchIcsImport(
     throw new BatchIcsError('The start semester is after the end semester.')
   }
 
-  // Download the (large) Technion catalog once and reuse it for every semester in
-  // the range, rather than re-fetching it per import. Best-effort: a failure
-  // yields an empty catalog and the schedules still import un-enriched.
   options.onProgress?.({ completed: 0, total: range.length, current: 'Preparing…' })
-  const catalog =
-    options.enrich === false
-      ? new Map<string, CatalogEntry>()
-      : await fetchTechnionCatalog(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {})
+  const catalog = createCatalogSource(options)
 
   let current = data
   const imported: BatchIcsResult['imported'] = []
@@ -187,10 +185,12 @@ export async function runIcsImport(
     return { ...applied, enrichedCount: 0 }
   }
 
-  const catalog =
-    options.catalog ??
-    (await fetchTechnionCatalog(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}))
-  const enriched = enrichSemesterCourses(applied.data, applied.semesterId, catalog, options.nowIso)
+  const enriched = await enrichFromSource(
+    applied.data,
+    applied.semesterId,
+    options.catalog ?? createCatalogSource(options),
+    options.nowIso,
+  )
   return {
     data: enriched.data,
     report: applied.report,
@@ -223,52 +223,84 @@ async function fetchJson(fetchImpl: typeof fetch, url: string): Promise<unknown 
   }
 }
 
-/**
- * Fetches and merges the public Technion SAP catalog into one map keyed by
- * digit-stripped course number. Reads `last_semesters.json` (a direct fetch — no
- * proxy needed; GitHub raw sends permissive CORS) then every listed semester's
- * course file, first entry winning on collision. Every failure degrades to a
- * smaller/empty map rather than throwing, so enrichment is always best-effort.
- */
-export async function fetchTechnionCatalog(
-  options: CatalogFetchOptions = {},
-): Promise<Map<string, CatalogEntry>> {
-  const fetchImpl = options.fetchImpl ?? fetch
-  const baseUrl = options.baseUrl ?? TECHNION_SAP_BASE_URL
+type Catalog = ReadonlyMap<string, CatalogEntry>
 
-  const catalog = new Map<string, CatalogEntry>()
-  const lastRaw = await fetchJson(fetchImpl, catalogUrls(baseUrl, 0, 0).lastSemesters)
-  for (const ref of parseLastSemesters(lastRaw)) {
-    const url = catalogUrls(baseUrl, ref.year, ref.semester).courses
-    const raw = await fetchJson(fetchImpl, url)
-    if (!raw) continue
-    for (const [number, entry] of parseCatalog(raw)) {
-      if (!catalog.has(number)) catalog.set(number, entry)
-    }
-  }
-  return catalog
+export interface CatalogSource {
+  /** One semester's own courses; empty when the Technion has no file for it. */
+  term: (ref: CatalogSemesterRef) => Promise<Catalog>
+  /** The latest semesters together, the newest entry winning. */
+  recent: () => Promise<Catalog>
 }
 
 /**
- * Pure: fills the empty fields of one semester's courses from an already-fetched
- * catalog, never overwriting existing values. A no-op (semester missing, empty
+ * The public Technion SAP catalog, one file per semester (a direct fetch — no
+ * proxy needed; GitHub raw sends permissive CORS). Files are large, so each is
+ * downloaded when first needed and kept. Every failure degrades to a smaller or
+ * empty catalog rather than throwing, so enrichment is always best-effort.
+ */
+export function createCatalogSource(options: CatalogFetchOptions = {}): CatalogSource {
+  const fetchImpl = options.fetchImpl ?? fetch
+  const baseUrl = options.baseUrl ?? TECHNION_SAP_BASE_URL
+  const files = new Map<string, Promise<Catalog>>()
+  let merged: Promise<Catalog> | null = null
+
+  const term = (ref: CatalogSemesterRef): Promise<Catalog> => {
+    const url = catalogUrls(baseUrl, ref.year, ref.semester).courses
+    const file = files.get(url) ?? fetchJson(fetchImpl, url).then(parseCatalog)
+    files.set(url, file)
+    return file
+  }
+
+  const loadRecent = async (): Promise<Catalog> => {
+    const catalog = new Map<string, CatalogEntry>()
+    const listed = await fetchJson(fetchImpl, catalogUrls(baseUrl, 0, 0).lastSemesters)
+    for (const ref of parseLastSemesters(listed)) {
+      for (const [number, entry] of await term(ref)) {
+        if (!catalog.has(number)) catalog.set(number, entry)
+      }
+    }
+    return catalog
+  }
+
+  return { term, recent: () => (merged ??= loadRecent()) }
+}
+
+/** Fetches what the semester's courses need from the catalog and fills it in. */
+async function enrichFromSource(
+  data: AppData,
+  semesterId: string,
+  source: CatalogSource,
+  nowIso: string,
+): Promise<CatalogEnrichResult> {
+  const semester = data.semesters.find((s) => s.id === semesterId)
+  if (!semester) return { data, updatedCount: 0 }
+  const ref = catalogTermOf(semester.name)
+  const term: Catalog = ref ? await source.term(ref) : new Map()
+  const complete = semester.courses.every((course) => matchCatalogEntry(term, course))
+  const others: Catalog = complete ? new Map() : await source.recent()
+  return enrichSemesterCourses(data, semesterId, { term, others }, nowIso)
+}
+
+/**
+ * Pure: fills the empty fields of one semester's courses from already-fetched
+ * catalogs, never overwriting existing values. A no-op (semester missing, empty
  * catalog, or every match already populated) returns `data` by reference and
  * leaves `lastModified` untouched, so `reconcileImport` can detect the no-change.
  */
 export function enrichSemesterCourses(
   data: AppData,
   semesterId: string,
-  catalog: Map<string, CatalogEntry>,
+  catalogs: SemesterCatalogs,
   nowIso: string,
 ): CatalogEnrichResult {
   const semesterIndex = data.semesters.findIndex((s) => s.id === semesterId)
-  if (semesterIndex === -1 || catalog.size === 0) return { data, updatedCount: 0 }
+  if (semesterIndex === -1) return { data, updatedCount: 0 }
 
   let updatedCount = 0
   const nextSemesters = data.semesters.map((semester, index) => {
     if (index !== semesterIndex) return semester
     const nextCourses = semester.courses.map((course) => {
-      const entry = matchCatalogEntry(catalog, course)
+      const entry = findCatalogEntry(catalogs, course)
       if (!entry) return course
       const enriched = enrichCourse(course, entry)
       if (enriched !== course) updatedCount++
@@ -298,9 +330,5 @@ export async function runCatalogEnrichment(
   // Skip the (large) catalog download entirely when the semester isn't present.
   if (!data.semesters.some((s) => s.id === semesterId)) return { data, updatedCount: 0 }
 
-  const catalog = await fetchTechnionCatalog({
-    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
-    ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
-  })
-  return enrichSemesterCourses(data, semesterId, catalog, options.nowIso)
+  return enrichFromSource(data, semesterId, createCatalogSource(options), options.nowIso)
 }
