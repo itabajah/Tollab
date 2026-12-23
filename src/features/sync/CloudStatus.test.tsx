@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CloudStatus } from './CloudStatus'
 import { SyncProvider } from '@/hooks/syncContext'
 import { ToastProvider } from '@/components/ui/Toast'
+import { ConfirmProvider } from '@/components/ui/ConfirmProvider'
 import { createSyncController } from '@/store/syncController'
 import { createSession } from '@/store/session'
 import { createFakeBackend } from '@/services/sync/fakeBackend'
@@ -36,9 +37,11 @@ function makeFakeAuth() {
 function renderWithController(controller: ReturnType<typeof createSyncController> | null) {
   return render(
     <ToastProvider>
-      <SyncProvider controller={controller}>
-        <CloudStatus />
-      </SyncProvider>
+      <ConfirmProvider>
+        <SyncProvider controller={controller}>
+          <CloudStatus />
+        </SyncProvider>
+      </ConfirmProvider>
     </ToastProvider>,
   )
 }
@@ -114,5 +117,27 @@ describe('CloudStatus', () => {
     await user.click(screen.getByRole('button', { name: /sign in with google/i }))
     await user.click(await screen.findByRole('button', { name: 'Disconnect' }))
     expect(await screen.findByText(/couldn.t sign out/i)).toBeInTheDocument()
+  })
+
+  it('explains why sync is paused and what to do', async () => {
+    const user = userEvent.setup()
+    const controller = makeController()
+    renderWithController(controller)
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    act(() => controller.store.getState().setStatus('outdated'))
+    expect(screen.getByText(/reload this page/i)).toBeInTheDocument()
+  })
+
+  it('replaces an unreadable cloud copy only after asking', async () => {
+    const user = userEvent.setup()
+    const controller = makeController()
+    const replaceCloud = vi.spyOn(controller, 'replaceCloud')
+    renderWithController(controller)
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    act(() => controller.store.getState().setStatus('unreadable'))
+    await user.click(screen.getByRole('button', { name: /replace cloud copy/i }))
+    expect(replaceCloud).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Replace' }))
+    expect(replaceCloud).toHaveBeenCalledTimes(1)
   })
 })

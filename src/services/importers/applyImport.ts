@@ -1,196 +1,375 @@
-/**
- * Applies parsed Cheesefork/ICS courses to AppData — port of the legacy
- * import-export.js processImportedData. Pure: returns a new AppData plus a
- * report of what was created or updated; the input is never mutated.
- */
-
 import {
   courseSchema,
+  semesterSchema,
+  VALIDATION_LIMITS,
   type AppData,
   type Course,
+  type ExamDates,
+  type ScheduleSlot,
   type Semester,
   type Settings,
 } from '@/domain/model'
+import { withExamDates } from '@/domain/course'
 import { newId } from '@/domain/ids'
 import { nextCourseColor } from '@/domain/colors'
-import { createSemester } from '@/domain/semester'
-import { translateSemesterName, type ImportedCourse, type ImportedSchedule } from './ics'
-
-export interface ImportReport {
-  createdSemester: boolean
-  createdCourses: string[]
-  updatedCourses: string[]
-}
-
-/** "234247 - אלגוריתמים 1" → number "234247", name "אלגוריתמים 1". */
-const NUMBER_PREFIX_RE = /^(\d{6,8})\s*[-–]\s*(.+)/
-
-/** Mirrors legacy findExistingCourse: number match first, then name substring. */
-function findExistingCourse(
-  courses: readonly Course[],
-  imported: ImportedCourse,
-): Course | undefined {
-  if (imported.number) {
-    const byNumber = courses.find(
-      (c) => c.name.includes(imported.number) || c.number === imported.number,
-    )
-    if (byNumber) return byNumber
-  }
-  if (!imported.name) return undefined
-  return courses.find((c) => c.name.includes(imported.name) || c.name === imported.name)
-}
-
-function isDuplicateSlot(
-  schedule: readonly { day: number; start: string; end: string }[],
-  slot: ImportedSchedule,
-): boolean {
-  return schedule.some((s) => s.day === slot.day && s.start === slot.start && s.end === slot.end)
-}
+import { createSemester, semesterTerm } from '@/domain/semester'
+import { deepEqual } from '@/lib/deepEqual'
+import type { CatalogEntry } from './catalog'
+import { isSameCourse } from './courseIdentity'
+import type { ImportedClass } from './ics'
+import type { ImportedCourse, ImportedSemester } from './readImport'
 
 /**
- * Fills empty exam dates and appends missing schedule slots. Returns the
- * merged copy, or null when nothing changed.
+ * The writing half of an import, and its preview. applyImport is pure: the
+ * preview runs it on the data on screen and shows the report, and saving runs it
+ * again on whatever the data is by then, so both always agree on the rules.
  */
-function mergeImportedCourse(course: Course, imported: ImportedCourse): Course | null {
-  let changed = false
 
-  const exams = { ...course.exams }
-  if (!exams.moedA && imported.exams.moedA) {
-    exams.moedA = imported.exams.moedA
-    changed = true
-  }
-  if (!exams.moedB && imported.exams.moedB) {
-    exams.moedB = imported.exams.moedB
-    changed = true
-  }
-
-  const schedule = [...course.schedule]
-  for (const slot of imported.schedule) {
-    if (!isDuplicateSlot(schedule, slot)) {
-      schedule.push({ ...slot })
-      changed = true
-    }
-  }
-
-  return changed ? { ...course, exams, schedule } : null
+/** What the user decided in the preview. Everything has a safe default. */
+export interface ImportChoices {
+  /** Whether to import a course, by course key. Default: whether it looks like a course. */
+  include?: Readonly<Record<string, boolean>>
+  /** The catalog number of a course whose name several courses share, by course key. */
+  numbers?: Readonly<Record<string, string>>
+  /** Answers to the questions in the report, by question id. */
+  answers?: Readonly<Record<string, boolean>>
 }
 
-function createImportedCourse(
-  imported: ImportedCourse,
-  existingColors: string[],
-  settings: Settings,
-): Course {
-  let number = imported.number
-  let name = imported.name
-
-  if (!number) {
-    const parts = NUMBER_PREFIX_RE.exec(name)
-    if (parts?.[1] && parts[2]) {
-      number = parts[1]
-      name = parts[2]
+export type ImportQuestion =
+  /** A saved class the import doesn't have, and that the user may have typed in. */
+  | { id: string; kind: 'removeClass'; answer: boolean; slot: ScheduleSlot }
+  /** The saved exam date differs from the published one. */
+  | {
+      id: string
+      kind: 'moveExam'
+      answer: boolean
+      moed: 'A' | 'B'
+      from: string
+      to: string
     }
-  }
 
-  return courseSchema.parse({
-    id: newId(),
-    name,
-    color: nextCourseColor(existingColors, settings),
-    number,
-    lecturer: imported.lecturers.join(', '),
-    location: imported.locations.join(', '),
-    schedule: imported.schedule,
-    exams: imported.exams,
-  })
+export interface CourseReport {
+  key: string
+  name: string
+  /** '' while it is unknown. */
+  number: string
+  status: 'new' | 'updated' | 'unchanged' | 'skipped'
+  addedClasses: ScheduleSlot[]
+  /** Classes whose day, time or place changed. */
+  changedClasses: Array<{ from: ScheduleSlot; to: ScheduleSlot }>
+  removedClasses: ScheduleSlot[]
+  /** Exam dates filled in where there were none. */
+  addedExams: Array<{ moed: 'A' | 'B'; date: string }>
+  questions: ImportQuestion[]
+  /** The courses that share its name, while it isn't known which one it is. */
+  candidates: Array<{ number: string; name: string; faculty: string }>
 }
 
-/**
- * Imports courses into the semester named `semesterName` (Hebrew season names
- * are translated first, matching legacy; lookup is case-insensitive and the
- * semester is created when missing). Existing courses — matched by number or
- * name substring — get empty exam dates filled and missing schedule slots
- * added; the rest are created with the next palette color and schema
- * defaults. `lastModified` is set to `nowIso`.
- */
-export function applyImportedCourses(
-  data: AppData,
-  semesterName: string,
-  imported: ImportedCourse[],
-  nowIso: string,
-): { data: AppData; report: ImportReport; semesterId: string } {
-  const targetName = translateSemesterName(semesterName)
-  const existing = data.semesters.find((s) => s.name.toLowerCase() === targetName.toLowerCase())
-  const semester = existing ?? createSemester(targetName, newId())
+export interface SemesterReport {
+  semesterId: string
+  name: string
+  created: boolean
+  datesChanged: boolean
+  courses: CourseReport[]
+}
 
-  const courses = [...semester.courses]
-  const createdCourses: string[] = []
-  const updatedCourses: string[] = []
+const MOEDS = ['A', 'B'] as const
 
-  for (const importedCourse of imported) {
-    const match = findExistingCourse(courses, importedCourse)
-    if (match) {
-      const merged = mergeImportedCourse(match, importedCourse)
-      if (merged) {
-        courses[courses.indexOf(match)] = merged
-        updatedCourses.push(merged.name)
+/** Joins as many whole entries as fit; a big course can list dozens of lecturers. */
+function joinWhole(entries: readonly string[], max: number): string {
+  return [...new Set(entries.filter(Boolean))].reduce((text, entry) => {
+    const next = text ? `${text}, ${entry}` : entry
+    return next.length <= max || !text ? next : text
+  }, '')
+}
+
+const sameTime = (a: ImportedClass, b: ImportedClass) =>
+  a.day === b.day && a.start === b.start && a.end === b.end
+
+const sameLesson = (a: ImportedClass, b: ImportedClass) =>
+  a.type === b.type && a.number === b.number && a.title === b.title
+
+/** The same on every device, so two that import the same file end up with one class. */
+const importedId = (c: ImportedClass) =>
+  [c.type === 'other' ? c.title || c.type : c.type, c.number || `${c.day}-${c.start}`].join('-')
+
+interface ClassChanges {
+  schedule: ScheduleSlot[]
+  added: ScheduleSlot[]
+  changed: Array<{ from: ScheduleSlot; to: ScheduleSlot }>
+  removed: ScheduleSlot[]
+  /** Classes the user may have added, that the import doesn't have. */
+  unlisted: ScheduleSlot[]
+}
+
+function mergeClasses(saved: readonly ScheduleSlot[], imported: ImportedClass[]): ClassChanges {
+  // An exam can be all a file knows about a course; that says nothing of its classes.
+  if (imported.length === 0) {
+    return { schedule: [...saved], added: [], changed: [], removed: [], unlisted: [] }
+  }
+  const left = new Set(saved)
+  const pairs = new Map<ScheduleSlot, ImportedClass>()
+  const unmatched = new Set(imported)
+  /** Pairs up what fits best first, each class once. */
+  const pair = (fits: (slot: ScheduleSlot, c: ImportedClass) => boolean) => {
+    for (const c of unmatched) {
+      const slot = [...left].find((s) => fits(s, c))
+      if (!slot) continue
+      pairs.set(slot, c)
+      left.delete(slot)
+      unmatched.delete(c)
+    }
+  }
+  pair((slot, c) => sameTime(slot, c) && sameLesson(slot, c))
+  // Saved before class types existed, or typed in by hand.
+  pair((slot, c) => sameTime(slot, c) && slot.type === 'other' && !slot.title)
+  pair((slot, c) => sameTime(slot, c) && slot.source === 'manual')
+  // Moved to another time, or another group took the same time.
+  pair((slot, c) => slot.source === 'import' && c.number !== '' && sameLesson(slot, c))
+  pair((slot, c) => slot.source === 'import' && sameTime(slot, c))
+
+  const changed: ClassChanges['changed'] = []
+  const removed: ScheduleSlot[] = []
+  const unlisted: ScheduleSlot[] = []
+  const schedule = saved.flatMap((slot) => {
+    const c = pairs.get(slot)
+    if (c) {
+      const next: ScheduleSlot = {
+        ...slot,
+        ...c,
+        room: c.room || slot.room,
+        lecturer: c.lecturer || slot.lecturer,
+        source: 'import',
       }
-    } else {
-      const course = createImportedCourse(
-        importedCourse,
-        courses.map((c) => c.color),
-        data.settings,
-      )
-      courses.push(course)
-      createdCourses.push(course.name)
+      if (!sameTime(slot, next) || (slot.room && slot.room !== next.room)) {
+        changed.push({ from: slot, to: next })
+      }
+      return [next]
+    }
+    if (slot.source === 'import') {
+      removed.push(slot)
+      return []
+    }
+    unlisted.push(slot)
+    return [slot]
+  })
+  const added = [...unmatched].map((c): ScheduleSlot => ({
+    ...c,
+    id: importedId(c),
+    group: '',
+    source: 'import',
+  }))
+  return { schedule: [...schedule, ...added], added, changed, removed, unlisted }
+}
+
+/** The published exam dates: the catalog's own, else what the calendar says. */
+function publishedExams(imported: ImportedCourse, entry: CatalogEntry | undefined): ExamDates {
+  const exams = { ...imported.exams }
+  for (const moed of MOEDS) {
+    if (!entry?.exams[`moed${moed}`]) continue
+    exams[`moed${moed}`] = entry.exams[`moed${moed}`]
+    exams[`moed${moed}Start`] = entry.exams[`moed${moed}Start`]
+    exams[`moed${moed}End`] = entry.exams[`moed${moed}End`]
+  }
+  return exams
+}
+
+/** Which catalog course it is, or undefined while that is open. */
+function chooseEntry(
+  imported: ImportedCourse,
+  semester: Semester,
+  choices: ImportChoices,
+): CatalogEntry | undefined {
+  if (imported.matches.length < 2) return imported.matches[0]
+  const chosen = choices.numbers?.[imported.key]
+  return (
+    imported.matches.find((entry) => entry.number === chosen) ??
+    // A course that is already saved with its number answers the question.
+    imported.matches.find((entry) =>
+      semester.courses.some((c) => c.number && isSameCourse(c, entry)),
+    )
+  )
+}
+
+function applyCourse(
+  imported: ImportedCourse,
+  semester: Semester,
+  settings: Settings,
+  choices: ImportChoices,
+): { report: CourseReport; course: Course | null } {
+  const entry = chooseEntry(imported, semester, choices)
+  const number = imported.number || entry?.number || ''
+  const report: CourseReport = {
+    key: imported.key,
+    name: imported.name,
+    number,
+    status: 'skipped',
+    addedClasses: [],
+    changedClasses: [],
+    removedClasses: [],
+    addedExams: [],
+    questions: [],
+    candidates:
+      imported.matches.length > 1 && (!entry || choices.numbers?.[imported.key])
+        ? imported.matches.map(({ number, name, faculty }) => ({ number, name, faculty }))
+        : [],
+  }
+  if (!(choices.include?.[imported.key] ?? imported.isCourse)) return { report, course: null }
+
+  const saved =
+    semester.courses.find((c) => c.id === imported.key) ??
+    semester.courses.find((c) => isSameCourse(c, { number, name: imported.name }))
+  const lectures = imported.classes.filter((c) => c.type === 'lecture')
+  const lecturers = (lectures.length > 0 ? lectures : imported.classes).map((c) => c.lecturer)
+  const rooms = new Set(imported.classes.map((c) => c.room))
+  const base: Course =
+    saved ??
+    courseSchema.parse({
+      id: newId(),
+      name: imported.name,
+      color: nextCourseColor(
+        semester.courses.map((c) => c.color),
+        settings,
+      ),
+      lecturer: joinWhole(lecturers, VALIDATION_LIMITS.COURSE_DETAIL_MAX),
+      // Each class has its own room; the course has one only when they agree.
+      location: rooms.size === 1 ? [...rooms][0] : '',
+    })
+
+  const classes = mergeClasses(base.schedule, imported.classes)
+  const ask = (question: ImportQuestion): boolean => {
+    const answer = choices.answers?.[question.id] ?? question.answer
+    report.questions.push({ ...question, answer })
+    return answer
+  }
+  const dropped = classes.unlisted.filter((slot) =>
+    ask({ id: `${base.id}:${slot.id}`, kind: 'removeClass', answer: false, slot }),
+  )
+
+  const published = publishedExams(imported, entry)
+  let exams = base.exams
+  for (const moed of MOEDS) {
+    const key = `moed${moed}` as const
+    const [from, to] = [exams[key], published[key]]
+    if (!to) continue
+    if (!from) report.addedExams.push({ moed, date: to })
+    else if (
+      from !== to &&
+      !ask({ id: `${base.id}:${key}:${to}`, kind: 'moveExam', answer: true, moed, from, to })
+    ) {
+      continue
+    }
+    exams = {
+      ...withExamDates(exams, { ...exams, [key]: to }),
+      ...(published[`${key}Start`] && {
+        [`${key}Start`]: published[`${key}Start`],
+        [`${key}End`]: published[`${key}End`],
+      }),
     }
   }
 
-  // A re-import into an existing semester that created/updated nothing must
-  // return the input `data` by reference (like runCatalogEnrichment does on a
-  // no-op). Otherwise a fresh semester clone defeats reconcileImport's identity
-  // check and a zero-change import silently reverts an edit that synced in while
-  // the fetch was in flight. A brand-new semester is always a real change.
-  if (existing && createdCourses.length === 0 && updatedCourses.length === 0) {
-    return {
-      data,
-      report: { createdSemester: false, createdCourses, updatedCourses },
-      semesterId: existing.id,
-    }
-  }
+  const course = courseSchema.parse({
+    ...base,
+    number: base.number || number,
+    points: base.points || entry?.points || '',
+    lecturer: base.lecturer || entry?.lecturer || '',
+    faculty: base.faculty || entry?.faculty || '',
+    syllabus: base.syllabus || entry?.syllabus || '',
+    exams,
+    schedule: classes.schedule.filter((slot) => !dropped.includes(slot)),
+  })
+  report.name = course.name
+  report.number = course.number
+  report.addedClasses = classes.added
+  report.changedClasses = classes.changed
+  report.removedClasses = [...classes.removed, ...dropped]
+  report.status = !saved ? 'new' : deepEqual(course, saved) ? 'unchanged' : 'updated'
+  return { report, course: report.status === 'unchanged' ? null : course }
+}
 
-  const nextSemester: Semester = { ...semester, courses }
-  const semesters = existing
-    ? data.semesters.map((s) => (s.id === existing.id ? nextSemester : s))
-    : [...data.semesters, nextSemester]
+/** The saved semester an import belongs to: the same term, else the same name. */
+export function findTargetSemester(
+  data: AppData,
+  imported: Pick<ImportedSemester, 'name' | 'term'>,
+): Semester | undefined {
+  const name = imported.name.toLowerCase()
+  return (
+    data.semesters.find((s) => s.name.toLowerCase() === name) ??
+    data.semesters.find((s) => imported.term !== '' && semesterTerm(s) === imported.term)
+  )
+}
 
-  return {
-    data: { ...data, semesters, lastModified: nowIso },
-    report: { createdSemester: !existing, createdCourses, updatedCourses },
-    semesterId: semester.id,
-  }
+function withDates(semester: Semester, { dates, datesAreOfficial, term }: ImportedSemester) {
+  const known = semester.startDate !== '' || semester.endDate !== ''
+  // The user can send a file to a semester it wasn't made for; its dates don't belong there.
+  const own = semesterTerm(semester)
+  if (own !== null && own !== term) return semester
+  const next = dates && (datesAreOfficial || !known) ? { ...semester, ...dates } : semester
+  return semesterSchema.parse({ ...next, term: semester.term || term })
 }
 
 /**
- * Re-applies the result of an import onto the latest store data.
- *
- * A fetch (ICS / catalog / batch) can take seconds, during which a cloud-sync
- * update may land locally. Replacing the store wholesale with a result derived
- * from a pre-fetch snapshot would silently clobber that concurrent change. Since
- * an import only ever produces new `semesters` (it never touches settings, and
- * untouched semesters keep their reference), we overlay exactly the semesters the
- * import created or changed onto `fresh` by id — preserving every other semester,
- * plus settings and selection, that may have changed while the fetch was in
- * flight. (A concurrent edit to the *same* semester being imported is still
- * resolved last-write-wins in the import's favor — an inherent conflict.)
+ * Puts one imported semester into the data. Returns the same `data` object when
+ * nothing changes. Details the user filled in are never overwritten; classes an
+ * earlier import made follow the new schedule.
  */
-export function reconcileImport(fresh: AppData, snapshot: AppData, imported: AppData): AppData {
-  const snapshotById = new Map(snapshot.semesters.map((s) => [s.id, s]))
-  const changed = imported.semesters.filter((s) => snapshotById.get(s.id) !== s)
-  if (changed.length === 0) return fresh
+export function applyImport(
+  data: AppData,
+  imported: ImportedSemester,
+  choices: ImportChoices = {},
+  targetId?: string,
+): { data: AppData; report: SemesterReport } {
+  const existing = targetId
+    ? data.semesters.find((s) => s.id === targetId)
+    : findTargetSemester(data, imported)
+  const before = existing ?? createSemester(imported.name, newId())
+  let semester = withDates(before, imported)
+  const datesChanged = !deepEqual(
+    [before.startDate, before.endDate, before.daysOff],
+    [semester.startDate, semester.endDate, semester.daysOff],
+  )
 
-  const changedById = new Map(changed.map((s) => [s.id, s]))
-  const freshIds = new Set(fresh.semesters.map((s) => s.id))
-  const semesters = fresh.semesters.map((s) => changedById.get(s.id) ?? s)
-  for (const s of changed) if (!freshIds.has(s.id)) semesters.push(s)
+  const courses: CourseReport[] = []
+  for (const importedCourse of imported.courses) {
+    const { report, course } = applyCourse(importedCourse, semester, data.settings, choices)
+    courses.push(report)
+    if (!course) continue
+    const isSaved = semester.courses.some((c) => c.id === course.id)
+    semester = {
+      ...semester,
+      courses: isSaved
+        ? semester.courses.map((c) => (c.id === course.id ? course : c))
+        : [...semester.courses, course],
+    }
+  }
 
-  return { ...fresh, semesters }
+  const report = {
+    semesterId: semester.id,
+    name: semester.name,
+    created: !existing,
+    datesChanged,
+    courses,
+  }
+  if (existing && deepEqual(semester, existing)) return { data, report }
+  const semesters = existing
+    ? data.semesters.map((s) => (s.id === existing.id ? semester : s))
+    : [...data.semesters, semester]
+  return { data: { ...data, semesters }, report }
+}
+
+/** Applies several semesters one after another, as {@link applyImport} does each. */
+export function applyImports(
+  data: AppData,
+  semesters: readonly ImportedSemester[],
+  choices?: ImportChoices,
+  targetId?: string,
+): { data: AppData; reports: SemesterReport[] } {
+  const reports: SemesterReport[] = []
+  let next = data
+  for (const imported of semesters) {
+    const result = applyImport(next, imported, choices, targetId)
+    next = result.data
+    reports.push(result.report)
+  }
+  return { data: next, reports }
 }

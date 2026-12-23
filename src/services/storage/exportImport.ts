@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { appDataSchema, type AppData } from '@/domain/model'
+import {
+  appDataSchema,
+  isFromNewerVersion,
+  SUPPORTED_DATA_VERSION,
+  type AppData,
+} from '@/domain/model'
 
 export class ImportError extends Error {
   constructor(message: string) {
@@ -19,6 +24,7 @@ const exportFileSchemaV3 = z.object({
 export interface ExportFileV3 {
   format: 'tollab'
   version: 3
+  dataVersion: number
   exportedAt: string
   profile: { name: string }
   data: AppData
@@ -29,7 +35,14 @@ export function buildExportFile(
   data: AppData,
   exportedAt: string,
 ): ExportFileV3 {
-  return { format: 'tollab', version: 3, exportedAt, profile: { name: profileName }, data }
+  return {
+    format: 'tollab',
+    version: 3,
+    dataVersion: SUPPORTED_DATA_VERSION,
+    exportedAt,
+    profile: { name: profileName },
+    data,
+  }
 }
 
 export interface ParsedImport {
@@ -45,6 +58,10 @@ export function parseImportFile(raw: unknown): ParsedImport {
   const obj = raw as Record<string, unknown>
 
   if (obj.format !== 'tollab') throw new ImportError('Not a Tollab export file')
+
+  if (isFromNewerVersion(obj)) {
+    throw new ImportError('This file is from a newer version of Tollab. Reload the page and retry.')
+  }
 
   const result = exportFileSchemaV3.safeParse(obj)
   if (!result.success) throw new ImportError('Corrupt Tollab v3 export file')

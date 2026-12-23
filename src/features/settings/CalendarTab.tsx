@@ -124,6 +124,10 @@ export function CalendarTab() {
         </div>
       </fieldset>
 
+      <p className="text-xs text-ink-faint">
+        The calendar grows by itself in a week with something outside these hours or days.
+      </p>
+
       {error ? <p className={cn('text-xs text-error-border')}>{error}</p> : null}
       <div>
         <Button variant="primary" onClick={save} aria-label="Save calendar settings">

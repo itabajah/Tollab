@@ -6,11 +6,10 @@
 
 /**
  * Public CORS proxies, most-reliable-first. Free proxies rot without notice, so
- * this list is a best-effort *fallback of last resort*: the runtime chain (see
- * {@link resolveProxies}) prefers a proxy you control — the Vite dev middleware
- * in development, or a VITE_CORS_PROXY pointed at your own Cloudflare Worker in
- * production (see workers/cors-proxy/). For a site that must import reliably,
- * configure VITE_CORS_PROXY; do not depend on the entries below.
+ * this list is only used by a build that has no VITE_CORS_PROXY pointing at a
+ * proxy you control, such as your own Cloudflare Worker (see workers/cors-proxy/).
+ * For a site that must import reliably, configure VITE_CORS_PROXY; do not depend on
+ * the entries below.
  *
  * History (checked 2026-07): the free proxies keep rotting. corsproxy.org
  * 301-redirects to an unrelated VPN page; codetabs now hangs then answers 522;
@@ -53,15 +52,18 @@ function customProxy(): ((url: string) => string) | null {
 
 /**
  * The proxy chain to try at runtime: the same-origin dev proxy first (dev
- * only), then a configured custom proxy, then the public fallbacks. Exposed so
- * callers/tests can inspect or override it via {@link FetchViaProxiesOptions}.
+ * only), then a configured custom proxy. The public proxies are used only when
+ * there is no custom one: anyone holding a Cheesefork link can read that schedule,
+ * so an outage of your own proxy must not quietly send it to a third party.
+ * Exposed so callers/tests can inspect or override it via
+ * {@link FetchViaProxiesOptions}.
  */
 export function resolveProxies(): Array<(url: string) => string> {
   const chain: Array<(url: string) => string> = []
   if (import.meta.env.DEV) chain.push(devProxy)
   const custom = customProxy()
   if (custom) chain.push(custom)
-  chain.push(...CORS_PROXIES)
+  else chain.push(...CORS_PROXIES)
   return chain
 }
 

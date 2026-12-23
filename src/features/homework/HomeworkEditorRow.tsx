@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import type { Homework } from '@/domain/model'
+import { useRef, useState } from 'react'
+import { VALIDATION_LIMITS, type Homework } from '@/domain/model'
 import { isOverdue } from '@/domain/homework'
 import { safeHref } from '@/lib/safeHref'
 import { useAppActions } from '@/hooks/session'
@@ -85,14 +85,19 @@ export function EditorRow({
   const confirm = useConfirm()
   const [editing, setEditing] = useState(false)
   const [linkUrl, setLinkUrl] = useState('')
+  // What's being typed while it differs from the saved title. The store ignores a
+  // blank title, so the field needs its own text to be clearable.
+  const [titleDraft, setTitleDraft] = useState<string | null>(null)
   const overdue = isOverdue(homework, today)
 
   // Deep-link: expand and pulse this row when it becomes the highlight target.
   const rootRef = useRef<HTMLDivElement>(null)
   useHighlight(rootRef, highlight)
-  useEffect(() => {
+  const [wasHighlighted, setWasHighlighted] = useState(false)
+  if (highlight !== wasHighlighted) {
+    setWasHighlighted(highlight)
     if (highlight) setEditing(true)
-  }, [highlight])
+  }
 
   const onDelete = async () => {
     const ok = await confirm({
@@ -109,6 +114,10 @@ export function EditorRow({
   const addLink = () => {
     const url = linkUrl.trim()
     if (!url) return
+    if (url.length > VALIDATION_LIMITS.URL_MAX) {
+      toast.error('This link is too long to save')
+      return
+    }
     addHomeworkLink(courseId, homework.id, url)
     setLinkUrl('')
   }
@@ -178,8 +187,14 @@ export function EditorRow({
             {(id) => (
               <Input
                 id={id}
-                value={homework.title}
-                onChange={(e) => updateHomework(courseId, homework.id, { title: e.target.value })}
+                value={titleDraft ?? homework.title}
+                maxLength={VALIDATION_LIMITS.HOMEWORK_TITLE_MAX}
+                onChange={(e) => {
+                  const title = e.target.value
+                  setTitleDraft(title.trim() ? null : title)
+                  updateHomework(courseId, homework.id, { title })
+                }}
+                onBlur={() => setTitleDraft(null)}
               />
             )}
           </Field>
@@ -198,6 +213,7 @@ export function EditorRow({
               <TextArea
                 id={id}
                 value={homework.notes}
+                maxLength={VALIDATION_LIMITS.NOTES_MAX}
                 placeholder="Add notes…"
                 onChange={(e) => updateHomework(courseId, homework.id, { notes: e.target.value })}
               />

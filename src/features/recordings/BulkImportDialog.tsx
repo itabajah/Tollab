@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useAppActions } from '@/hooks/session'
 import { useToast } from '@/components/ui/Toast'
 import { Dialog } from '@/components/ui/Dialog'
@@ -12,10 +12,11 @@ import {
   PANOPTO_CONSOLE_SNIPPET,
   RecordingImportError,
   type ImportedRecording,
+  type RecordingImportResult,
   type RecordingSource,
 } from '@/services/importers/recordingsImport'
 
-type Importer = (source: RecordingSource, url: string) => Promise<ImportedRecording[]>
+type Importer = (source: RecordingSource, url: string) => Promise<RecordingImportResult>
 
 const YOUTUBE_PLACEHOLDER = 'https://www.youtube.com/playlist?list=…'
 const YOUTUBE_HINT = 'Paste the full playlist URL (must contain list=…).'
@@ -78,11 +79,14 @@ export function BulkImportDialog({
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [results, setResults] = useState<ImportedRecording[] | null>(null)
+  const [truncated, setTruncated] = useState(false)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [useOriginalTitles, setUseOriginalTitles] = useState(true)
 
   // Reset everything whenever the dialog opens so a previous run never lingers.
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) {
       setSource('youtube')
       setUrl('')
@@ -94,7 +98,7 @@ export function BulkImportDialog({
       setSelected(new Set())
       setUseOriginalTitles(true)
     }
-  }, [open])
+  }
 
   const selectSource = (next: RecordingSource) => {
     setSource(next)
@@ -104,8 +108,9 @@ export function BulkImportDialog({
     setError(null)
   }
 
-  const showResults = (items: ImportedRecording[]) => {
+  const showResults = (items: ImportedRecording[], partial = false) => {
     setResults(items)
+    setTruncated(partial)
     setSelected(new Set(items.map((_, i) => i)))
   }
 
@@ -121,7 +126,8 @@ export function BulkImportDialog({
     setError(null)
     setResults(null)
     try {
-      showResults(await importer(source, url.trim()))
+      const { recordings, truncated: partial } = await importer(source, url.trim())
+      showResults(recordings, partial)
     } catch (e) {
       setError(
         e instanceof RecordingImportError ? e.message : 'Could not fetch that link. Try again.',
@@ -334,6 +340,13 @@ export function BulkImportDialog({
                   Use original titles
                 </label>
               </div>
+
+              {truncated ? (
+                <p role="status" className="text-xs text-ink-muted">
+                  This playlist is longer. YouTube only handed over the first {results.length}{' '}
+                  videos, so add the later ones by their own links.
+                </p>
+              ) : null}
 
               <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto rounded-card border border-line p-1.5">
                 {results.map((item, index) => (

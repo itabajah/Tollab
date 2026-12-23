@@ -63,14 +63,37 @@ const okFetch = (body: string) => vi.fn(async () => new Response(body, { status:
 
 describe('runYoutubeImport', () => {
   it('fetches and parses a playlist into recordings with their titles', async () => {
-    const result = await runYoutubeImport('https://www.youtube.com/playlist?list=PL123', {
-      fetchImpl: okFetch(YT_HTML),
-      delayFn: noDelay,
-    })
+    const { recordings: result } = await runYoutubeImport(
+      'https://www.youtube.com/playlist?list=PL123',
+      {
+        fetchImpl: okFetch(YT_HTML),
+        delayFn: noDelay,
+      },
+    )
     expect(result).toEqual([
       { name: 'Lecture 1', videoLink: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
       { name: 'Lecture 2', videoLink: 'https://www.youtube.com/watch?v=abc12345678' },
     ])
+  })
+
+  it('says when YouTube only handed over the first part of the playlist', async () => {
+    const page = (contents: unknown[]) =>
+      `<script>var ytInitialData = ${JSON.stringify({
+        list: { contents },
+        // A "load more" of another list on the page, which says nothing about this one.
+        comments: { contents: [{ continuationItemRenderer: {} }] },
+      })};</script>`
+    const video = { playlistVideoRenderer: { videoId: 'dQw4w9WgXcQ' } }
+    const truncated = async (contents: unknown[]) =>
+      (
+        await runYoutubeImport('https://www.youtube.com/playlist?list=PL123', {
+          fetchImpl: okFetch(page(contents)),
+          delayFn: noDelay,
+        })
+      ).truncated
+
+    expect(await truncated([video])).toBe(false)
+    expect(await truncated([video, { continuationItemRenderer: {} }])).toBe(true)
   })
 
   it('rejects a URL without a playlist id', async () => {
@@ -98,10 +121,13 @@ describe('runYoutubeImport', () => {
       .mockResolvedValueOnce(new Response('<html><title>301 Moved</title></html>', { status: 200 }))
       .mockResolvedValueOnce(new Response(YT_HTML, { status: 200 }))
 
-    const result = await runYoutubeImport('https://www.youtube.com/playlist?list=PL123', {
-      fetchImpl,
-      delayFn: noDelay,
-    })
+    const { recordings: result } = await runYoutubeImport(
+      'https://www.youtube.com/playlist?list=PL123',
+      {
+        fetchImpl,
+        delayFn: noDelay,
+      },
+    )
 
     expect(result).toHaveLength(2)
     expect(fetchImpl).toHaveBeenCalledTimes(2) // the junk 200 did not short-circuit
@@ -119,7 +145,7 @@ describe('runYoutubeImport', () => {
 
 describe('runPanoptoImport', () => {
   it('fetches and parses a folder into recordings', async () => {
-    const result = await runPanoptoImport(
+    const { recordings: result } = await runPanoptoImport(
       'https://panopto.technion.ac.il/Panopto/Pages/Sessions/List.aspx?folderID=x',
       { fetchImpl: okFetch(PANOPTO_HTML), delayFn: noDelay },
     )
@@ -187,7 +213,7 @@ describe('parsePanoptoConsoleData', () => {
 
 describe('runRecordingImport', () => {
   it('dispatches to the YouTube importer', async () => {
-    const result = await runRecordingImport(
+    const { recordings: result } = await runRecordingImport(
       'youtube',
       'https://www.youtube.com/playlist?list=PL1',
       {

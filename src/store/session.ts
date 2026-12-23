@@ -5,6 +5,9 @@ import {
   type ProfileMeta,
 } from '@/domain/model'
 import { newId } from '@/domain/ids'
+import { DEFAULT_PROFILE_NAME } from '@/domain/merge'
+import { mergeAppData, sameContent } from '@/domain/merge3'
+import { deepEqual } from '@/lib/deepEqual'
 import {
   loadActiveProfileId,
   loadProfileData,
@@ -13,9 +16,16 @@ import {
   saveProfileData,
   saveProfiles,
   deleteProfileData,
-  hasStoredProfile,
+  inspectProfile,
+  keepUnreadableCopy,
+  loadUnreadableCopies,
+  type UnreadableCopy,
   type StorageLike,
 } from '@/services/storage/localStore'
+import { loadSyncOwner } from '@/services/storage/accounts'
+import { profileKey } from '@/services/storage/keys'
+import { loadSelectedSemester, saveSelectedSemester } from '@/services/storage/selectedSemester'
+import { clearSyncBase } from '@/services/sync/syncBase'
 import {
   buildExportFile,
   type ExportFileV3,
@@ -38,6 +48,18 @@ export interface SessionOptions {
   onSaveError?: (error: unknown) => void
 }
 
+/** Saved data that this build can't read. `reason` decides what the user can do about it. */
+export class UnreadableDataError extends Error {
+  constructor(readonly reason: 'damaged' | 'newer') {
+    super(
+      reason === 'newer'
+        ? 'The saved data was written by a newer version of Tollab.'
+        : 'The saved data could not be read. A copy was kept.',
+    )
+    this.name = 'UnreadableDataError'
+  }
+}
+
 export type Result = { ok: true } | { ok: false; error: string }
 
 export interface Session {
@@ -47,8 +69,25 @@ export interface Session {
   renameProfile: (id: string, name: string) => Result
   deleteProfile: (id: string) => void
   switchProfile: (id: string) => void
+  /**
+   * Changes a profile's data whether or not it is still the active one, for work
+   * that takes a while. Returns false when the profile no longer exists.
+   */
+  updateProfile: (id: string, change: (data: AppData) => AppData) => boolean
   importProfile: (parsed: ParsedImport) => { profileId: string; name: string }
   buildExport: () => ExportFileV3
+  /**
+   * Runs an edit and returns a function that takes it back. Undo reverts only
+   * what this edit changed: anything edited or synced since then stays. It
+   * returns false when there is nothing left to take back.
+   */
+  undoable: (edit: () => void) => () => boolean
+  /** Safety copies of saved data that could not be read, for the user to download. */
+  unreadableCopies: () => UnreadableCopy[]
+  /** Picks up what another tab of the same browser saved, keeping this tab's own edits. */
+  syncFromOtherTab: () => void
+  /** Starts over from storage after its contents were swapped for another account's. */
+  reopen: () => void
   /** Silently re-reads profiles, active id and active data from storage (post-sync). */
   refreshFromStorage: () => void
   flush: () => void
@@ -70,40 +109,77 @@ export function createSession(options: SessionOptions): Session {
   }
 
   // --- bootstrap ------------------------------------------------------------
-  let profiles = loadProfiles(storage)
-  if (profiles.length === 0) {
-    const meta: ProfileMeta = { id: newId(), name: 'Default Profile' }
-    profiles = [meta]
-    const empty = createEmptyAppData(now().toISOString())
-    persist(() => {
-      saveProfiles(storage, profiles)
-      saveProfileData(storage, meta.id, empty, empty.lastModified)
-      saveActiveProfileId(storage, meta.id)
-    })
+  /** Without its base, the next sync restores from the cloud instead of deleting there. */
+  const forgetSyncBase = () => {
+    const owner = loadSyncOwner(storage)
+    if (owner !== null) clearSyncBase(storage, owner)
   }
 
-  let activeId = loadActiveProfileId(storage)
-  if (activeId === null || !profiles.some((p) => p.id === activeId)) {
-    activeId = profiles[0]!.id
-    persist(() => saveActiveProfileId(storage, activeId!))
-  }
-
-  let initialData = loadProfileData(storage, activeId)
-  if (initialData === null) {
-    // Distinguish "no data yet" from "data present but unreadable". Only the
-    // former may be filled with empty; overwriting an undecodable blob would
-    // destroy recoverable bytes, so we preserve them and surface the problem.
-    const corrupt = hasStoredProfile(storage, activeId)
-    initialData = createEmptyAppData(now().toISOString())
-    if (corrupt) {
-      onSaveError?.(
-        new Error('Stored data for the active profile is unreadable; leaving it untouched.'),
-      )
-    } else {
-      const data = initialData
-      persist(() => saveProfileData(storage, activeId!, data, data.lastModified))
+  /** Reads the profile list and the active id, creating a first profile when there is none. */
+  const openRegistry = (): { profiles: ProfileMeta[]; activeId: string } => {
+    let profiles = loadProfiles(storage)
+    let activeId = loadActiveProfileId(storage)
+    if (profiles.length === 0) {
+      forgetSyncBase()
+      // An older version could lose the list while the data was still there.
+      const orphaned = activeId !== null && inspectProfile(storage, activeId).status !== 'missing'
+      const id = orphaned ? activeId! : newId()
+      profiles = [{ id, name: DEFAULT_PROFILE_NAME }]
+      persist(() => saveProfiles(storage, profiles))
     }
+    if (activeId === null || !profiles.some((p) => p.id === activeId)) {
+      activeId = profiles[0]!.id
+      persist(() => saveActiveProfileId(storage, activeId!))
+    }
+    return { profiles, activeId }
   }
+  const { profiles, activeId } = openRegistry()
+
+  // Saving is refused while the active profile holds bytes that must survive.
+  let saveBlock: UnreadableDataError | null = null
+  // The stored bytes this tab last read or wrote, and their contents. Different
+  // bytes at save time mean another tab saved in between.
+  let seenRaw: string | null = null
+  let seenData: AppData | null = null
+  const markSeen = (id: string, data: AppData) => {
+    seenRaw = storage.getItem(profileKey(id))
+    seenData = data
+  }
+
+  /**
+   * Reads a profile that is about to become active. Unreadable data opens as
+   * empty, so its bytes are either copied aside first (damaged) or protected
+   * from every later save (newer build, or no room for the copy).
+   */
+  const openProfile = (id: string): AppData => {
+    saveBlock = null
+    const stored = inspectProfile(storage, id)
+    if (stored.status === 'ok') {
+      markSeen(id, stored.data)
+      return stored.data
+    }
+    const empty = createEmptyAppData(now().toISOString())
+    if (stored.status === 'missing') {
+      persist(() => saveProfileData(storage, id, empty, empty.lastModified))
+      markSeen(id, empty)
+      return empty
+    }
+    markSeen(id, empty)
+    // The profile opens empty, which must not look like the user emptied it.
+    forgetSyncBase()
+    const error = new UnreadableDataError(stored.status)
+    const copied =
+      stored.status === 'damaged' &&
+      persist(() => {
+        keepUnreadableCopy(storage, id)
+        return true
+      })
+    if (!copied) saveBlock = error
+    onSaveError?.(error)
+    return empty
+  }
+
+  const initialData = openProfile(activeId)
 
   const appStore = createAppStore(initialData, { now })
   const profilesStore = createProfilesStore({ profiles, activeProfileId: activeId })
@@ -119,10 +195,22 @@ export function createSession(options: SessionOptions): Session {
       pendingTimer = null
     }
     if (!dirty) return
-    const { data } = appStore.getState()
+    if (saveBlock !== null) {
+      onSaveError?.(saveBlock)
+      return
+    }
     const id = profilesStore.getState().activeProfileId
+    const registry = loadProfiles(storage)
+    if (registry.length > 0 && !registry.some((p) => p.id === id)) {
+      dirty = false // another tab deleted this profile; don't bring it back
+      return
+    }
     const ok = persist(() => {
+      const data = mergeWithOtherTab(id, appStore.getState().data)
+      if (registry.length === 0) saveProfiles(storage, profilesStore.getState().profiles)
       saveProfileData(storage, id, data, data.lastModified)
+      markSeen(id, data)
+      if (data !== appStore.getState().data) setDataSilently(data)
       return true
     })
     // Clear the dirty flag only on a successful write — a failed save (e.g. quota)
@@ -130,7 +218,34 @@ export function createSession(options: SessionOptions): Session {
     dirty = ok !== true
   }
 
+  /** Combines unsaved edits with whatever another tab stored since this tab last looked. */
+  const mergeWithOtherTab = (id: string, data: AppData): AppData => {
+    if (storage.getItem(profileKey(id)) === seenRaw) return data
+    const stored = inspectProfile(storage, id)
+    if (stored.status === 'ok') return mergeAppData(seenData, data, stored.data, now())
+    if (stored.status === 'newer') throw new UnreadableDataError('newer')
+    if (stored.status === 'damaged') keepUnreadableCopy(storage, id)
+    return data
+  }
+
+  /** Opens the semester that was open last in this profile, if it still exists. */
+  const restoreSelection = (id: string) => {
+    const selected = loadSelectedSemester(storage, id)
+    const state = appStore.getState()
+    if (state.data.semesters.some((semester) => semester.id === selected)) {
+      state.selectSemester(selected)
+    }
+  }
+  restoreSelection(activeId)
+
   const unsubscribe = appStore.subscribe((state, prev) => {
+    if (state.currentSemesterId !== prev.currentSemesterId && !applyingExternal) {
+      saveSelectedSemester(
+        storage,
+        profilesStore.getState().activeProfileId,
+        state.currentSemesterId,
+      )
+    }
     if (state.data === prev.data || applyingExternal) return
     dirty = true
     onDirty?.()
@@ -148,9 +263,20 @@ export function createSession(options: SessionOptions): Session {
   }
 
   const activateProfile = (id: string, data: AppData) => {
+    dirty = false // whatever is still unsaved belongs to the previous profile
     profilesStore.getState().setActiveProfileId(id)
     persist(() => saveActiveProfileId(storage, id))
     setDataSilently(data)
+    restoreSelection(id)
+  }
+
+  /** Another tab may have added or removed profiles since this one loaded the list. */
+  const reloadRegistry = () => {
+    const stored = loadProfiles(storage)
+    if (stored.length > 0 && !deepEqual(stored, profilesStore.getState().profiles)) {
+      profilesStore.getState().setProfiles(stored)
+    }
+    return stored
   }
 
   // --- profile operations ---------------------------------------------------
@@ -183,6 +309,8 @@ export function createSession(options: SessionOptions): Session {
       saveProfiles(storage, nextProfiles)
       saveProfileData(storage, meta.id, data, data.lastModified)
     })
+    saveBlock = null
+    markSeen(meta.id, data)
     activateProfile(meta.id, data)
     onDirty?.() // profile registry changed — let the sync engine push it
     return meta
@@ -193,6 +321,7 @@ export function createSession(options: SessionOptions): Session {
     profilesStore,
 
     createProfile(name) {
+      reloadRegistry()
       const error = validateProfileName(name)
       if (error !== null) return { ok: false, error }
       addProfile(name.trim(), createEmptyAppData(now().toISOString()))
@@ -200,6 +329,7 @@ export function createSession(options: SessionOptions): Session {
     },
 
     renameProfile(id, name) {
+      reloadRegistry()
       const error = validateProfileName(name, id)
       if (error !== null) return { ok: false, error }
       const nextProfiles = profilesStore
@@ -225,17 +355,21 @@ export function createSession(options: SessionOptions): Session {
 
     deleteProfile(id) {
       writePending()
+      reloadRegistry()
       const remaining = profilesStore.getState().profiles.filter((p) => p.id !== id)
       persist(() => deleteProfileData(storage, id))
+      saveSelectedSemester(storage, id, null)
 
       if (remaining.length === 0) {
-        const meta: ProfileMeta = { id: newId(), name: 'Default Profile' }
+        const meta: ProfileMeta = { id: newId(), name: DEFAULT_PROFILE_NAME }
         const empty = createEmptyAppData(now().toISOString())
         profilesStore.getState().setProfiles([meta])
         persist(() => {
           saveProfiles(storage, [meta])
           saveProfileData(storage, meta.id, empty, empty.lastModified)
         })
+        saveBlock = null
+        markSeen(meta.id, empty)
         activateProfile(meta.id, empty)
         onDirty?.() // deletion must propagate (else another device re-broadcasts it)
         return
@@ -245,8 +379,7 @@ export function createSession(options: SessionOptions): Session {
       persist(() => saveProfiles(storage, remaining))
       if (profilesStore.getState().activeProfileId === id) {
         const next = remaining[0]!
-        const data = loadProfileData(storage, next.id) ?? createEmptyAppData(now().toISOString())
-        activateProfile(next.id, data)
+        activateProfile(next.id, openProfile(next.id))
       }
       onDirty?.() // deletion must propagate (else another device re-broadcasts it)
     },
@@ -255,12 +388,37 @@ export function createSession(options: SessionOptions): Session {
       if (!profilesStore.getState().profiles.some((p) => p.id === id)) return
       if (profilesStore.getState().activeProfileId === id) return
       writePending()
-      const data = loadProfileData(storage, id) ?? createEmptyAppData(now().toISOString())
-      activateProfile(id, data)
+      activateProfile(id, openProfile(id))
       onDirty?.() // active-profile change is part of the synced payload
     },
 
+    updateProfile(id, change) {
+      if (id === profilesStore.getState().activeProfileId) {
+        const data = appStore.getState().data
+        const next = change(data)
+        if (next === data) return true
+        appStore.getState().setData(next)
+        appStore.getState().touch()
+        return true
+      }
+      reloadRegistry()
+      const stored = inspectProfile(storage, id)
+      if (stored.status !== 'ok' || !profilesStore.getState().profiles.some((p) => p.id === id)) {
+        return false
+      }
+      const next = change(stored.data)
+      if (next === stored.data) return true
+      const lastModified = now().toISOString()
+      const saved = persist(() => {
+        saveProfileData(storage, id, { ...next, lastModified }, lastModified)
+        return true
+      })
+      onDirty?.()
+      return saved === true
+    },
+
     importProfile(parsed) {
+      reloadRegistry()
       // Clamp to the schema limit — an over-long name (common in legacy/hand-edited
       // export files) would otherwise be rejected on the next load and orphan the
       // whole profile registry.
@@ -273,13 +431,61 @@ export function createSession(options: SessionOptions): Session {
       return { profileId: meta.id, name: meta.name }
     },
 
+    undoable(edit) {
+      const profileId = profilesStore.getState().activeProfileId
+      const { data: before, currentSemesterId } = appStore.getState()
+      edit()
+      const { data: after } = appStore.getState()
+      let done = after === before
+
+      return () => {
+        if (done || profilesStore.getState().activeProfileId !== profileId) return false
+        done = true
+        // The state after the edit is the common ancestor: going back to `before`
+        // is one change to it, and everything that happened since is the other.
+        const { data } = appStore.getState()
+        const restored = mergeAppData(after, data, before, now())
+        if (sameContent(restored, data)) return false
+        appStore.getState().setData({ ...restored, lastModified: now().toISOString() })
+        const reselect =
+          currentSemesterId !== null &&
+          !after.semesters.some((s) => s.id === currentSemesterId) &&
+          restored.semesters.some((s) => s.id === currentSemesterId)
+        if (reselect) appStore.getState().selectSemester(currentSemesterId)
+        return true
+      }
+    },
+
     buildExport() {
       const { profiles: metas, activeProfileId } = profilesStore.getState()
       const meta = metas.find((p) => p.id === activeProfileId)
       return buildExportFile(meta?.name ?? 'Profile', appStore.getState().data, now().toISOString())
     },
 
+    unreadableCopies: () => loadUnreadableCopies(storage),
+
+    syncFromOtherTab() {
+      writePending()
+      const stored = reloadRegistry()
+      if (stored.length === 0) return // storage was cleared: this tab still has the data
+      const active = profilesStore.getState().activeProfileId
+      if (!stored.some((p) => p.id === active)) {
+        const next = loadActiveProfileId(storage)
+        const id = stored.find((p) => p.id === next)?.id ?? stored[0]!.id
+        activateProfile(id, openProfile(id))
+      } else if (!dirty && storage.getItem(profileKey(active)) !== seenRaw) {
+        setDataSilently(openProfile(active))
+      }
+    },
+
+    reopen() {
+      const next = openRegistry()
+      profilesStore.getState().setProfiles(next.profiles)
+      activateProfile(next.activeId, openProfile(next.activeId))
+    },
+
     refreshFromStorage() {
+      const previousActive = profilesStore.getState().activeProfileId
       const nextProfiles = loadProfiles(storage)
       if (nextProfiles.length > 0) profilesStore.getState().setProfiles(nextProfiles)
 
@@ -290,8 +496,13 @@ export function createSession(options: SessionOptions): Session {
           : profilesStore.getState().activeProfileId
       profilesStore.getState().setActiveProfileId(nextActive)
 
-      const data = loadProfileData(storage, nextActive)
-      if (data !== null) setDataSilently(data)
+      // An edit that couldn't be saved (e.g. storage is full) exists only here.
+      const unsaved =
+        dirty && nextActive === previousActive
+          ? { base: seenData, data: appStore.getState().data }
+          : null
+      const stored = openProfile(nextActive)
+      setDataSilently(unsaved ? mergeAppData(unsaved.base, unsaved.data, stored, now()) : stored)
     },
 
     flush: writePending,

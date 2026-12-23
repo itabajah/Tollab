@@ -22,6 +22,8 @@ export function Checkbox({ checked, onCheckedChange, className, ...props }: Chec
       onCheckedChange={(value) => onCheckedChange(value === true)}
       {...props}
       className={cn(
+        // The box is 16px; the pseudo-element makes 24px of it clickable.
+        'relative after:absolute after:-inset-[5px] after:content-[""]',
         'inline-flex size-4 shrink-0 items-center justify-center rounded-[3px] border border-line-strong bg-panel text-on-accent transition-colors ease-standard duration-150',
         'data-[state=checked]:border-accent data-[state=checked]:bg-accent data-[state=indeterminate]:border-accent data-[state=indeterminate]:bg-accent',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface',

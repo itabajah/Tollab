@@ -3,9 +3,11 @@ import {
   compareSemesters,
   createSemester,
   extractYear,
+  hasClassesOn,
   generateSemesterOptions,
   seasonValue,
   semesterOrdinal,
+  semesterTerm,
   sortSemesters,
 } from './semester'
 
@@ -61,10 +63,31 @@ describe('buildSemesterRange', () => {
     )
     expect(range).toEqual([
       { season: 'Winter', year: 2024 },
+      { season: 'Spring', year: 2025 },
+    ])
+  })
+
+  it('covers one academic year, winter to summer', () => {
+    const range = buildSemesterRange(
+      { season: 'Winter', year: 2024 },
+      { season: 'Summer', year: 2025 },
+    )
+    expect(range).toEqual([
+      { season: 'Winter', year: 2024 },
+      { season: 'Spring', year: 2025 },
+      { season: 'Summer', year: 2025 },
+    ])
+  })
+
+  it('accepts a range from spring to the winter that starts the same year', () => {
+    const range = buildSemesterRange(
+      { season: 'Spring', year: 2024 },
+      { season: 'Winter', year: 2024 },
+    )
+    expect(range).toEqual([
       { season: 'Spring', year: 2024 },
       { season: 'Summer', year: 2024 },
-      { season: 'Winter', year: 2025 },
-      { season: 'Spring', year: 2025 },
+      { season: 'Winter', year: 2024 },
     ])
   })
 
@@ -76,16 +99,16 @@ describe('buildSemesterRange', () => {
 
   it('returns [] when start is after end', () => {
     expect(
-      buildSemesterRange({ season: 'Summer', year: 2025 }, { season: 'Winter', year: 2025 }),
+      buildSemesterRange({ season: 'Winter', year: 2025 }, { season: 'Summer', year: 2025 }),
     ).toEqual([])
   })
 
-  it('orders seasons chronologically (Winter < Spring < Summer) within a year', () => {
-    expect(semesterOrdinal({ season: 'Winter', year: 2025 })).toBeLessThan(
-      semesterOrdinal({ season: 'Spring', year: 2025 }),
-    )
+  it('orders seasons chronologically (Spring < Summer < Winter) within a year number', () => {
     expect(semesterOrdinal({ season: 'Spring', year: 2025 })).toBeLessThan(
       semesterOrdinal({ season: 'Summer', year: 2025 }),
+    )
+    expect(semesterOrdinal({ season: 'Summer', year: 2025 })).toBeLessThan(
+      semesterOrdinal({ season: 'Winter', year: 2025 }),
     )
   })
 })
@@ -102,5 +125,33 @@ describe('createSemester', () => {
       visibleDays: [0, 1, 2, 3, 4, 5],
     })
     expect(s.examViewMode).toBe('auto')
+  })
+})
+
+describe('semesterTerm', () => {
+  it('uses the saved term, else works it out from the name', () => {
+    const term = (name: string, saved = '') => semesterTerm({ name, term: saved })
+    expect(term('Winter 2026-2027')).toBe('2026-200')
+    expect(term('Spring 2027')).toBe('2026-201')
+    expect(term('קיץ 2027')).toBe('2026-202')
+    expect(term('Exchange', '2025-201')).toBe('2025-201')
+    expect(term('Exchange 2027')).toBeNull()
+    expect(term('Spring')).toBeNull()
+  })
+})
+
+describe('hasClassesOn', () => {
+  const semester = { startDate: '2026-10-25', endDate: '2027-01-24', daysOff: ['2026-12-10'] }
+
+  it('covers the first to the last day of classes, without days off', () => {
+    expect(hasClassesOn(semester, '2026-10-24')).toBe(false)
+    expect(hasClassesOn(semester, '2026-10-25')).toBe(true)
+    expect(hasClassesOn(semester, '2026-12-10')).toBe(false)
+    expect(hasClassesOn(semester, '2027-01-24')).toBe(true)
+    expect(hasClassesOn(semester, '2027-01-25')).toBe(false)
+  })
+
+  it('allows any date while the semester dates are unknown', () => {
+    expect(hasClassesOn({ startDate: '', endDate: '', daysOff: [] }, '1999-01-01')).toBe(true)
   })
 })

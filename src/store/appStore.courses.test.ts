@@ -52,6 +52,7 @@ describe('updateCourseDetails', () => {
         id: 'h1',
         title: 'HW',
         dueDate: '',
+        dueTime: '',
         completed: false,
         notes: '',
         links: [],
@@ -114,5 +115,25 @@ describe('removeCourse / moveCourse', () => {
     store.getState().selectSemester('s1')
     store.getState().removeCourse('c1')
     expect(store.getState().data.semesters[0]!.hiddenExamIds).toEqual(['other:A'])
+  })
+})
+
+describe('updateSemesterDates', () => {
+  it('saves dates, and ignores an unknown semester or no change', () => {
+    const store = storeWithSemester()
+    const semester = () => store.getState().data.semesters[0]!
+    store.getState().updateSemesterDates(semester().id, {
+      startDate: '2026-10-25',
+      daysOff: ['2026-12-10', '2026-11-03'],
+    })
+    expect(semester()).toMatchObject({
+      startDate: '2026-10-25',
+      endDate: '',
+      daysOff: ['2026-11-03', '2026-12-10'],
+    })
+    const before = store.getState().data
+    store.getState().updateSemesterDates(semester().id, { startDate: '2026-10-25' })
+    store.getState().updateSemesterDates('nope', { startDate: '2020-01-01' })
+    expect(store.getState().data).toBe(before)
   })
 })

@@ -2,9 +2,9 @@
 
 # Tollab
 
-**A fast, offline-first academic dashboard for Technion students.**
+**A fast academic dashboard for Technion students that keeps your data in your own browser.**
 
-Semesters · weekly schedule · homework · lecture recordings · Moed A/B exam roadmap · a radar that always knows what matters next — all in one monochrome, keyboard-friendly workspace that works offline and syncs across your devices when you sign in.
+Semesters · weekly schedule · homework · lecture recordings · Moed A/B exam roadmap · a radar that always knows what matters next — all in one monochrome, keyboard-friendly workspace that needs no account and syncs across your devices when you sign in.
 
 [**Live at tollab.co.il →**](https://tollab.co.il)
 
@@ -22,21 +22,21 @@ Semesters · weekly schedule · homework · lecture recordings · Moed A/B exam 
 
 ## Why Tollab
 
-Technion coursework is scattered across Cheesefork, the SAP catalog, Panopto, and a dozen browser tabs. Tollab pulls it into one place and keeps it there — **your data lives in your browser first**, so it's instant and works without a connection. Sign in with Google and it syncs, last-write-wins, across every device. No account is required to use it.
+Technion coursework is scattered across Cheesefork, the SAP catalog, Panopto, and a dozen browser tabs. Tollab pulls it into one place and keeps it there — **your data lives in your browser first**, so it's instant and works without a connection. Sign in with Google and it syncs across every device, merging edits made on each. No account is required to use it.
 
 ## Features
 
-|                                   |                                                                                                                                                                                                                                                                                                                                                                                                |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 📅 **Weekly schedule**            | Lane-packed grid with a live "now" line, all-day exam/homework chips, a collapsible view, and a mobile single-day mode. Overnight (past-midnight) classes render correctly.                                                                                                                                                                                                                    |
-| ✅ **Homework**                   | Per-course and cross-course views, six sort orders, due-date urgency badges, inline notes and links, manual reordering that respects hidden/completed items.                                                                                                                                                                                                                                   |
-| 🎓 **Exam roadmap**               | A serpentine Moed A/B roadmap that **auto-activates 14 days before your first exam**, with day-gap emphasis, hide/restore, and custom exams.                                                                                                                                                                                                                                                   |
-| 📡 **Radar**                      | A context-aware card that ranks what deserves attention _right now_ — the class running or starting, the most urgent homework, the nearest exam (with a study-pace hint), a recordings backlog — with live countdowns, mark-done and snooze in place, an "up next" rail, and a rotating playful quip. When nothing is urgent it relaxes into time-of-day vibes, progress stats and study tips. |
-| 🎥 **Recordings**                 | Per-course tabs with inline YouTube/Panopto previews, natural-order sorting, and bulk import from a playlist or Panopto folder.                                                                                                                                                                                                                                                                |
-| 📥 **One-click import**           | Pull your whole schedule from a Cheesefork ICS link (single or batch across semesters); every fetch then auto-enriches courses from the public Technion SAP catalog — existing values are never overwritten.                                                                                                                                                                                   |
-| ☁️ **Offline-first + cloud sync** | localStorage is the source of truth; optional Google sign-in syncs all profiles through a single Realtime Database node with a conflict-safe last-write-wins merge.                                                                                                                                                                                                                            |
-| 🌗 **Monochrome by design**       | A single-accent light/dark design system built on Tailwind v4 tokens. Color enters only through per-course hues and status signals. Honors `prefers-reduced-motion`.                                                                                                                                                                                                                           |
-| 👥 **Profiles**                   | Keep multiple degrees/tracks side by side; each syncs independently.                                                                                                                                                                                                                                                                                                                           |
+|                                 |                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 📅 **Weekly schedule**          | Lane-packed grid with a live "now" line, all-day exam/homework chips, a collapsible view, and a mobile single-day mode. Overnight (past-midnight) classes render correctly.                                                                                                                                                                                                                    |
+| ✅ **Homework**                 | Per-course and cross-course views, six sort orders, due-date urgency badges, inline notes and links, manual reordering that respects hidden/completed items.                                                                                                                                                                                                                                   |
+| 🎓 **Exam roadmap**             | A serpentine Moed A/B roadmap that **auto-activates 14 days before your first exam**, with day-gap emphasis, hide/restore, and custom exams.                                                                                                                                                                                                                                                   |
+| 📡 **Radar**                    | A context-aware card that ranks what deserves attention _right now_ — the class running or starting, the most urgent homework, the nearest exam (with a study-pace hint), a recordings backlog — with live countdowns, mark-done and snooze in place, an "up next" rail, and a rotating playful quip. When nothing is urgent it relaxes into time-of-day vibes, progress stats and study tips. |
+| 🎥 **Recordings**               | Per-course tabs with inline YouTube/Panopto previews, natural-order sorting, and bulk import from a playlist or Panopto folder.                                                                                                                                                                                                                                                                |
+| 📥 **One-click import**         | Open a Cheesefork calendar file or paste its link (one semester or a range). Courses are looked up in the public Technion catalog of the same semester, and a preview shows every change before it is saved.                                                                                                                                                                                   |
+| ☁️ **Local-first + cloud sync** | Everything is saved in your browser first, so edits keep working if the connection drops while the page is open (loading the page itself needs a connection). Optional Google sign-in syncs all profiles through a single Realtime Database node with an item-by-item three-way merge.                                                                                                         |
+| 🌗 **Monochrome by design**     | A single-accent light/dark design system built on Tailwind v4 tokens. Color enters only through per-course hues and status signals. Honors `prefers-reduced-motion`.                                                                                                                                                                                                                           |
+| 👥 **Profiles**                 | Keep multiple degrees/tracks side by side; each syncs independently.                                                                                                                                                                                                                                                                                                                           |
 
 ## Architecture
 
@@ -68,10 +68,10 @@ hooks/ lib/   Cross-cutting hooks and pure helpers (dates, video embeds, URL saf
 ```
 UI action → store mutation (stamps lastModified) → 250ms debounce → localStorage
                                                   ↘ notify sync → 750ms debounce → RTDB
-RTDB change → echo-suppressed → last-write-wins merge with local → applied to the UI
+RTDB change → echo-suppressed → three-way merge with local → applied to the UI
 ```
 
-One Realtime Database node per user (`tollab/users/<uid>/data`) holds every profile. Merges are a pure last-write-wins union by profile id, so an offline edit or a device-local profile is never clobbered by a stale cloud copy.
+One Realtime Database node per user (`tollab/users/<uid>/data`) holds every profile. Merges compare this browser's data and the cloud's with the last copy both agreed on, item by item: changes to different items are all kept, a deletion on one device reaches the others, and an edit beats a deletion. If both sides changed the same field, the newer profile wins. Uploads are compare-and-swap, so a device never overwrites a cloud copy it hasn't seen.
 
 ## Tech stack
 
@@ -102,7 +102,7 @@ pnpm e2e            # Playwright (builds + previews first)
 pnpm verify         # typecheck + lint + format:check + coverage + build (the CI gate)
 ```
 
-Cloud sync is optional. Without `VITE_FIREBASE_*` env vars the app runs fully offline and the sync UI shows "unavailable". Copy `.env.example` to `.env.local` and fill in your Firebase web config to enable it locally.
+Cloud sync is optional. Without `VITE_FIREBASE_*` env vars the app keeps everything in the browser and the sync UI shows "unavailable". Copy `.env.example` to `.env.local` and fill in your Firebase web config to enable it locally.
 
 > **Windows note:** if `node`/`pnpm` aren't on your `PATH`, prefix commands with the Node install dir, e.g. `pnpm` run from PowerShell with `C:\Program Files\nodejs` on `PATH`.
 

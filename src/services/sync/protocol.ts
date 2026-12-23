@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { appDataSchema } from '@/domain/model'
+import { appDataSchema, isFromNewerVersion, SUPPORTED_DATA_VERSION } from '@/domain/model'
 import type { CloudPayload } from '@/domain/merge'
 
 /**
@@ -33,9 +33,16 @@ export const cloudPayloadSchema = z.object({
 
 export const cloudRecordSchema = z.object({
   v: z.literal(3),
+  dataVersion: z.number().default(3),
   updatedAt: z.string(),
   clientId: z.string(),
   writeId: z.string(),
+  /**
+   * The write this one was merged on top of ('' for the first one). Older builds
+   * don't send it, and they can drop data by mistake, so something missing from
+   * a record without it is not taken as deleted.
+   */
+  parentWriteId: nullableString,
   payload: cloudPayloadSchema,
 })
 
@@ -46,26 +53,44 @@ export function buildCloudRecord(
   clientId: string,
   writeId: string,
   now: Date,
+  parentWriteId: string | null = null,
 ): CloudRecordV3 {
-  return { v: 3, updatedAt: now.toISOString(), clientId, writeId, payload }
+  return {
+    v: 3,
+    dataVersion: SUPPORTED_DATA_VERSION,
+    updatedAt: now.toISOString(),
+    clientId,
+    writeId,
+    parentWriteId,
+    payload,
+  }
 }
 
 export interface NormalizedRecord {
   payload: CloudPayload
   clientId: string | null
   writeId: string | null
+  parentWriteId: string | null
+  dataVersion: number
 }
 
+export type CloudRead =
+  | { status: 'empty' }
+  | { status: 'ok'; record: NormalizedRecord }
+  /** Written by a newer build. */
+  | { status: 'newer' }
+  /** Not a record this build can parse. */
+  | { status: 'damaged' }
+
 /**
- * Parses a cloud record into a normalized payload plus its echo-suppression
- * fields. Returns null for anything that isn't a valid v3 record.
+ * Reads a raw cloud value. Anything present but unreadable is reported as such
+ * and never as empty: treating it as empty would overwrite it.
  */
-export function normalizeCloudRecord(raw: unknown): NormalizedRecord | null {
+export function readCloudRecord(raw: unknown): CloudRead {
+  if (raw === null || raw === undefined) return { status: 'empty' }
+  if (isFromNewerVersion(raw)) return { status: 'newer' }
   const result = cloudRecordSchema.safeParse(raw)
-  if (!result.success) return null
-  return {
-    payload: result.data.payload,
-    clientId: result.data.clientId,
-    writeId: result.data.writeId,
-  }
+  if (!result.success) return { status: 'damaged' }
+  const { payload, clientId, writeId, parentWriteId, dataVersion } = result.data
+  return { status: 'ok', record: { payload, clientId, writeId, parentWriteId, dataVersion } }
 }

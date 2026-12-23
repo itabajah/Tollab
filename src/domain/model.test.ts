@@ -1,6 +1,7 @@
 import {
   appDataSchema,
   calendarSettingsSchema,
+  clampText,
   courseSchema,
   customExamSchema,
   homeworkSchema,
@@ -17,7 +18,7 @@ import {
 describe('scheduleSlotSchema', () => {
   it('accepts a valid slot', () => {
     const slot = scheduleSlotSchema.parse({ day: 0, start: '08:30', end: '10:30' })
-    expect(slot).toEqual({ day: 0, start: '08:30', end: '10:30' })
+    expect(slot).toMatchObject({ day: 0, start: '08:30', end: '10:30' })
   })
 
   it.each([
@@ -38,6 +39,7 @@ describe('homeworkSchema', () => {
       id: 'h1',
       title: 'Ex 1',
       dueDate: '',
+      dueTime: '',
       completed: false,
       notes: '',
       links: [],
@@ -56,11 +58,36 @@ describe('homeworkSchema', () => {
   })
 })
 
+describe('text limits', () => {
+  it('reads homework with a blank title or over-long fields', () => {
+    const hw = homeworkSchema.parse({
+      id: 'h',
+      title: '',
+      notes: 'n'.repeat(6000),
+      links: [{ url: 'https://x.co/' + 'a'.repeat(3000) }],
+    })
+    expect(hw.title).toBe('Untitled')
+    expect(hw.notes).toHaveLength(5000)
+    expect(hw.links[0]!.url).toHaveLength(2048)
+    expect(homeworkSchema.parse({ id: 'h', title: 't'.repeat(201) }).title).toHaveLength(200)
+  })
+
+  it('reads a recording tab with a blank or over-long name', () => {
+    expect(recordingTabSchema.parse({ id: 't', name: '' }).name).toBe('Tab')
+    expect(recordingTabSchema.parse({ id: 't', name: 'x'.repeat(60) }).name).toHaveLength(50)
+  })
+
+  it('does not cut an emoji in half', () => {
+    expect(clampText('ab😀', 3)).toBe('ab')
+    expect(clampText('ab😀', 4)).toBe('ab😀')
+  })
+})
+
 describe('courseSchema', () => {
   it('fills all optional fields and default recording tabs', () => {
     const course = courseSchema.parse({ id: 'c1', name: 'Calculus 1', color: 'hsl(0, 45%, 50%)' })
     expect(course.number).toBe('')
-    expect(course.exams).toEqual({ moedA: '', moedB: '' })
+    expect(course.exams).toMatchObject({ moedA: '', moedB: '' })
     expect(course.schedule).toEqual([])
     expect(course.homework).toEqual([])
     expect(course.recordings.tabs.map((t) => t.id)).toEqual(['lectures', 'tutorials'])
@@ -73,10 +100,21 @@ describe('courseSchema', () => {
     expect(courseSchema.safeParse({ id: 'c', name: '', color: 'x' }).success).toBe(false)
   })
 
-  it('caps name length at 100', () => {
-    expect(courseSchema.safeParse({ id: 'c', name: 'x'.repeat(101), color: 'x' }).success).toBe(
-      false,
-    )
+  it('shortens over-long text instead of rejecting the whole course', () => {
+    const course = courseSchema.parse({
+      id: 'c',
+      name: 'x'.repeat(101),
+      color: 'x',
+      number: '1'.repeat(30),
+      points: '1'.repeat(30),
+      lecturer: 'L'.repeat(300),
+      notes: 'n'.repeat(6000),
+    })
+    expect(course.name).toHaveLength(100)
+    expect(course.number).toHaveLength(20)
+    expect(course.points).toHaveLength(10)
+    expect(course.lecturer).toHaveLength(200)
+    expect(course.notes).toHaveLength(5000)
   })
 
   it('keeps per-tab recording sort orders', () => {
@@ -110,11 +148,11 @@ describe('customExamSchema', () => {
     expect(exam.label).toBe('')
   })
 
-  it('caps label at 30 chars', () => {
+  it('shortens a label to 30 chars', () => {
     expect(
-      customExamSchema.safeParse({ id: 'x', name: 'Q', date: '2025-01-01', label: 'x'.repeat(31) })
-        .success,
-    ).toBe(false)
+      customExamSchema.parse({ id: 'x', name: 'Q', date: '2025-01-01', label: 'x'.repeat(31) })
+        .label,
+    ).toHaveLength(30)
   })
 })
 
@@ -183,5 +221,78 @@ describe('profileMetaSchema', () => {
   it('caps profile name at 50 chars', () => {
     expect(profileMetaSchema.safeParse({ id: 'p', name: 'x'.repeat(51) }).success).toBe(false)
     expect(profileMetaSchema.safeParse({ id: 'p', name: 'Default' }).success).toBe(true)
+  })
+})
+
+describe('data saved before class details existed', () => {
+  const oldCourse = {
+    id: 'c1',
+    name: 'Algo',
+    color: 'red',
+    exams: { moedA: '2026-07-20', moedB: '' },
+    schedule: [
+      { day: 1, start: '10:30', end: '12:30' },
+      { day: 1, start: '10:30', end: '12:30' },
+      { day: 3, start: '08:30', end: '10:30' },
+    ],
+    homework: [{ id: 'h1', title: 'Wet 1', dueDate: '2026-07-01' }],
+  }
+
+  it('gets empty details and the same class ids on every load', () => {
+    const course = courseSchema.parse(oldCourse)
+    expect(course.schedule.map((s) => s.id)).toEqual([
+      '1-10:30-12:30',
+      '1-10:30-12:30#2',
+      '3-08:30-10:30',
+    ])
+    expect(course.schedule[0]).toMatchObject({
+      type: 'other',
+      title: '',
+      room: '',
+      source: 'manual',
+    })
+    expect(course.homework[0]!.dueTime).toBe('')
+    expect(course.exams.moedAStart).toBe('')
+    expect(courseSchema.parse(course)).toEqual(course)
+  })
+
+  it('never gives a class an id that another class already has', () => {
+    const slot = { day: 1, start: '10:30', end: '12:30' }
+    const { schedule } = courseSchema.parse({
+      ...oldCourse,
+      schedule: [slot, { ...slot, id: '1-10:30-12:30' }],
+    })
+    expect(schedule.map((s) => s.id)).toEqual(['1-10:30-12:30#2', '1-10:30-12:30'])
+  })
+})
+
+describe('new detail fields', () => {
+  it('drops times without a date and values it cannot read', () => {
+    const hw = homeworkSchema.parse({ id: 'h', title: 't', dueDate: '', dueTime: '23:59' })
+    expect(hw.dueTime).toBe('')
+    expect(
+      homeworkSchema.parse({ id: 'h', title: 't', dueDate: '2026-07-01', dueTime: '25:00' })
+        .dueTime,
+    ).toBe('')
+    const course = courseSchema.parse({
+      id: 'c',
+      name: 'C',
+      color: '',
+      exams: { moedA: '2026-07-20', moedAStart: '09:00', moedBStart: '09:00' },
+      schedule: [{ day: 0, start: '08:30', end: '10:30', type: 'hologram', source: '?' }],
+    })
+    expect(course.exams).toMatchObject({ moedAStart: '09:00', moedBStart: '' })
+    expect(course.schedule[0]).toMatchObject({ type: 'other', source: 'manual' })
+  })
+
+  it('keeps semester days off valid, unique and in order', () => {
+    const semester = semesterSchema.parse({
+      id: 's',
+      name: 'S',
+      term: 'nonsense',
+      daysOff: ['2026-05-21', 'x', '2026-04-22', '2026-05-21'],
+    })
+    expect(semester.daysOff).toEqual(['2026-04-22', '2026-05-21'])
+    expect(semester.term).toBe('')
   })
 })

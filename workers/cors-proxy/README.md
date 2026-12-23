@@ -5,15 +5,15 @@ Tollab imports your schedule and recordings from **Cheesefork**, **YouTube** and
 can't fetch them directly from the static `tollab.co.il` site — a proxy has to
 fetch them server-side and re-serve them with `Access-Control-Allow-Origin`.
 
-The app can fall back to free public proxies, but those rot constantly (timeouts,
+Without this worker the app uses free public proxies, but those rot constantly (timeouts,
 `522`s, API-key walls) — which is why imports "keep breaking." **Deploying this
 worker once gives you a fast, private proxy you control, and imports stop
 breaking.** It's free: Cloudflare's Workers free plan allows 100,000 requests/day,
 far more than importing a few semesters needs.
 
 The worker is locked down: it only proxies the Technion/Cheesefork/YouTube/Panopto
-hosts (so it can't be abused as an open proxy) and only answers your own site's
-origin.
+hosts (so it can't be abused as an open proxy) and refuses every request that
+doesn't come from your own site, including opening its address in a browser tab.
 
 ---
 
@@ -56,7 +56,7 @@ replaced with the encoded target.
 
 2. Re-run the **Deploy to GitHub Pages** workflow (Actions → _Deploy to GitHub
    Pages_ → _Run workflow_). The new build bakes the proxy URL in, and the app
-   now tries your worker first, ahead of the public fallbacks.
+   now sends imports only through your worker, never through the public proxies.
 
 ### Local development
 

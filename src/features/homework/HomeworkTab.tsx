@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { VALIDATION_LIMITS } from '@/domain/model'
 import { sortHomework } from '@/domain/homework'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useNow } from '@/hooks/useNow'
@@ -66,6 +67,7 @@ export function HomeworkTab({
           aria-label="Assignment"
           placeholder="New assignment…"
           value={title}
+          maxLength={VALIDATION_LIMITS.HOMEWORK_TITLE_MAX}
           onChange={(e) => setTitle(e.target.value)}
         />
         <Input

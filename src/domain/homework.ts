@@ -1,11 +1,14 @@
 import type { Homework, HomeworkLink, HomeworkSort } from '@/domain/model'
-import { daysUntil } from '@/lib/dates'
+import { daysUntil, hhmmToMinutes } from '@/lib/dates'
+
+const dueKey = (hw: Homework) => `${hw.dueDate} ${hw.dueTime || '24:00'}`
 
 /**
  * Sorts homework items for display. Always returns a NEW array; the input is
  * never mutated. Mirrors the legacy sortHomework semantics:
  * - date_asc / date_desc: items with an empty dueDate always sink to the
- *   bottom (in both directions); ties keep original order.
+ *   bottom (in both directions). On one day, items without a time are due last
+ *   (at the end of the day); ties keep original order.
  * - completed_first / incomplete_first: stable by original index.
  * - name_asc: localeCompare on title.
  * - manual: copy in original order.
@@ -18,9 +21,10 @@ export function sortHomework(items: readonly Homework[], order: HomeworkSort): H
       if (!a.item.dueDate && !b.item.dueDate) return a.index - b.index
       if (!a.item.dueDate) return 1
       if (!b.item.dueDate) return -1
-      if (a.item.dueDate === b.item.dueDate) return a.index - b.index
-      // ymd strings compare correctly lexicographically.
-      return a.item.dueDate < b.item.dueDate ? -direction : direction
+      // ymd and HH:MM strings compare correctly lexicographically.
+      const [dueA, dueB] = [dueKey(a.item), dueKey(b.item)]
+      if (dueA === dueB) return a.index - b.index
+      return dueA < dueB ? -direction : direction
     })
   }
 
@@ -115,23 +119,26 @@ export function nextLinkLabel(links: readonly HomeworkLink[]): string {
 export type DueBucket = 'overdue' | 'today' | 'tomorrow' | 'soon' | 'later' | 'none'
 
 /**
- * Urgency bucket for a homework item relative to `today` (time of day is
- * ignored): overdue < 0 days, today = 0, tomorrow = 1, soon = 2..7,
- * later > 7, none when the due date is missing or invalid.
+ * Urgency bucket for a homework item at `now`, by calendar day: overdue < 0
+ * days, today = 0, tomorrow = 1, soon = 2..7, later > 7, none when the due date
+ * is missing or invalid. With a due time, it is also overdue once that minute
+ * has ended; without one, only once the day has.
  */
-export function dueBucket(hw: Homework, today: Date): DueBucket {
-  const diff = daysUntil(hw.dueDate, today)
+export function dueBucket(hw: Homework, now: Date): DueBucket {
+  const diff = daysUntil(hw.dueDate, now)
   if (diff === null) return 'none'
   if (diff < 0) return 'overdue'
+  const minutes = now.getHours() * 60 + now.getMinutes()
+  if (diff === 0 && hw.dueTime && minutes > hhmmToMinutes(hw.dueTime)) return 'overdue'
   if (diff === 0) return 'today'
   if (diff === 1) return 'tomorrow'
   if (diff <= 7) return 'soon'
   return 'later'
 }
 
-/** True when the homework is not completed and its due date is in the past. */
-export function isOverdue(hw: Homework, today: Date): boolean {
-  return !hw.completed && dueBucket(hw, today) === 'overdue'
+/** True when the homework is not completed and its due date (and time) has passed. */
+export function isOverdue(hw: Homework, now: Date): boolean {
+  return !hw.completed && dueBucket(hw, now) === 'overdue'
 }
 
 /** Completed/total counts for a homework list. */

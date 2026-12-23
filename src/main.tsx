@@ -5,9 +5,8 @@ import '@/styles/theme.css'
 import { createSession } from '@/store/session'
 import { createSyncController, type SyncController } from '@/store/syncController'
 import { ensureClientId } from '@/services/storage/localStore'
-import { getFirebaseApp } from '@/services/firebase/app'
-import { createFirebaseAuth } from '@/services/firebase/auth'
-import { createFirebaseBackend } from '@/services/sync/firebaseBackend'
+import { firebaseConfigFromEnv } from '@/services/firebase/config'
+import { createLazyCloud } from '@/services/firebase/lazyCloud'
 import { Providers } from '@/features/app/Providers'
 import { notifySaveError } from '@/features/app/saveError'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -24,19 +23,28 @@ const session = createSession({
   onDirty: () => syncController?.notifyLocalChange(),
   onSaveError: (error) => {
     console.error('[Tollab] Failed to save data', error)
-    notifySaveError()
+    notifySaveError(error)
   },
 })
 
 // Cloud sync is optional: only wired when a Firebase config was built in.
-const firebaseApp = getFirebaseApp()
-if (firebaseApp) {
+const firebaseConfig = firebaseConfigFromEnv()
+if (firebaseConfig) {
+  const cloud = createLazyCloud({
+    storage,
+    load: async () => (await import('@/services/firebase/cloud')).openCloud(firebaseConfig),
+    whenIdle: (run) => {
+      // Safari has no requestIdleCallback.
+      if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 2000 })
+      else setTimeout(run, 200)
+    },
+  })
   syncController = createSyncController({
     session,
     storage,
     clientId: ensureClientId(storage),
-    auth: createFirebaseAuth(firebaseApp),
-    createBackend: (uid) => createFirebaseBackend(firebaseApp, uid),
+    auth: cloud.auth,
+    createBackend: cloud.createBackend,
   })
 }
 
@@ -51,6 +59,11 @@ const flushAll = () => {
 window.addEventListener('beforeunload', flushAll)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) flushAll()
+  else session.syncFromOtherTab() // a frozen tab misses storage events
+})
+// Fired only for changes made by other tabs.
+window.addEventListener('storage', (event) => {
+  if (event.key === null || event.key.startsWith('tollab:v3:')) session.syncFromOtherTab()
 })
 
 createRoot(document.getElementById('root')!).render(

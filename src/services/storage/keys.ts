@@ -5,8 +5,26 @@ export const STORAGE_KEYS = {
   CLIENT: 'tollab:v3:client',
   /** Radar snoozes (device-local UI state, not synced). */
   RADAR_SNOOZE: 'tollab:v3:radar-snooze',
+  /** The semester last open in each profile (device-local UI state, not synced). */
+  SELECTED_SEMESTER: 'tollab:v3:selected-semester',
+  /** Safety copies of saved data that couldn't be read (device-local). */
+  UNREADABLE: 'tollab:v3:unreadable',
+  /** The account the profiles in this browser belong to. */
+  SYNC_OWNER: 'tollab:v3:sync-owner',
+  /** '1' or '0': whether someone was signed in when the app last checked. */
+  SIGNED_IN: 'tollab:v3:signed-in',
 } as const
 
 export function profileKey(profileId: string): string {
   return `tollab:v3:profile:${profileId}`
+}
+
+/** The last cloud copy merged into this browser, per signed-in account. */
+export function syncBaseKey(uid: string): string {
+  return `tollab:v3:sync-base:${uid}`
+}
+
+/** Everything that belonged to an account while another one is using this browser. */
+export function accountStashKey(uid: string): string {
+  return `tollab:v3:account:${uid}`
 }

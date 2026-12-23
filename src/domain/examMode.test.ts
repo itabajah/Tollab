@@ -51,6 +51,8 @@ function bareNode(id: string, date: string, over: Partial<ExamNode> = {}): ExamN
     date,
     color: '#3b82f6',
     moed: 'A',
+    start: '',
+    end: '',
     ...over,
   }
 }
@@ -71,6 +73,8 @@ function makeAnnotated(count: number): AnnotatedExamNode[] {
       date: formatYmd(new Date(2026, 1, 1 + offset)),
       color: '#3b82f6',
       moed: 'A' as const,
+      start: '',
+      end: '',
       state: 'upcoming' as const,
       isNext: i === 0,
       daysUntil: offset,
@@ -127,6 +131,8 @@ describe('collectExams', () => {
       date: '2026-02-05',
       color: 'hsl(200, 45%, 50%)',
       moed: 'A',
+      start: '',
+      end: '',
     })
     expect(nodes[1]).toMatchObject({ id: 'c1:B', label: 'Moed B', moed: 'B', date: '2026-03-01' })
   })
@@ -156,6 +162,8 @@ describe('collectExams', () => {
         date: '2026-02-05',
         color: '',
         moed: null,
+        start: '',
+        end: '',
       },
     ])
   })
@@ -248,6 +256,51 @@ describe('getExamWindow', () => {
       first: '2026-02-10',
       last: '2026-02-10',
     })
+  })
+
+  const exam = (courseId: string, moed: 'A' | 'B', date: string) =>
+    bareNode(`${courseId}:${moed}`, date, { courseId, moed })
+  const byHand = (date: string) =>
+    bareNode(`x-${date}`, date, { kind: 'custom', courseId: null, moed: null })
+
+  it('leaves out a midterm the user added', () => {
+    const nodes = [byHand('2025-12-01'), exam('c1', 'A', '2026-02-05'), byHand('2026-02-12')]
+    expect(getExamWindow(nodes)).toEqual({ first: '2026-02-05', last: '2026-02-12' })
+  })
+
+  it('leaves out the exams of a course that ended mid-semester', () => {
+    const nodes = [
+      exam('half', 'A', '2025-11-26'),
+      exam('half', 'B', '2025-12-02'),
+      exam('c1', 'A', '2026-02-05'),
+      exam('c1', 'B', '2026-03-05'),
+    ]
+    expect(getExamWindow(nodes)).toEqual({ first: '2026-02-05', last: '2026-03-05' })
+  })
+
+  it('keeps Moed A and B of a course together however far apart they are', () => {
+    const nodes = [
+      exam('c1', 'A', '2026-01-30'),
+      exam('c2', 'A', '2026-02-01'),
+      exam('c1', 'B', '2026-03-20'),
+    ]
+    expect(getExamWindow(nodes)).toEqual({ first: '2026-01-30', last: '2026-03-20' })
+  })
+
+  it('stretches for hand-added exams right before and after the period', () => {
+    const nodes = [
+      byHand('2026-01-12'),
+      byHand('2026-01-24'),
+      exam('c1', 'A', '2026-02-05'),
+      byHand('2026-02-15'),
+      byHand('2026-02-25'),
+    ]
+    expect(getExamWindow(nodes)).toEqual({ first: '2026-01-12', last: '2026-02-25' })
+  })
+
+  it('uses hand-added exams when there are no others', () => {
+    const nodes = [byHand('2025-12-01'), byHand('2026-02-05'), byHand('2026-02-12')]
+    expect(getExamWindow(nodes)).toEqual({ first: '2026-02-05', last: '2026-02-12' })
   })
 })
 

@@ -1,5 +1,7 @@
-import type { Course, ScheduleSlot } from '@/domain/model'
+import type { ClassType, Course, ScheduleSlot, Semester } from '@/domain/model'
+import { classRoom } from '@/domain/course'
 import type { Moed } from '@/domain/ids'
+import { collectExams } from '@/domain/examMode'
 import { hhmmToMinutes, parseYmd, weekRangeFor } from '@/lib/dates'
 
 /**
@@ -13,8 +15,37 @@ import { hhmmToMinutes, parseYmd, weekRangeFor } from '@/lib/dates'
 
 export interface GridConfig {
   startHour: number
+  /** Past 24 when a class runs overnight: it continues below midnight in its own column. */
   endHour: number
   visibleDays: number[]
+}
+
+/** End of a class in minutes from its own day's midnight; past 24:00 when it runs overnight. */
+function slotEndMinutes(slot: Pick<ScheduleSlot, 'start' | 'end'>): number {
+  const end = hhmmToMinutes(slot.end)
+  return end < hhmmToMinutes(slot.start) ? end + 24 * 60 : end
+}
+
+/**
+ * The settings, widened to whatever this week holds. They describe the usual
+ * week; an evening or Saturday class outside them must not vanish silently.
+ */
+export function gridForWeek(semester: Semester, now: Date): GridConfig {
+  const { startHour, endHour, visibleDays } = semester.calendarSettings
+  const slots = semester.courses.flatMap((course) => course.schedule)
+  const everyDay: GridConfig = { startHour, endHour, visibleDays: [0, 1, 2, 3, 4, 5, 6] }
+  const eventDays = collectWeekEvents(semester, now, everyDay).map((event) => event.day)
+  const hiddenDays = [...slots.map((slot) => slot.day), ...eventDays].filter(
+    (day) => !visibleDays.includes(day),
+  )
+  return {
+    startHour: Math.min(startHour, ...slots.map((s) => Math.floor(hhmmToMinutes(s.start) / 60))),
+    endHour: Math.max(endHour, ...slots.map((s) => Math.ceil(slotEndMinutes(s) / 60))),
+    visibleDays:
+      hiddenDays.length > 0
+        ? [...new Set([...visibleDays, ...hiddenDays])].sort((a, b) => a - b)
+        : visibleDays,
+  }
 }
 
 /** 5-minute grid resolution. */
@@ -27,11 +58,11 @@ export function gridRowCount(cfg: GridConfig): number {
   return (cfg.endHour - cfg.startHour) * ROWS_PER_HOUR
 }
 
-/** 'HH:00' labels for each hour line, including startHour, excluding endHour. */
+/** 'HH:00' labels for each hour line, including startHour, excluding endHour (24 is 00:00). */
 export function hourLabels(cfg: GridConfig): string[] {
   const labels: string[] = []
   for (let h = cfg.startHour; h < cfg.endHour; h++) {
-    labels.push(`${String(h).padStart(2, '0')}:00`)
+    labels.push(`${String(h % 24).padStart(2, '0')}:00`)
   }
   return labels
 }
@@ -47,6 +78,7 @@ export interface PositionedSlot {
   courseName: string
   color: string
   location: string
+  type: ClassType
   day: number
   column: number
   rowStart: number
@@ -70,7 +102,7 @@ function clamp(value: number, min: number, max: number): number {
  * or the slot lies fully outside the visible hours.
  */
 export function positionSlot(
-  slot: ScheduleSlot,
+  slot: Pick<ScheduleSlot, 'day' | 'start' | 'end'>,
   cfg: GridConfig,
 ): { column: number; rowStart: number; rowSpan: number } | null {
   const column = dayColumnIndex(slot.day, cfg)
@@ -82,10 +114,7 @@ export function positionSlot(
   const gridStart = cfg.startHour * 60
   const gridEnd = cfg.endHour * 60
   const startMin = hhmmToMinutes(slot.start)
-  // A slot that ends before it starts crosses midnight (e.g. an ICS event
-  // 23:00–01:00). Render its visible pre-midnight portion (up to the end of the
-  // grid) instead of dropping it entirely, mirroring the radar's overnight wrap.
-  const endMin = hhmmToMinutes(slot.end) < startMin ? gridEnd : hhmmToMinutes(slot.end)
+  const endMin = slotEndMinutes(slot)
   if (endMin <= gridStart || startMin >= gridEnd) return null
 
   const rowStart = clamp(Math.floor((startMin - gridStart) / MINUTES_PER_ROW) + 1, 1, rowCount)
@@ -149,7 +178,8 @@ export function layoutWeek(courses: readonly Course[], cfg: GridConfig): Positio
         courseId: course.id,
         courseName: course.name,
         color: course.color,
-        location: course.location,
+        location: classRoom(course, slot),
+        type: slot.type,
         day: slot.day,
         column: pos.column,
         rowStart: pos.rowStart,
@@ -175,98 +205,92 @@ export function layoutWeek(courses: readonly Course[], cfg: GridConfig): Positio
 
 /**
  * Position of the current-time line. `rowFraction` is the 0..1 offset within
- * the whole grid. Null when today is hidden or now is outside
+ * the whole grid. Null when its day is hidden or now is outside
  * [startHour, endHour).
  */
 export function nowIndicator(
   now: Date,
   cfg: GridConfig,
 ): { column: number; rowFraction: number } | null {
-  const column = dayColumnIndex(now.getDay(), cfg)
-  if (column === null) return null
-
-  const minutes = now.getHours() * 60 + now.getMinutes()
   const gridStart = cfg.startHour * 60
   const gridEnd = cfg.endHour * 60
+  const sinceMidnight = now.getHours() * 60 + now.getMinutes()
+  // In the small hours of a grid that runs past midnight, now is still in yesterday's column.
+  const inYesterday = sinceMidnight < gridStart && sinceMidnight + 24 * 60 < gridEnd
+  const column = dayColumnIndex((now.getDay() + (inYesterday ? 6 : 0)) % 7, cfg)
+  if (column === null) return null
+
+  const minutes = sinceMidnight + (inYesterday ? 24 * 60 : 0)
   if (minutes < gridStart || minutes >= gridEnd) return null
 
   return { column, rowFraction: (minutes - gridStart) / (gridEnd - gridStart) }
 }
 
-export interface WeekEvent {
+interface WeekEventBase {
   day: number
   column: number
   date: string
-  kind: 'homework' | 'exam'
-  courseId: string
-  courseName: string
   color: string
   title: string
-  completed: boolean
-  homeworkId?: string
-  moed?: Moed
 }
 
+export type WeekEvent = WeekEventBase &
+  (
+    | { kind: 'homework'; id: string; courseId: string; courseName: string; completed: boolean }
+    /** `courseId` and `moed` are null for an exam the user added by hand. */
+    | { kind: 'exam'; id: string; courseId: string | null; courseName: string; moed: Moed | null }
+  )
+
 /**
- * Homework due in the current week plus exams (moed A/B) falling in it, on
- * visible days only, sorted by date then kind (exams before homework on the
- * same day; insertion order otherwise).
+ * Homework due in the current week plus the exams of the user's plan falling in
+ * it — the same ones the exam roadmap shows, so hidden exams stay hidden and
+ * custom ones appear. Visible days only, sorted by date then kind (exams before
+ * homework on the same day; insertion order otherwise).
  */
-export function collectWeekEvents(
-  courses: readonly Course[],
-  now: Date,
-  cfg: GridConfig,
-): WeekEvent[] {
+export function collectWeekEvents(semester: Semester, now: Date, cfg: GridConfig): WeekEvent[] {
   const events: WeekEvent[] = []
   const week = weekRangeFor(now)
 
-  const push = (date: string, base: Omit<WeekEvent, 'day' | 'column' | 'date'>) => {
+  /** Where a date sits in this week's grid; null when it doesn't. */
+  const place = (date: string) => {
     const parsed = parseYmd(date)
-    if (!parsed) return
-    if (parsed < week.start || parsed > week.end) return
+    if (!parsed || parsed < week.start || parsed > week.end) return null
     const day = parsed.getDay()
     const column = dayColumnIndex(day, cfg)
-    if (column === null) return
-    events.push({ day, column, date, ...base })
+    return column === null ? null : { day, column, date }
   }
 
-  for (const course of courses) {
-    const common = {
-      courseId: course.id,
-      courseName: course.name,
-      color: course.color,
-    }
+  for (const exam of collectExams(semester)) {
+    const at = place(exam.date)
+    if (!at) continue
+    events.push({
+      ...at,
+      kind: 'exam',
+      id: exam.id,
+      courseId: exam.courseId,
+      courseName: exam.name,
+      color: exam.color,
+      title: exam.label ? `${exam.name} ${exam.label}` : exam.name,
+      moed: exam.moed,
+    })
+  }
+  for (const course of semester.courses) {
     for (const hw of course.homework) {
-      if (!hw.dueDate) continue
-      push(hw.dueDate, {
-        ...common,
+      const at = place(hw.dueDate)
+      if (!at) continue
+      events.push({
+        ...at,
         kind: 'homework',
+        id: hw.id,
+        courseId: course.id,
+        courseName: course.name,
+        color: course.color,
         title: hw.title,
         completed: hw.completed,
-        homeworkId: hw.id,
-      })
-    }
-    for (const moed of ['A', 'B'] as const) {
-      const date = moed === 'A' ? course.exams.moedA : course.exams.moedB
-      if (!date) continue
-      push(date, {
-        ...common,
-        kind: 'exam',
-        title: `${course.name} Moed ${moed}`,
-        completed: false,
-        moed,
       })
     }
   }
 
-  const kindRank = (event: WeekEvent) => (event.kind === 'exam' ? 0 : 1)
-  return events.sort((a, b) => {
-    if (a.date !== b.date) return a.date < b.date ? -1 : 1
-    return kindRank(a) - kindRank(b)
-  })
-}
-
-/** Whether the events row should be shown at all this week. */
-export function hasWeekEvents(courses: readonly Course[], now: Date, cfg: GridConfig): boolean {
-  return collectWeekEvents(courses, now, cfg).length > 0
+  // The sort is stable, so exams stay ahead of homework on the same day.
+  return events.sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1))
 }

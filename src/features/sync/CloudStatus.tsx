@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSyncController, useSyncState } from '@/hooks/syncContext'
 import { useToast } from '@/components/ui/Toast'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 
 interface StatusMeta {
   label: string
   dot: string
+  /** Shown in Settings when the user can do something about it. */
+  help?: string
   pulse?: boolean
 }
 
@@ -18,6 +21,16 @@ const STATUS_META: Record<string, StatusMeta> = {
   synced: { label: 'Synced', dot: 'bg-status-success' },
   offline: { label: 'Offline', dot: 'bg-ink-faint' },
   error: { label: 'Sync error', dot: 'bg-status-error' },
+  outdated: {
+    label: 'Sync paused',
+    dot: 'bg-status-error',
+    help: 'Your cloud data was saved by a newer version of Tollab. Reload this page to continue syncing.',
+  },
+  unreadable: {
+    label: 'Sync paused',
+    dot: 'bg-status-error',
+    help: 'Your cloud data can’t be read, so Tollab won’t overwrite it. Changes are still saved on this device.',
+  },
 }
 
 const metaFor = (status: string): StatusMeta => STATUS_META[status] ?? STATUS_META.idle!
@@ -61,8 +74,11 @@ export function CloudStatus() {
   const controller = useSyncController()
   const status = useSyncState((s) => s.status)
   const email = useSyncState((s) => s.userEmail)
+  const accountSwitched = useSyncState((s) => s.accountSwitched)
   const toast = useToast()
+  const confirm = useConfirm()
   const [pending, setPending] = useState(false)
+  useEffect(() => controller?.prepareSignIn(), [controller])
 
   if (!controller || status === 'unavailable') {
     return (
@@ -84,6 +100,26 @@ export function CloudStatus() {
       if (!isPopupCancel(error)) {
         toast.error('Couldn’t reach Google — check your connection and try again.')
       }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const replaceCloud = async () => {
+    const ok = await confirm({
+      title: 'Replace Cloud Data?',
+      message: 'Replace the unreadable cloud copy with the data on this device?',
+      description:
+        'Your other devices will sync with it. The old cloud copy can be downloaded under Backup.',
+      confirmLabel: 'Replace',
+      dangerous: true,
+    })
+    if (!ok) return
+    setPending(true)
+    try {
+      await controller.replaceCloud()
+    } catch {
+      toast.error('Couldn’t replace the cloud copy. Nothing was changed.')
     } finally {
       setPending(false)
     }
@@ -117,6 +153,18 @@ export function CloudStatus() {
           meta.label
         )}
       </p>
+      {signedIn && meta.help ? <p className="text-xs text-ink-muted">{meta.help}</p> : null}
+      {signedIn && accountSwitched ? (
+        <p className="text-xs text-ink-muted">
+          Each account has its own data. The previous account’s data is kept on this device and
+          comes back when you sign in with that account.
+        </p>
+      ) : null}
+      {signedIn && status === 'unreadable' ? (
+        <Button variant="danger" loading={pending} onClick={() => void replaceCloud()}>
+          Replace cloud copy with this device’s data
+        </Button>
+      ) : null}
       {signedIn ? (
         <Button variant="secondary" loading={pending} onClick={() => void disconnect()}>
           Disconnect

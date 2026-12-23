@@ -2,6 +2,7 @@ import type { StorageLike } from '@/services/storage/localStore'
 import type { CloudBackend } from '@/services/sync/backend'
 import { createSyncEngine, type SyncEngine } from '@/services/sync/SyncEngine'
 import type { AuthService } from '@/services/firebase/auth'
+import { claimStorage } from '@/services/storage/accounts'
 import { createStorageSyncHost } from './syncHost'
 import { createSyncStore, type SyncStore } from './syncStore'
 import type { Session } from './session'
@@ -22,8 +23,12 @@ export interface SyncController {
   store: SyncStore
   notifyLocalChange: () => void
   flush: () => Promise<void>
+  /** Call when a sign-in button appears. */
+  prepareSignIn: () => void
   signIn: () => Promise<void>
   signOut: () => Promise<void>
+  /** Replaces a cloud copy that can't be read with this browser's data. */
+  replaceCloud: () => Promise<void>
   dispose: () => void
 }
 
@@ -36,7 +41,6 @@ export interface SyncController {
 export function createSyncController(options: SyncControllerOptions): SyncController {
   const { session, storage, clientId, auth, createBackend } = options
   const store = createSyncStore('idle')
-  const host = createStorageSyncHost(storage, session)
 
   let engine: SyncEngine | null = null
   // Identifies the current engine so a torn-down engine's late onStatus
@@ -53,7 +57,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     const backend = createBackend(uid)
     engine = createSyncEngine({
       backend,
-      host,
+      host: createStorageSyncHost(storage, session, uid),
       clientId,
       ...(options.debounceMs !== undefined ? { debounceMs: options.debounceMs } : {}),
       ...(options.now ? { now: options.now } : {}),
@@ -77,10 +81,23 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   const unsubscribe = auth.onChange((user) => {
     if (user) {
       store.getState().setUserEmail(user.email)
+      try {
+        stopEngine() // before its account's data is put away
+        session.flush()
+        if (claimStorage(storage, user.uid)) {
+          session.reopen()
+          store.getState().setAccountSwitched(true)
+        }
+      } catch {
+        // No room to keep the accounts apart, so don't mix them.
+        store.getState().setStatus('error')
+        return
+      }
       startEngine(user.uid)
     } else {
       stopEngine()
       store.getState().setUserEmail(null)
+      store.getState().setAccountSwitched(false)
       store.getState().setStatus('idle')
     }
   })
@@ -91,11 +108,15 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     flush: async () => {
       if (engine) await engine.flush()
     },
+    prepareSignIn: () => auth.prepare?.(),
     signIn: async () => {
       await auth.signIn()
       await startPromise
     },
     signOut: () => auth.signOut(),
+    replaceCloud: async () => {
+      if (engine) await engine.replaceCloud()
+    },
     dispose: () => {
       unsubscribe()
       stopEngine()

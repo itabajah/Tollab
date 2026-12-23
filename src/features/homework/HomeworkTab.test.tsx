@@ -62,6 +62,23 @@ describe('HomeworkTab', () => {
     expect(within(rows[0]!).getByText('Read chapter 3')).toBeInTheDocument()
   })
 
+  it('lets the title field be cleared while typing but never saves it blank', async () => {
+    const user = userEvent.setup()
+    const { session } = setup((s, id) => {
+      s.appStore.getState().addHomework(id, 'Physics HW', '')
+    })
+    await user.click(screen.getByRole('button', { name: 'Edit Physics HW' }))
+    const title = screen.getByLabelText('Title')
+    await user.clear(title)
+    expect(title).toHaveValue('')
+    expect(homeworkOf(session)[0]!.title).not.toBe('')
+    await user.type(title, 'Maths')
+    expect(homeworkOf(session)[0]!.title).toBe('Maths')
+    await user.clear(title)
+    await user.tab()
+    expect(title).not.toHaveValue('')
+  })
+
   it('is a no-op for an empty (whitespace-only) title', async () => {
     const user = userEvent.setup()
     const { session } = setup()

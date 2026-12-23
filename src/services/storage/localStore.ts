@@ -5,7 +5,12 @@ import {
   type ProfileMeta,
 } from '@/domain/model'
 import { newId } from '@/domain/ids'
-import { decodeStoredProfile, encodeStoredProfile } from './codec'
+import {
+  decodeStoredProfile,
+  encodeStoredProfile,
+  readStoredProfile,
+  type StoredProfile,
+} from './codec'
 import { STORAGE_KEYS, profileKey } from './keys'
 
 /** Minimal storage interface so everything is testable without a browser. */
@@ -70,13 +75,37 @@ export function loadProfileData(storage: StorageLike, profileId: string): AppDat
   return decodeStoredProfile(storage.getItem(profileKey(profileId)))
 }
 
-/**
- * Whether a stored blob exists for this profile, regardless of whether it decodes.
- * Lets the caller tell "no data yet" apart from "data present but unreadable" so a
- * corrupt blob is never silently overwritten with an empty one.
- */
-export function hasStoredProfile(storage: StorageLike, profileId: string): boolean {
-  return storage.getItem(profileKey(profileId)) !== null
+/** Like {@link loadProfileData}, but tells missing, damaged and newer data apart. */
+export function inspectProfile(storage: StorageLike, profileId: string): StoredProfile {
+  return readStoredProfile(storage.getItem(profileKey(profileId)))
+}
+
+export interface UnreadableCopy {
+  /** The profile it belonged to, or 'cloud'. */
+  profileId: string
+  /** The exact stored bytes. */
+  raw: string
+}
+
+export function loadUnreadableCopies(storage: StorageLike): UnreadableCopy[] {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(STORAGE_KEYS.UNREADABLE) ?? '[]')
+    return Array.isArray(parsed) ? (parsed as UnreadableCopy[]) : []
+  } catch {
+    return []
+  }
+}
+
+/** Sets a profile's stored bytes aside so they can be overwritten. Throws when storage is full. */
+export function keepUnreadableCopy(storage: StorageLike, profileId: string): void {
+  const raw = storage.getItem(profileKey(profileId))
+  if (raw !== null) addUnreadableCopy(storage, profileId, raw)
+}
+
+export function addUnreadableCopy(storage: StorageLike, profileId: string, raw: string): void {
+  const copies = loadUnreadableCopies(storage)
+  if (copies.some((copy) => copy.raw === raw)) return
+  storage.setItem(STORAGE_KEYS.UNREADABLE, JSON.stringify([...copies, { profileId, raw }]))
 }
 
 export function saveProfileData(

@@ -648,6 +648,16 @@ describe('buildRadar — the exam period (issue #144)', () => {
     expect(live(build(withExams('2026-03-01'), MON(11)), 'class_now')).toBeDefined()
   })
 
+  it('keeps announcing classes after a midterm the user added', () => {
+    const semester = semesterSchema.parse({
+      ...withExams('2026-07-10', '2026-08-10'),
+      customExams: [
+        { id: 'x1', name: 'Algebra', label: 'Midterm', date: '2026-02-20', color: '#ff0000' },
+      ],
+    })
+    expect(live(build(semester, MON(11)), 'class_now')).toBeDefined()
+  })
+
   it('drops the schedule nudges that describe a teaching week', () => {
     const running = build(withExams('2026-03-01', '2026-03-10'), MON(11))
     expect(calm(running, 'done_today')).toBeUndefined()
@@ -677,6 +687,91 @@ describe('buildRadar — the exam period (issue #144)', () => {
     })
     // Only Moed B remains in the plan, and it is still ahead: classes stand.
     expect(live(build(s, MON(11)), 'class_now')).toBeDefined()
+  })
+})
+
+describe('buildRadar — a semester that is not running', () => {
+  const at = (ymd: string) => new Date(`${ymd}T11:00:00`)
+  const daily = [0, 1, 2, 3, 4].map((day) => ({ day, start: '10:30', end: '12:30' }))
+  const talksAboutClasses = (snap: RadarSnapshot) =>
+    [...kinds(snap.live), ...kinds(snap.calm)].filter((k) => /class|done_today/.test(k))
+
+  it('announces no classes of Spring 2026 in December or in January', () => {
+    const semester = withSlot({ schedule: daily })
+    expect(talksAboutClasses(build(semester, at('2026-12-23')))).toEqual([])
+    expect(talksAboutClasses(build(semester, at('2026-01-12')))).toEqual([])
+    expect(live(build(semester, at('2026-04-15')), 'class_now')).toBeDefined()
+  })
+
+  it('still asks for class times before the semester, but not after it', () => {
+    const semester = withSlot({ schedule: [] })
+    expect(live(build(semester, at('2026-02-12')), 'no_schedule')).toBeDefined()
+    expect(live(build(semester, at('2026-12-23')), 'no_schedule')).toBeUndefined()
+  })
+})
+
+describe('buildRadar — saved dates and times', () => {
+  const lecture = { id: 'l', day: 1, start: '10:30', end: '12:30', type: 'lecture' }
+  const dated = (over: Record<string, unknown>) =>
+    semesterSchema.parse({
+      id: 's1',
+      name: 'Spring 2026',
+      courses: [course({ schedule: [lecture] })],
+      ...over,
+    })
+
+  it('announces no classes on a day off', () => {
+    const snap = build(dated({ daysOff: ['2026-03-02'] }), MON(11))
+    expect(live(snap, 'class_now')).toBeUndefined()
+    expect(calm(snap, 'no_classes_today')).toBeDefined()
+    expect(live(build(dated({}), MON(11)), 'class_now')).toBeDefined()
+  })
+
+  it('announces the first class the evening before, and none after the last day', () => {
+    const sunday = new Date(2026, 2, 1, 20)
+    const starts = dated({ startDate: '2026-03-02' })
+    expect(live(build(starts, sunday), 'class_tomorrow')).toBeDefined()
+    expect(live(build(dated({ daysOff: ['2026-03-02'] }), sunday), 'class_tomorrow')).toBe(
+      undefined,
+    )
+    expect(live(build(dated({ endDate: '2026-03-01' }), sunday), 'class_tomorrow')).toBe(undefined)
+  })
+
+  it('names the room of the class, else the course location', () => {
+    const at = (room: string) =>
+      metaTexts(
+        live(
+          build(withSlot({ location: 'Ullman', schedule: [{ ...lecture, room }] }), MON(11)),
+          'class_now',
+        ),
+      )
+    expect(at('Taub 2')).toContain('Taub 2')
+    expect(at('Taub 2')).not.toContain('Ullman')
+    expect(at('')).toContain('Ullman')
+  })
+
+  it('treats homework as late once its time has passed', () => {
+    const semester = sem([
+      course({
+        homework: [hw('untimed', '2026-03-02'), { ...hw('timed', '2026-03-02'), dueTime: '14:00' }],
+      }),
+    ])
+    const before = build(semester, MON(13)).live.filter((s) => s.homework)
+    expect(before.map((s) => [s.title, s.kind])).toEqual([
+      ['HW timed', 'hw_today'],
+      ['HW untimed', 'hw_today'],
+    ])
+    expect(metaTexts(before[0])).toContain('due today at 14:00')
+    const after = build(semester, MON(14, 1))
+    expect(live(after, 'hw_overdue')).toMatchObject({ title: 'HW timed', tone: 'critical' })
+    expect(metaTexts(live(after, 'hw_overdue'))).toContain('was due today at 14:00')
+  })
+
+  it('shows the hours of an exam', () => {
+    const exams = { moedA: '2026-03-04', moedAStart: '09:00', moedAEnd: '12:00' }
+    expect(metaTexts(live(build(sem([course({ exams })]), MON(9)), 'exam_soon'))).toContain(
+      '09:00–12:00',
+    )
   })
 })
 

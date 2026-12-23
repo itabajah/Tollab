@@ -1,0 +1,155 @@
+{
+ "v": 3,
+ "savedAt": "2026-12-01T10:00:00.000Z",
+ "data": {
+  "semesters": [
+   {
+    "id": "mUHrsLJN_jH5",
+    "name": "Winter 2026-2027",
+    "courses": [
+     {
+      "id": "lvENaBynBtHK",
+      "name": "אלגוריתמים 1",
+      "color": "hsl(40, 45%, 50%)",
+      "number": "",
+      "points": "3",
+      "lecturer": "My lecturer",
+      "faculty": "",
+      "location": "Taub 2",
+      "grade": "95",
+      "syllabus": "S",
+      "notes": "N",
+      "exams": {
+       "moedA": "2027-02-01",
+       "moedB": ""
+      },
+      "schedule": [
+       {
+        "day": 1,
+        "start": "10:30",
+        "end": "12:30"
+       },
+       {
+        "day": 0,
+        "start": "11:30",
+        "end": "12:30"
+       },
+       {
+        "day": 4,
+        "start": "18:00",
+        "end": "19:00"
+       }
+      ],
+      "homework": [
+       {
+        "id": "QtuXufqzpNDC",
+        "title": "HW 1",
+        "dueDate": "2026-12-20",
+        "completed": true,
+        "notes": "half done",
+        "links": [
+         {
+          "label": "Link 1",
+          "url": "https://example.com/hw1"
+         }
+        ]
+       },
+       {
+        "id": "34cVV9GsIEZZ",
+        "title": "HW 2",
+        "dueDate": "",
+        "completed": false,
+        "notes": "",
+        "links": []
+       }
+      ],
+      "recordings": {
+       "tabs": [
+        {
+         "id": "lectures",
+         "name": "Lectures",
+         "items": [
+          {
+           "id": "eXZ_pdW6awjp",
+           "name": "Video 1",
+           "videoLink": "https://youtu.be/dQw4w9WgXcQ",
+           "slideLink": "",
+           "watched": false
+          }
+         ]
+        },
+        {
+         "id": "tutorials",
+         "name": "Tutorials",
+         "items": []
+        }
+       ]
+      },
+      "homeworkSort": "manual",
+      "recordingsSort": {},
+      "showCompletedHomework": true
+     },
+     {
+      "id": "7qK3dMKllcMI",
+      "name": "Reading group",
+      "color": "hsl(40, 45%, 50%)",
+      "number": "",
+      "points": "3",
+      "lecturer": "My lecturer",
+      "faculty": "",
+      "location": "Taub 2",
+      "grade": "95",
+      "syllabus": "S",
+      "notes": "N",
+      "exams": {
+       "moedA": "2027-02-01",
+       "moedB": ""
+      },
+      "schedule": [],
+      "homework": [],
+      "recordings": {
+       "tabs": [
+        {
+         "id": "lectures",
+         "name": "Lectures",
+         "items": []
+        },
+        {
+         "id": "tutorials",
+         "name": "Tutorials",
+         "items": []
+        }
+       ]
+      },
+      "homeworkSort": "date_asc",
+      "recordingsSort": {},
+      "showCompletedHomework": true
+     }
+    ],
+    "calendarSettings": {
+     "startHour": 8,
+     "endHour": 20,
+     "visibleDays": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    },
+    "examViewMode": "auto",
+    "hiddenExamIds": [],
+    "customExams": []
+   }
+  ],
+  "settings": {
+   "theme": "dark",
+   "colorTheme": "colorful",
+   "baseColorHue": 200,
+   "showCompleted": false,
+   "showWatchedRecordings": false
+  },
+  "lastModified": "2026-12-01T10:00:00.000Z"
+ }
+}

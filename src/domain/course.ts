@@ -1,5 +1,8 @@
+import type { z } from 'zod'
 import {
   courseSchema,
+  examDatesSchema,
+  scheduleSlotSchema,
   createDefaultRecordingTabs,
   type Course,
   type ExamDates,
@@ -9,7 +12,7 @@ import {
 import { newId } from './ids'
 import { courseColorFromHue } from './colors'
 
-/** The editable fields collected by the course form. */
+/** The editable fields collected by the course form. Exam times and class details may be left out. */
 export interface CourseInput {
   name: string
   number: string
@@ -21,8 +24,8 @@ export interface CourseInput {
   syllabus: string
   notes: string
   hue: number
-  exams: ExamDates
-  schedule: ScheduleSlot[]
+  exams: z.input<typeof examDatesSchema>
+  schedule: z.input<typeof scheduleSlotSchema>[]
 }
 
 /** Course color from a hue, honoring the grayscale theme (legacy buildCourseData). */
@@ -55,6 +58,28 @@ export function createCourse(input: CourseInput, colorTheme: Settings['colorThem
     recordings: { tabs: createDefaultRecordingTabs() },
     homework: [],
   })
+}
+
+export function createClass(input: z.input<typeof scheduleSlotSchema>): ScheduleSlot {
+  return scheduleSlotSchema.parse({ id: newId(), ...input })
+}
+
+/** Where a class meets: its own room, or the course's location. */
+export function classRoom(course: Pick<Course, 'location'>, slot: ScheduleSlot): string {
+  return slot.room || course.location
+}
+
+/** Moves exams to other dates. The times of an exam whose date changed no longer hold. */
+export function withExamDates(
+  exams: ExamDates,
+  dates: Pick<ExamDates, 'moedA' | 'moedB'>,
+): ExamDates {
+  return {
+    ...exams,
+    ...dates,
+    ...(dates.moedA === exams.moedA ? {} : { moedAStart: '', moedAEnd: '' }),
+    ...(dates.moedB === exams.moedB ? {} : { moedBStart: '', moedBEnd: '' }),
+  }
 }
 
 export function moveCourseInList(courses: readonly Course[], id: string, delta: -1 | 1): Course[] {

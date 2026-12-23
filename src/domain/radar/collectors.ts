@@ -1,6 +1,7 @@
 import type { Course, Homework, ScheduleSlot, Semester } from '@/domain/model'
-import { collectExams as collectExamNodes, getExamWindow, type ExamNode } from '@/domain/examMode'
+import { collectExams as collectExamNodes, type ExamNode } from '@/domain/examMode'
 import { daysBetween, daysUntil, hhmmToMinutes, parseYmd } from '@/lib/dates'
+import { isOverdue } from '@/domain/homework'
 import { EXAM_WINDOW_DAYS, HOMEWORK_WINDOW_DAYS } from './constants'
 import type { RadarStats } from './types'
 
@@ -109,8 +110,10 @@ export function hasClassOn(semester: Semester, day: number): boolean {
 export interface HomeworkCandidate {
   course: Course
   hw: Homework
-  /** Calendar days until due (negative = overdue). */
+  /** Calendar days until due. */
   diff: number
+  /** The day has passed, or the due time today has. */
+  overdue: boolean
 }
 
 /**
@@ -126,10 +129,12 @@ export function collectHomework(semester: Semester, now: Date): HomeworkCandidat
       if (!due) continue
       const diff = daysBetween(now, due)
       if (diff > HOMEWORK_WINDOW_DAYS) continue
-      out.push({ course, hw, diff })
+      out.push({ course, hw, diff, overdue: isOverdue(hw, now) })
     }
   }
-  return out.sort((a, b) => a.diff - b.diff)
+  // On one day, homework without a time is due last.
+  const time = (c: HomeworkCandidate) => hhmmToMinutes(c.hw.dueTime || '24:00')
+  return out.sort((a, b) => a.diff - b.diff || time(a) - time(b))
 }
 
 /**
@@ -204,25 +209,6 @@ export function collectUpcomingExams(semester: Semester, now: Date): ExamCandida
     out.push({ node, course: node.courseId ? (byCourseId.get(node.courseId) ?? null) : null, diff })
   }
   return out
-}
-
-/**
- * Whether the exam period is actually underway: the first exam in the user's
- * plan is today or behind us, and the last has not passed. From that point the
- * weekly schedule is over for the semester, so its recurring slots are stale
- * and the radar stops announcing classes from them (issue #144).
- *
- * Deliberately NOT Exam Mode (`resolveExamViewMode`), which activates 14 days
- * before the first exam: during that lead-in — and around a mid-semester exam
- * the user added themselves — classes are usually still running.
- */
-export function isExamPeriodUnderway(semester: Semester, now: Date): boolean {
-  const window = getExamWindow(collectExamNodes(semester))
-  if (!window) return false
-  const first = parseYmd(window.first)
-  const last = parseYmd(window.last)
-  if (!first || !last) return false
-  return daysBetween(now, first) <= 0 && daysBetween(now, last) >= 0
 }
 
 // ---------------------------------------------------------------------------
