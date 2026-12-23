@@ -4,7 +4,7 @@ PRODID:-//Moodle Pty Ltd//NONSGML Moodle Version 2024100700//EN
 VERSION:2.0
 BEGIN:VEVENT
 UID:501@moodle26.technion.ac.il
-SUMMARY:יש להגיש את גיליון 9
+SUMMARY:יש להגיש את 'גיליון 9'
 DESCRIPTION:להגיש בזוגות\, קובץ אחד. פירוט פירוט פירוט פירוט פירוט פירוט פי
 	רוט פירוט פירוט פירוט פירוט פירוט פירוט פירוט פירוט פירוט פירוט פירוט פירוט
 	 פירוט 
@@ -29,7 +29,7 @@ CATEGORIES:02340247
 END:VEVENT
 BEGIN:VEVENT
 UID:503@moodle26.technion.ac.il
-SUMMARY:Quiz 2 opens
+SUMMARY:נפתח ב Quiz 2
 DESCRIPTION:
 CLASS:PUBLIC
 LAST-MODIFIED:20261201T080000Z
@@ -51,7 +51,7 @@ CATEGORIES:02340247
 END:VEVENT
 BEGIN:VEVENT
 UID:505@moodle26.technion.ac.il
-SUMMARY:תרגיל 4
+SUMMARY:יש להגיש את 'תרגיל 4'
 DESCRIPTION:
 CLASS:PUBLIC
 LAST-MODIFIED:20261201T080000Z

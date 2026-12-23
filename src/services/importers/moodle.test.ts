@@ -43,7 +43,11 @@ describe('readMoodleCalendar', () => {
     ['בוחן 1 נסגר', 'בוחן 1'],
     ['יש להגיש את גיליון 1', 'גיליון 1'],
     ['מועד הגשה: גיליון 1', 'גיליון 1'],
-    ['גיליון 1', 'גיליון 1'],
+    ["יש להגיש את 'גיליון 1'", 'גיליון 1'],
+    ["יש להגיש את 'תרגיל א''", "תרגיל א'"],
+    ['תאריך הגשה 5', 'תאריך הגשה 5'],
+    ['תאריך הגשה 5 - רטוב', '5 - רטוב'],
+    ['נסגר ב Quiz 6', 'Quiz 6'],
   ])('%s is homework called %s', (summary, title) => {
     expect(only(summary, '20270107T100000')).toMatchObject({ title, isDeadline: true })
   })
@@ -56,7 +60,13 @@ describe('readMoodleCalendar', () => {
     })
   })
 
-  it('doubts events that last and work for the grader', () => {
+  it('leaves out Hebrew events that say a quiz opens', () => {
+    const read = readMoodleCalendar(calendar(['נפתח ב Quiz 6', '20270107T100000']))
+    expect(read).toEqual({ events: [], openings: 1 })
+  })
+
+  it('doubts events that do not say they are due', () => {
+    expect(only('הקלטת הרצאה', '20270107T100000').isDeadline).toBe(false)
     expect(only('Office hours', '20270107T100000', '20270107T110000').isDeadline).toBe(false)
     expect(only('Sheet 1 is due to be graded', '20270107T100000').isDeadline).toBe(false)
   })

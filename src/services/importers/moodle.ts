@@ -17,7 +17,7 @@ export interface MoodleEvent {
   dueDate: string
   dueTime: string
   notes: string
-  /** False for an event that may not be work to hand in, such as a meeting. */
+  /** False when its name doesn't say it is due, as with a meeting or a recording. */
   isDeadline: boolean
 }
 
@@ -28,14 +28,23 @@ export interface MoodleCalendar {
 }
 
 // Moodle saves the name in the language of whoever made the activity. The
-// English forms are Moodle's own; the Hebrew ones haven't been seen in a file.
-const OPENS = /\s+(?:opens|נפתחת?)$/i
-const NOT_WORK = /\s+is due to be graded$|^פתיחת\s/i
+// English forms are Moodle's own. Of the Hebrew ones, "יש להגיש את", "תאריך הגשה"
+// and "נפתח ב" are on the Technion's Moodle; the others are guesses.
+const OPENS = /\s+(?:opens|נפתחת?)$|^נפתחת?\s+ב[-\s]/i
 const DUE = [
+  /^נסגרת?\s+ב[-\s]\s*/,
   /\s+(?:is due|closes|נסגרת?)$/i,
   /^יש להגיש את\s+/,
   /^(?:מועד|תאריך) הגשה(?:\s*[-–:]\s*|\s+)(?:של\s+)?/,
 ]
+
+/** "יש להגיש את 'גיליון 9'" is called גיליון 9. */
+function titleOf(summary: string): string {
+  const rest = DUE.reduce((title, pattern) => title.replace(pattern, ''), summary)
+  const title = /^(['"׳״‘“])(.+)['"׳״’”]$/.exec(rest)?.[2]?.trim() ?? rest
+  // "תאריך הגשה 5" says more than "5".
+  return /\p{L}/u.test(title) ? title : summary
+}
 
 /** "20270107T215900Z" as a moment; without the Z the time is local. */
 function parseTime(value: string): Date | null {
@@ -64,15 +73,14 @@ export function readMoodleCalendar(text: string): MoodleCalendar {
     // A quiz open for a few days is one event that ends at its deadline.
     const lasts = end !== null && end > start
     const due = lasts ? end : start
-    const saysDue = DUE.some((pattern) => pattern.test(summary))
     events.set(event.uid, {
       id: event.uid,
-      title: DUE.reduce((title, pattern) => title.replace(pattern, ''), summary) || summary,
+      title: titleOf(summary),
       category: event.categories,
       dueDate: formatYmd(due),
       dueTime: formatClock(due),
       notes: event.description.trim(),
-      isDeadline: !NOT_WORK.test(summary) && (saysDue || !lasts),
+      isDeadline: DUE.some((pattern) => pattern.test(summary)),
     })
   }
   return { events: [...events.values()], openings }
