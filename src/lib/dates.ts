@@ -23,10 +23,6 @@ export function formatYmd(date: Date): string {
   return `${date.getFullYear()}-${mm}-${dd}`
 }
 
-export function todayYmd(now: Date): string {
-  return formatYmd(now)
-}
-
 /** Minutes since midnight for an `HH:MM` string (no validation; see `hhmmSchema`). */
 export function hhmmToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':')
@@ -81,13 +77,6 @@ export function weekRangeFor(date: Date): { start: Date; end: Date } {
   return { start, end }
 }
 
-export function isYmdInWeek(ymd: string, now: Date): boolean {
-  const date = parseYmd(ymd)
-  if (!date) return false
-  const { start, end } = weekRangeFor(now)
-  return date >= start && date <= end
-}
-
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** "Feb 1" style short date for chips and roadmap nodes. */
@@ -96,3 +85,60 @@ export function formatShortDate(ymd: string): string {
   if (!date) return ''
   return `${MONTHS[date.getMonth()]} ${date.getDate()}`
 }
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+export const WEEKDAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+] as const
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+
+/** "Sun 7 Feb"; '' when there is no date. */
+export function formatDay(ymd: string): string {
+  const date = parseYmd(ymd)
+  return date ? `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}` : ''
+}
+
+/** "Sunday 7 February" */
+export function formatLongDay(date: Date): string {
+  return `${WEEKDAY_NAMES[date.getDay()]} ${date.getDate()} ${MONTH_NAMES[date.getMonth()]}`
+}
+
+export function addDays(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
+}
+
+/** "HH:MM" on the clock. */
+export function formatClock(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+/** "12 min", "1 h" or "2 h 10 min". Never negative. */
+export function formatDuration(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes))
+  const hours = Math.floor(total / 60)
+  const mins = total % 60
+  if (hours === 0) return `${mins} min`
+  return mins === 0 ? `${hours} h` : `${hours} h ${mins} min`
+}
+
+/** "1 day" or "3 days". */
+export const formatDays = (days: number) => (days === 1 ? '1 day' : `${days} days`)
