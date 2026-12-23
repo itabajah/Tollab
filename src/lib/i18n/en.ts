@@ -897,7 +897,7 @@ export const en = {
       'Your cloud data can’t be read, so Tollab won’t overwrite it. Changes are still saved on this device.',
     unavailable: 'Cloud sync is unavailable in this build. Your data is saved locally.',
     noGoogle: 'Couldn’t reach Google — check your connection and try again.',
-    replaceTitle: 'Replace Cloud Data?',
+    replaceTitle: 'Replace the cloud data?',
     replaceQuestion: 'Replace the unreadable cloud copy with the data on this device?',
     replaceText:
       'Your other devices will sync with it. The old cloud copy can be downloaded under Backup.',
