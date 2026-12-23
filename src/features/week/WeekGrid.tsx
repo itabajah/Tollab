@@ -106,7 +106,7 @@ export function WeekGrid({
                 .filter((event) => event.day === day)
                 .map((event) => (
                   <li key={`${event.kind}-${event.id}`}>
-                    <EventChip event={event} />
+                    <EventChip event={event} narrow={narrow} />
                   </li>
                 ))}
             </ul>
@@ -228,16 +228,17 @@ function ClassBlock({
   )
 }
 
-function EventChip({ event }: { event: WeekEvent }) {
+function EventChip({ event, narrow }: { event: WeekEvent; narrow: boolean }) {
   const isExam = event.kind === 'exam'
   const done = event.kind === 'homework' && event.completed
   const className = cn(
-    'course-colors block rounded-[6px] px-1.5 py-1 text-xs leading-tight font-medium break-words',
+    'course-colors flex items-center rounded-[6px] px-1.5 py-1 text-xs leading-tight font-medium break-words',
+    narrow && 'min-h-11',
     isExam ? 'bg-course-hero text-white' : 'bg-inset text-ink',
     done && 'text-ink-muted line-through',
   )
   const text = (
-    <span className="line-clamp-2">
+    <span className="line-clamp-2 min-w-0 break-words">
       {isExam ? (event.midtermId ? 'Midterm: ' : 'Exam: ') : null}
       <bdi>{isExam ? event.courseName : event.title}</bdi>
     </span>

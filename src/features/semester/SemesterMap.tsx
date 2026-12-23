@@ -91,7 +91,7 @@ export function SemesterMap({
                   </th>
                   {weeks.map((week) => (
                     <td key={week.start.getTime()} className={cn('text-center', nowClass(week))}>
-                      <Cell cell={week.cells[line]!} course={course} />
+                      <Cell cell={week.cells[line]!} course={course} target="h-8" />
                     </td>
                   ))}
                 </tr>
@@ -129,7 +129,7 @@ export function SemesterMap({
                   </th>
                   {lines.map(({ key, course }, line) => (
                     <td key={key} className="text-center">
-                      <Cell cell={week.cells[line]!} course={course} />
+                      <Cell cell={week.cells[line]!} course={course} target="h-11" />
                     </td>
                   ))}
                 </tr>
@@ -143,25 +143,45 @@ export function SemesterMap({
   )
 }
 
-function Cell({ cell, course }: { cell: MapCell; course: Course | null }) {
+function Cell({
+  cell,
+  course,
+  target,
+}: {
+  cell: MapCell
+  course: Course | null
+  /** Height of the area to press; a mark is as wide as its column allows. */
+  target: string
+}) {
   if (cell.homework.length === 0 && cell.exams.length === 0) return null
   return (
-    <span className="inline-flex flex-wrap items-center justify-center align-middle">
+    <span className="flex flex-wrap items-center justify-center">
       {course
         ? cell.homework.map((item) => (
-            <HomeworkMark key={item.homework.id} item={item} course={course} />
+            <HomeworkMark key={item.homework.id} item={item} course={course} target={target} />
           ))
         : null}
       {cell.exams.map((exam) => (
-        <ExamMark key={exam.id} exam={exam} />
+        <ExamMark key={exam.id} exam={exam} target={target} />
       ))}
     </span>
   )
 }
 
+const targetClass =
+  'course-colors flex max-w-14 min-w-6 flex-1 items-center justify-center rounded-xs'
+
 const STATE_TEXT = { done: 'done', open: 'open', late: 'late' } as const
 
-function HomeworkMark({ item, course }: { item: MapHomework; course: Course }) {
+function HomeworkMark({
+  item,
+  course,
+  target,
+}: {
+  item: MapHomework
+  course: Course
+  target: string
+}) {
   const { homework, state } = item
   const label = `${homework.title}, ${formatDay(homework.dueDate)}, ${STATE_TEXT[state]}`
   return (
@@ -170,7 +190,7 @@ function HomeworkMark({ item, course }: { item: MapHomework; course: Course }) {
       aria-label={label}
       title={label}
       {...courseColors(course.color)}
-      className="course-colors inline-flex size-6 items-center justify-center rounded-full"
+      className={cn(targetClass, target)}
     >
       <Mark state={state} />
     </a>
@@ -202,7 +222,7 @@ function Mark({ state, neutral = false }: { state: MapHomework['state']; neutral
   )
 }
 
-function ExamMark({ exam }: { exam: ExamNode }) {
+function ExamMark({ exam, target }: { exam: ExamNode; target: string }) {
   const day = Number(exam.date.slice(8))
   const kind = exam.kind === 'midterm' ? '' : 'Exam: '
   const label = `${kind}${exam.name}${exam.label ? `, ${exam.label}` : ''}, ${formatDay(exam.date)}`
@@ -210,26 +230,33 @@ function ExamMark({ exam }: { exam: ExamNode }) {
   const props = {
     ...courseColors(exam.color),
     title: label,
-    className: cn(
-      'course-colors m-px inline-flex h-6 min-w-7 items-center justify-center rounded-[6px] px-1 text-note font-bold',
-      // A second attempt is only outlined.
-      exam.moed === 'B'
-        ? 'border-2 border-course text-course-deep'
-        : exam.kind === 'midterm'
-          ? 'bg-course-tint text-course-deep'
-          : 'bg-course-hero text-white',
-    ),
+    className: cn(targetClass, target),
   }
+  const mark = (
+    <span
+      className={cn(
+        'inline-flex h-6 min-w-7 items-center justify-center rounded-[6px] px-1 text-note font-bold',
+        // A second attempt is only outlined.
+        exam.moed === 'B'
+          ? 'border-2 border-course text-course-deep'
+          : exam.kind === 'midterm'
+            ? 'bg-course-tint text-course-deep'
+            : 'bg-course-hero text-white',
+      )}
+    >
+      {day}
+    </span>
+  )
   if (href === null) {
     return (
       <span {...props} role="img" aria-label={label}>
-        {day}
+        {mark}
       </span>
     )
   }
   return (
     <a href={href} aria-label={label} {...props}>
-      {day}
+      {mark}
     </a>
   )
 }
