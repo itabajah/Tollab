@@ -51,6 +51,10 @@ function Explanation({ item }: { item: MoodleReportItem }) {
   )
 }
 
+/** Not in Tollab, and nothing says that it is homework. */
+const isDoubtful = ({ event, status }: MoodleReportItem) =>
+  !event.isDeadline && (status === 'new' || status === 'leftOut')
+
 const buttonText = ({ added, moved }: MoodleResult) => {
   if (added > 0) return moved > 0 ? `Add ${added} and move ${moved}` : `Add ${added}`
   return moved > 0 ? `Move ${moved}` : 'Done'
@@ -72,6 +76,8 @@ export function MoodlePreview({
   const [choices, setChoices] = useState<Required<MoodleChoices>>({ courses: {}, include: {} })
   // Where a course was recognized, its choice stays out of the way.
   const [correcting, setCorrecting] = useState<readonly string[]>([])
+  /** Categories whose events that may not be homework are open. */
+  const [shown, setShown] = useState<readonly string[]>([])
   const result = useMemo(
     () =>
       applyMoodle(semester, calendar.events, choices, {
@@ -80,6 +86,14 @@ export function MoodlePreview({
       }),
     [semester, calendar, choices, now],
   )
+
+  const { openings, meetings } = calendar
+  const leftOut = [
+    openings > 0 ? (openings === 1 ? '1 opening time' : `${openings} opening times`) : '',
+    meetings > 0 ? `${meetings} repeating meetings` : '',
+  ]
+    .filter(Boolean)
+    .join(' and ')
 
   return (
     <Dialog open onOpenChange={(open) => !open && onCancel()} title="Homework from Moodle" wide>
@@ -91,6 +105,37 @@ export function MoodlePreview({
         {result.groups.map(({ category, courseId, items }) => {
           const same = items.filter((item) => item.status === 'same').length
           const course = semester.courses.find((c) => c.id === courseId)
+          const doubtful = items.filter(isDoubtful)
+          const showDoubtful = shown.includes(category)
+          const row = (item: MoodleReportItem) => (
+            <li key={item.event.id}>
+              <label
+                className={cn(
+                  'flex items-start gap-3 py-3',
+                  course ? 'cursor-pointer' : 'opacity-60',
+                )}
+              >
+                <Checkbox
+                  checked={item.checked}
+                  disabled={!course}
+                  onCheckedChange={(checked) =>
+                    setChoices((c) => ({
+                      ...c,
+                      include: { ...c.include, [item.event.id]: checked },
+                    }))
+                  }
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium break-words text-ink">
+                    <bdi>{item.homework?.title ?? item.event.title}</bdi>
+                  </span>
+                  <span className="block text-sm text-ink-muted">
+                    <Explanation item={item} />
+                  </span>
+                </span>
+              </label>
+            </li>
+          )
           return (
             <section key={category} aria-label={course?.name ?? (category || 'Other events')}>
               <h3 className="text-lg font-semibold break-words text-ink">
@@ -133,38 +178,17 @@ export function MoodlePreview({
                 </Field>
               )}
               <ul className="mt-1 divide-y divide-line">
-                {items
-                  .filter((item) => item.status !== 'same')
-                  .map((item) => (
-                    <li key={item.event.id}>
-                      <label
-                        className={cn(
-                          'flex items-start gap-3 py-3',
-                          course ? 'cursor-pointer' : 'opacity-60',
-                        )}
-                      >
-                        <Checkbox
-                          checked={item.checked}
-                          disabled={!course}
-                          onCheckedChange={(checked) =>
-                            setChoices((c) => ({
-                              ...c,
-                              include: { ...c.include, [item.event.id]: checked },
-                            }))
-                          }
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-medium break-words text-ink">
-                            <bdi>{item.homework?.title ?? item.event.title}</bdi>
-                          </span>
-                          <span className="block text-sm text-ink-muted">
-                            <Explanation item={item} />
-                          </span>
-                        </span>
-                      </label>
-                    </li>
-                  ))}
+                {items.filter((item) => item.status !== 'same' && !isDoubtful(item)).map(row)}
+                {doubtful.length > 0 && showDoubtful ? doubtful.map(row) : null}
               </ul>
+              {doubtful.length > 0 && !showDoubtful ? (
+                <TextButton
+                  className="text-ink-muted"
+                  onClick={() => setShown((s) => [...s, category])}
+                >
+                  Show {doubtful.length === 1 ? '1 other event' : `${doubtful.length} other events`}
+                </TextButton>
+              ) : null}
               {same > 0 ? (
                 <p className="mt-2 text-sm text-ink-muted">
                   {same === 1 ? '1 is' : `${same} are`} already in Tollab, with nothing to change.
@@ -173,12 +197,7 @@ export function MoodlePreview({
             </section>
           )
         })}
-        {calendar.openings > 0 ? (
-          <p className="text-sm text-ink-muted">
-            {calendar.openings === 1 ? '1 event says' : `${calendar.openings} events say`} only when
-            something opens, so {calendar.openings === 1 ? 'it is' : 'they are'} not listed.
-          </p>
-        ) : null}
+        {leftOut ? <p className="text-sm text-ink-muted">Not listed: {leftOut}.</p> : null}
         <DialogActions>
           <Button variant="ghost" onClick={onCancel}>
             Cancel

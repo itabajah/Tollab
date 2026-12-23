@@ -93,7 +93,8 @@ function MoodleFile({ semester, onDone }: { semester: Semester; onDone: () => vo
       <p className="mb-2 text-sm text-ink-muted">
         In Moodle, open Calendar, choose Export calendar, pick all events and the longest time
         range, and press Export. Then open the downloaded file here. You see what is in it before
-        anything is saved, and you can repeat this whenever Moodle has something new.
+        anything is saved. Moodle leaves out older homework, and you can repeat this whenever Moodle
+        has something new.
       </p>
       <Button variant="secondary" onClick={() => fileInput.current?.click()}>
         Open Moodle file

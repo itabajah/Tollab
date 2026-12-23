@@ -5,7 +5,6 @@
  * name, times are in UTC, and what an event is can only be told from its name.
  */
 
-import { formatClock, formatYmd } from '@/lib/dates'
 import { collectEvents, isMoodleCalendar, unfoldIcsLines } from './ics'
 import { ImportReadError } from './readImport'
 
@@ -25,15 +24,19 @@ export interface MoodleCalendar {
   events: MoodleEvent[]
   /** How many events only say when something opens; those are left out. */
   openings: number
+  /** How many belong to a series of meetings; also left out. */
+  meetings: number
 }
 
-// Moodle saves the name in the language of whoever made the activity. The
-// English forms are Moodle's own. Of the Hebrew ones, "יש להגיש את", "תאריך הגשה"
-// and "נפתח ב" are on the Technion's Moodle; the others are guesses.
+/** A meeting this often in one course is a series, not work to hand in. */
+const SERIES = 3
+
+// Moodle saves the name in the language of whoever made the activity. These are
+// the forms on the Technion's Moodle and Moodle's own English ones. "נסגרת" is
+// not among them: there it ends polls, while a quiz has a "תאריך הגשה".
 const OPENS = /\s+(?:opens|נפתחת?)$|^נפתחת?\s+ב[-\s]/i
 const DUE = [
-  /^נסגרת?\s+ב[-\s]\s*/,
-  /\s+(?:is due|closes|נסגרת?)$/i,
+  /\s+(?:is due|closes|\(due date\))$/i,
   /^יש להגיש את\s+/,
   /^(?:מועד|תאריך) הגשה(?:\s*[-–:]\s*|\s+)(?:של\s+)?/,
 ]
@@ -46,12 +49,29 @@ function titleOf(summary: string): string {
   return /\p{L}/u.test(title) ? title : summary
 }
 
-/** "20270107T215900Z" as a moment; without the Z the time is local. */
-function parseTime(value: string): Date | null {
-  const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?/.exec(value)
+const ISRAEL = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Jerusalem',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/**
+ * "20270107T215900Z" as '2027-01-07 23:59', on the Technion's clock wherever the
+ * browser is, as class times are. Without the Z the time is already local.
+ */
+function parseTime(value: string): string | null {
+  const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z?))?/.exec(value)
   if (!match) return null
-  const [y = 0, m = 0, d = 0, hh = 0, mi = 0, ss = 0] = match.slice(1, 7).map((n) => Number(n ?? 0))
-  return match[7] ? new Date(Date.UTC(y, m - 1, d, hh, mi, ss)) : new Date(y, m - 1, d, hh, mi, ss)
+  const [, y, m, d, hh = '00', mm = '00', utc] = match
+  if (!utc) return `${y}-${m}-${d} ${hh}:${mm}`
+  const moment = new Date(`${y}-${m}-${d}T${hh}:${mm}:00Z`)
+  if (Number.isNaN(moment.getTime())) return null
+  const parts = Object.fromEntries(ISRAEL.formatToParts(moment).map((p) => [p.type, p.value]))
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`
 }
 
 export function readMoodleCalendar(text: string): MoodleCalendar {
@@ -60,6 +80,7 @@ export function readMoodleCalendar(text: string): MoodleCalendar {
     throw new ImportReadError('This calendar file is not from Moodle.')
   }
   const events = new Map<string, MoodleEvent>()
+  const series = new Map<string, string[]>()
   let openings = 0
   for (const event of collectEvents(unfoldIcsLines(text)).events) {
     const summary = event.summary.replace(/\s+/g, ' ').trim()
@@ -72,16 +93,23 @@ export function readMoodleCalendar(text: string): MoodleCalendar {
     const end = parseTime(event.dtend)
     // A quiz open for a few days is one event that ends at its deadline.
     const lasts = end !== null && end > start
-    const due = lasts ? end : start
+    const [dueDate = '', dueTime = ''] = (lasts ? end : start).split(' ')
+    const isDeadline = DUE.some((pattern) => pattern.test(summary))
+    if (lasts && !isDeadline) {
+      const name = `${event.categories}|${summary}`
+      series.set(name, [...(series.get(name) ?? []), event.uid])
+    }
     events.set(event.uid, {
       id: event.uid,
       title: titleOf(summary),
       category: event.categories,
-      dueDate: formatYmd(due),
-      dueTime: formatClock(due),
+      dueDate,
+      dueTime,
       notes: event.description.trim(),
-      isDeadline: DUE.some((pattern) => pattern.test(summary)),
+      isDeadline,
     })
   }
-  return { events: [...events.values()], openings }
+  const meetings = [...series.values()].filter((ids) => ids.length >= SERIES).flat()
+  for (const id of meetings) events.delete(id)
+  return { events: [...events.values()], openings, meetings: meetings.length }
 }
