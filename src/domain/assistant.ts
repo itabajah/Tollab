@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { collectExams } from './examMode'
 import { withExamDates } from './course'
 import { isOverdue, sortHomework } from './homework'
-import { newId } from './ids'
+import { examNodeId, midtermNodeId, newId } from './ids'
 import {
   clampText,
   hhmmSchema,
@@ -12,6 +12,7 @@ import {
   ymdSchema,
   type Course,
   type Homework,
+  type Midterm,
   type Semester,
 } from './model'
 import { semesterStudy } from './studyPlan'
@@ -71,7 +72,8 @@ export const assistantChangeSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('exam_date'),
     course: z.string(),
-    exam: z.enum(['A', 'B', 'midterm']),
+    /** `A` or `B`, `midterm` for one more midterm, or the id of an exam that is there. */
+    exam: z.string(),
     date: ymdSchema,
     start: timeOrNone.optional(),
   }),
@@ -307,13 +309,27 @@ function findHomework(semester: Semester, id: string) {
   return null
 }
 
-/** The course with one exam moved. The end time of the old date no longer holds. */
-function withExam(
-  course: Course,
-  { exam, date, start }: Extract<AssistantChange, { type: 'exam_date' }>,
-): Course {
-  if (exam === 'midterm') {
-    const old = course.midterms.find(({ moed }) => moed === 'A')
+type ExamTarget = { exam: 'A' | 'B' } | { exam: 'midterm'; old: Midterm | undefined }
+
+/** Which exam of the course a change is about. A course can have several midterms. */
+function examTarget(course: Course, exam: string, date: string): ExamTarget | null {
+  for (const moed of ['A', 'B'] as const) {
+    if (exam === moed || exam === examNodeId(course.id, moed)) return { exam: moed }
+  }
+  // The same day again is about that midterm, such as when its hour gets known.
+  const old = course.midterms.find((item) =>
+    exam === 'midterm' ? item.date === date : exam === midtermNodeId(course.id, item.id),
+  )
+  return old || exam === 'midterm' ? { exam: 'midterm', old } : null
+}
+
+/**
+ * The course with one exam moved or added, and whether that changed anything. The
+ * end time of the old date no longer holds.
+ */
+function withExam(course: Course, target: ExamTarget, date: string, start: string | undefined) {
+  if (target.exam === 'midterm') {
+    const { old } = target
     const time = start ?? (old?.date === date ? old.start : '')
     const same = old?.date === date && old.start === time
     const next = midtermSchema.parse({
@@ -322,35 +338,25 @@ function withExam(
       start: time,
       end: same ? old.end : '',
     })
-    return {
-      ...course,
-      midterms: old
-        ? course.midterms.map((item) => (item === old ? next : item))
-        : [...course.midterms, next],
-    }
+    const midterms = old
+      ? course.midterms.map((item) => (item === old ? next : item))
+      : [...course.midterms, next]
+    return { course: { ...course, midterms }, start: time, same }
   }
+  const { exam } = target
   const { moedA, moedB } = course.exams
   const moved = withExamDates(
     course.exams,
     exam === 'A' ? { moedA: date, moedB } : { moedA, moedB: date },
   )
   const time = start ?? moved[`moed${exam}Start`]
-  return {
-    ...course,
-    exams: {
-      ...moved,
-      [`moed${exam}Start`]: time,
-      [`moed${exam}End`]: time === moved[`moed${exam}Start`] ? moved[`moed${exam}End`] : '',
-    },
+  const exams = {
+    ...moved,
+    [`moed${exam}Start`]: time,
+    [`moed${exam}End`]: time === moved[`moed${exam}Start`] ? moved[`moed${exam}End`] : '',
   }
-}
-
-const examTime = (course: Course, exam: 'A' | 'B' | 'midterm') => {
-  if (exam !== 'midterm') {
-    return { date: course.exams[`moed${exam}`], start: course.exams[`moed${exam}Start`] }
-  }
-  const midterm = course.midterms.find(({ moed }) => moed === 'A')
-  return { date: midterm?.date ?? '', start: midterm?.start ?? '' }
+  const same = course.exams[`moed${exam}`] === date && course.exams[`moed${exam}Start`] === time
+  return { course: { ...course, exams }, start: time, same }
 }
 
 function withHomework(
@@ -444,17 +450,18 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
     case 'exam_date': {
       const course = semester.courses.find(({ id }) => id === change.course)
       if (!course) return failed('notFound')
-      const next = withExam(course, change)
-      const was = examTime(course, change.exam)
-      const is = examTime(next, change.exam)
-      if (was.date === is.date && was.start === is.start) return failed('nothingToChange')
+      const target = examTarget(course, change.exam, change.date)
+      if (!target) return failed('notFound')
+      const { date } = change
+      const { course: next, start, same } = withExam(course, target, date, change.start)
+      if (same) return failed('nothingToChange')
       return {
         ok: true,
         semester: {
           ...semester,
           courses: semester.courses.map((item) => (item === course ? next : item)),
         },
-        effect: { kind: 'examDate', course: course.name, exam: change.exam, ...is },
+        effect: { kind: 'examDate', course: course.name, exam: target.exam, date, start },
       }
     }
     case 'day_off': {

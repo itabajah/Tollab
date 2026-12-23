@@ -1066,6 +1066,8 @@ export const en = {
       signIn: 'The assistant works once you are connected with Google, in Settings.',
       busy: 'The assistant is busy right now. Try again in a minute.',
       failed: 'The assistant didn’t manage to answer.',
+      locked:
+        'This PDF is locked with a password. Save a copy without it, or add a photo of the page.',
       file: 'This file couldn’t be read. Try a PDF or a photo.',
     },
   },

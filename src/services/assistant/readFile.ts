@@ -42,14 +42,28 @@ async function readImage(file: File): Promise<ReadFile> {
   return { images: [jpegOf(canvas)], cut: false }
 }
 
-/** The agent's model reads pictures but no PDFs, so the pages are drawn here. */
+/** The file opens only with a password. */
+export class LockedFileError extends Error {}
+
+/** Decoders for scans, which pdf.js loads by name. See `build/pdfDecoders.ts`. */
+const decodersUrl = () => new URL(`${import.meta.env.BASE_URL}pdf/`, window.location.href).href
+
+/**
+ * The agent's model reads pictures but no PDFs, so the pages are drawn here. The
+ * legacy build of pdf.js also runs in browsers that are a few years old.
+ */
 async function readPdf(file: File): Promise<ReadFile> {
   const [pdfjs, worker] = await Promise.all([
-    import('pdfjs-dist'),
-    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+    import('pdfjs-dist/legacy/build/pdf.mjs'),
+    import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
   ])
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) })
+  const task = pdfjs.getDocument({
+    data: new Uint8Array(await file.arrayBuffer()),
+    wasmUrl: decodersUrl(),
+    // The security policy allows no WebAssembly, so the plain versions are used.
+    useWasm: false,
+  })
   try {
     const pdf = await task.promise
     const images: AssistantImage[] = []
@@ -62,6 +76,9 @@ async function readPdf(file: File): Promise<ReadFile> {
       images.push(jpegOf(canvas))
     }
     return { images, cut: pdf.numPages > PAGES_MAX }
+  } catch (error) {
+    if (error instanceof pdfjs.PasswordException) throw new LockedFileError()
+    throw error
   } finally {
     await task.destroy()
   }

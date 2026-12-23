@@ -159,14 +159,46 @@ describe('applyChange', () => {
     })
   })
 
-  it('adds a midterm once, then moves the same one', () => {
+  it('adds several midterms to one course, and moves the one it is told to', () => {
     const change = { type: 'exam_date', course: 'algo', exam: 'midterm' } as const
-    const added = apply({ ...change, date: '2027-01-07', start: '17:30' })
-    expect(added.semester.courses[0]!.midterms).toMatchObject([
+    const one = apply({ ...change, date: '2027-01-07', start: '17:30' })
+    const two = apply({ ...change, date: '2027-01-21' }, one.semester)
+    expect(two.semester.courses[0]!.midterms).toMatchObject([
       { date: '2027-01-07', start: '17:30' },
+      { date: '2027-01-21', start: '' },
     ])
-    const moved = apply({ ...change, date: '2027-01-08' }, added.semester)
-    expect(moved.semester.courses[0]!.midterms).toMatchObject([{ date: '2027-01-08', start: '' }])
+
+    const { exams } = assistantView(two.semester, NOW, 'en')
+    const { id } = exams.find(({ date }) => date === '2027-01-21')!
+    const moved = apply({ ...change, exam: id!, date: '2027-01-22' }, two.semester)
+    expect(moved.semester.courses[0]!.midterms.map(({ date }) => date)).toEqual([
+      '2027-01-07',
+      '2027-01-22',
+    ])
+    expect(moved.effect).toMatchObject({ exam: 'midterm', date: '2027-01-22' })
+  })
+
+  it('adds no second midterm on the same day, only its hour', () => {
+    const change = {
+      type: 'exam_date',
+      course: 'algo',
+      exam: 'midterm',
+      date: '2027-01-07',
+    } as const
+    const { semester: added } = apply(change)
+    expect(applyChange(added, change, NOW)).toEqual({ ok: false, problem: 'nothingToChange' })
+    const timed = apply({ ...change, start: '17:30' }, added)
+    expect(timed.semester.courses[0]!.midterms).toMatchObject([{ start: '17:30' }])
+  })
+
+  it('finds a final by its id, and refuses an exam that isn’t there', () => {
+    const change = { type: 'exam_date', course: 'algo', date: '2027-02-16' } as const
+    const { exams } = apply({ ...change, exam: 'algo:A' }).semester.courses[0]!
+    expect(exams.moedA).toBe('2027-02-16')
+    expect(applyChange(semester, { ...change, exam: 'x' }, NOW)).toEqual({
+      ok: false,
+      problem: 'notFound',
+    })
   })
 
   it('changes the study plan and says where the hours went', () => {

@@ -3,6 +3,7 @@ import {
   applyChange,
   assistantView,
   readAnswer,
+  type AssistantAnswer,
   type AssistantChange,
   type ChangeEffect,
 } from '@/domain/assistant'
@@ -16,7 +17,7 @@ import {
   type AssistantImage,
   type AssistantProblem,
 } from '@/services/assistant/client'
-import type { ReadFile } from '@/services/assistant/readFile'
+import { LockedFileError, type ReadFile } from '@/services/assistant/readFile'
 import {
   emptyChat,
   loadAssistant,
@@ -55,7 +56,7 @@ export interface ChatMessage {
   cut?: boolean
 }
 
-export type ChatProblem = AssistantProblem | 'file'
+export type ChatProblem = AssistantProblem | 'file' | 'locked'
 
 export interface AssistantState {
   /** The student turned it on. Nothing is sent before that. */
@@ -236,11 +237,18 @@ export function createAssistantController(
       before.slice(-MESSAGES_SENT).map(chatLine).join('\n') || '(none)',
     ].join('\n')
 
-    const output = await client.ask({ prompt, context, images })
-    // Another profile or semester is open: the answer is about data that isn't there.
-    if (chat !== started) return false
-    if (semesterNow()?.id !== semester.id) return false
-    const answer = readAnswer(output)
+    // Now and then the model thinks for so long that its answer comes back empty or
+    // cut off. Asking once more nearly always helps, so the student needn't.
+    let answer: AssistantAnswer | null = null
+    for (let attempt = 0; attempt < 2 && !answer; attempt++) {
+      const output = await client.ask({ prompt, context, images })
+      // Another profile or semester is open: the answer is about data that isn't there.
+      if (chat !== started) return false
+      if (semesterNow()?.id !== semester.id) return false
+      answer = readAnswer(output)
+      const empty = answer?.reply === '' && answer.changes.length === 0
+      if (empty && kind !== 'check') answer = null
+    }
     if (!answer) throw new AssistantError('failed')
 
     let partial = answer.unreadable > 0
@@ -284,8 +292,8 @@ export function createAssistantController(
     let problem: ChatProblem | null = null
     try {
       const read = file
-        ? await readFile(file).catch(() => {
-            problem = 'file'
+        ? await readFile(file).catch((error: unknown) => {
+            problem = error instanceof LockedFileError ? 'locked' : 'file'
             return null
           })
         : { images: [], cut: false }

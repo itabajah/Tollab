@@ -1,5 +1,6 @@
 import { semesterSchema } from '@/domain/model'
 import { AssistantError, type AssistantQuestion } from '@/services/assistant/client'
+import { LockedFileError } from '@/services/assistant/readFile'
 import { forgetOwner } from '@/services/storage/accounts'
 import { STORAGE_KEYS } from '@/services/storage/keys'
 import { createMemoryStorage } from '@/services/storage/localStore'
@@ -147,6 +148,25 @@ describe('the assistant', () => {
     readFile.mockRejectedValue(new Error('broken'))
     await assistant.send('', new File(['x'], 'a.pdf'))
     expect(state().problem).toBe('file')
+    readFile.mockRejectedValue(new LockedFileError())
+    await assistant.send('', new File(['x'], 'a.pdf'))
+    expect(state().problem).toBe('locked')
+  })
+
+  it('asks once more by itself when an answer comes back empty', async () => {
+    const { assistant, ask, state, readFile } = setup()
+    ask.mockResolvedValueOnce('').mockResolvedValueOnce({ reply: 'Found these', changes: [add] })
+    await assistant.send('', new File(['x'], 'syllabus.pdf'))
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(ask.mock.calls[1]![0]).toEqual(ask.mock.calls[0]![0])
+    expect(readFile).toHaveBeenCalledTimes(1)
+    expect(state()).toMatchObject({ problem: null, busy: false })
+    expect(state().messages.at(-1)!.text).toBe('Found these')
+
+    ask.mockResolvedValue({ reply: '', changes: [] })
+    await assistant.send('Hi')
+    expect(ask).toHaveBeenCalledTimes(4)
+    expect(state().problem).toBe('failed')
   })
 
   it('marks an answer with changes it can’t use', async () => {

@@ -92,7 +92,7 @@ function Chat() {
           className="mt-4 flex flex-wrap items-center gap-3 text-body text-error-text"
         >
           {t.assistant.problems[problem]}
-          {problem !== 'file' && last?.from === 'student' ? (
+          {problem !== 'file' && problem !== 'locked' && last?.from === 'student' ? (
             <Button size="sm" onClick={() => void assistant.retry()}>
               {t.assistant.retry}
             </Button>
