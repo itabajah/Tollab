@@ -1,0 +1,138 @@
+import type { ReactNode } from 'react'
+import type { Course, Semester } from '@/domain/model'
+import { classRoom } from '@/domain/course'
+import { collectExams } from '@/domain/examMode'
+import { courseMeeting } from '@/domain/meetings'
+import { daysBetween, daysUntil, formatClock, WEEKDAY_NAMES } from '@/lib/dates'
+import { courseColors } from '@/lib/courseColor'
+import { routeHref, type CourseFocus } from '@/lib/route'
+import { useNow } from '@/hooks/useNow'
+import { useSemester } from '@/hooks/useSemester'
+import { useAppDialogs } from '@/features/app/useAppDialogs'
+import { EmptyNote } from '@/components/ui/Section'
+import { BackIcon } from '@/components/ui/icons'
+import { Page, PageHeader } from '@/features/layout/PageHeader'
+import { ClassesSection } from './ClassesSection'
+import { DetailsSection } from './DetailsSection'
+import { ExamsSection } from './ExamsSection'
+import { HomeworkSection } from './HomeworkSection'
+import { RecordingsSection } from './RecordingsSection'
+
+/** Everything about one course on one page, each thing edited where it stands. */
+export function CoursePage({
+  courseId,
+  focus,
+}: {
+  courseId: string
+  focus?: CourseFocus | undefined
+}) {
+  const semester = useSemester()
+  const now = useNow()
+  const { openAddHomework } = useAppDialogs()
+  const course = semester?.courses.find((c) => c.id === courseId)
+
+  if (!semester || !course) {
+    return (
+      <Page>
+        <PageHeader title="Course not found" />
+        <EmptyNote>
+          It may be deleted, or part of another semester.{' '}
+          <a href={routeHref({ screen: 'courses' })} className="font-medium text-ink underline">
+            See your courses
+          </a>
+        </EmptyNote>
+      </Page>
+    )
+  }
+
+  return (
+    <div {...courseColors(course.color)} className="course-colors">
+      <div className="mx-auto w-full max-w-6xl lg:px-8 lg:pt-6">
+        <header className="bg-course-hero px-5 pt-3 pb-5 text-white lg:rounded-overlay lg:px-6 lg:py-6">
+          <a
+            href={routeHref({ screen: 'courses' })}
+            aria-label="Back to courses"
+            className="-ms-3 flex size-11 items-center justify-center rounded-control hover:bg-white/15 lg:hidden"
+          >
+            <BackIcon />
+          </a>
+          <h1 className="text-[27px] leading-tight font-bold text-balance">
+            <bdi>{course.name}</bdi>
+          </h1>
+          <CourseStatus course={course} semester={semester} now={now} />
+        </header>
+      </div>
+      <div className="mx-auto grid w-full max-w-6xl gap-x-12 px-5 pt-5 pb-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:px-8">
+        <div className="flex flex-col gap-7">
+          <HomeworkSection
+            key={`${course.id}-homework`}
+            course={course}
+            now={now}
+            focusId={focus?.kind === 'homework' ? focus.id : undefined}
+            onAdd={() => openAddHomework(course.id)}
+          />
+          <RecordingsSection
+            key={`${course.id}-recordings`}
+            course={course}
+            focused={focus?.kind === 'recordings'}
+          />
+        </div>
+        <div className="mt-7 flex flex-col gap-7 lg:mt-0">
+          <ClassesSection key={`${course.id}-classes`} course={course} />
+          <ExamsSection
+            key={`${course.id}-exams`}
+            course={course}
+            focus={focus?.kind === 'exam' ? focus.moed : undefined}
+          />
+          <DetailsSection key={`${course.id}-details`} course={course} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** "In class until 12:30, Ullmann 305. Exam in 46 days." */
+function CourseStatus({
+  course,
+  semester,
+  now,
+}: {
+  course: Course
+  semester: Semester
+  now: Date
+}) {
+  const parts: ReactNode[] = []
+  const next = courseMeeting(semester, course.id, now)
+  if (next) {
+    const { meeting, live } = next
+    const days = daysBetween(now, meeting.start)
+    const day =
+      days === 0 ? 'today' : days === 1 ? 'tomorrow' : WEEKDAY_NAMES[meeting.start.getDay()]
+    const room = classRoom(course, meeting.slot)
+    parts.push(
+      <span key="class">
+        {live
+          ? `In class until ${formatClock(meeting.end)}`
+          : `Next class ${day} ${formatClock(meeting.start)}`}
+        {room ? (
+          <>
+            , <bdi>{room}</bdi>
+          </>
+        ) : null}
+        .{' '}
+      </span>,
+    )
+  }
+  const exam = collectExams(semester).find(
+    (node) => node.courseId === course.id && (daysUntil(node.date, now) ?? -1) >= 0,
+  )
+  const days = exam ? daysUntil(exam.date, now)! : null
+  if (days !== null) {
+    parts.push(
+      <span key="exam">
+        {days === 0 ? 'Exam today.' : days === 1 ? 'Exam tomorrow.' : `Exam in ${days} days.`}
+      </span>,
+    )
+  }
+  return parts.length > 0 ? <p className="mt-2 text-white/90">{parts}</p> : null
+}
