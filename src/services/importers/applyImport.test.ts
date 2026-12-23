@@ -241,16 +241,36 @@ describe('applyImportedCourses — merging into existing courses', () => {
     expect(result.report.updatedCourses).toEqual(['234247 - אלגוריתמים'])
   })
 
-  it('matches when the existing name contains the imported name', () => {
-    const data = makeData([springWith([algoCourse({ name: 'אלגוריתמים 1 מורחב' })])])
-    const imported = makeImported({
-      name: 'אלגוריתמים 1',
-      exams: { moedA: '2026-07-01', moedB: '' },
-    })
-    const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
+  it('keeps courses apart when one name contains the other', () => {
+    const data = makeData([springWith([algoCourse({ name: 'מעבדה לפיסיקה 1' })])])
+    const imported = [
+      makeImported({
+        name: 'פיסיקה 1',
+        schedule: [{ day: 0, start: '10:30', end: '12:30' }],
+        exams: { moedA: '2026-07-01', moedB: '' },
+      }),
+    ]
+    const result = applyImportedCourses(data, 'Spring 2026', imported, NOW)
 
-    expect(result.data.semesters[0]?.courses).toHaveLength(1)
-    expect(result.report.updatedCourses).toEqual(['אלגוריתמים 1 מורחב'])
+    const courses = result.data.semesters[0]?.courses ?? []
+    expect(courses.map((c) => c.name)).toEqual(['מעבדה לפיסיקה 1', 'פיסיקה 1'])
+    expect(courses[0]).toBe(data.semesters[0]?.courses[0])
+  })
+
+  it('keeps courses apart when they share a name but not a number', () => {
+    const data = makeData([springWith([algoCourse({ name: 'מערכות הפעלה', number: '02340123' })])])
+    const imported = [makeImported({ name: '01040823 - מערכות הפעלה' })]
+    const result = applyImportedCourses(data, 'Spring 2026', imported, NOW)
+
+    expect(result.data.semesters[0]?.courses.map((c) => c.number)).toEqual(['02340123', '01040823'])
+  })
+
+  it('matches the old and the new form of a course number', () => {
+    const data = makeData([springWith([algoCourse({ name: 'Algorithms', number: '02340247' })])])
+    const imported = [makeImported({ name: '234247 - אלגוריתמים 1' })]
+    const result = applyImportedCourses(data, 'Spring 2026', imported, NOW)
+
+    expect(result.data).toBe(data)
   })
 
   it('never overwrites an existing exam date', () => {
@@ -386,12 +406,11 @@ describe('applyImportedCourses — end-to-end with the ICS fixture', () => {
     expect(systems?.number).toBe('236363')
   })
 
-  it('is a no-op on re-import of unprefixed courses', () => {
+  it('is a no-op on re-import', () => {
     const { courses } = parseIcs(icsFixture)
-    const unprefixed = courses.slice(0, 2)
 
-    const first = applyImportedCourses(makeData(), 'Spring 2026', unprefixed, NOW)
-    const second = applyImportedCourses(first.data, 'Spring 2026', unprefixed, NOW)
+    const first = applyImportedCourses(makeData(), 'Spring 2026', courses, NOW)
+    const second = applyImportedCourses(first.data, 'Spring 2026', courses, NOW)
 
     expect(second.report).toEqual({
       createdSemester: false,

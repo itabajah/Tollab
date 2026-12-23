@@ -6,6 +6,7 @@
 
 import type { Course } from '@/domain/model'
 import { convertDdMmYyyy } from '@/lib/dates'
+import { canonicalCourseName, canonicalCourseNumber, splitCourseNumber } from './courseIdentity'
 
 export const TECHNION_SAP_BASE_URL =
   'https://raw.githubusercontent.com/michael-maltsev/technion-sap-info-fetcher/gh-pages/'
@@ -93,51 +94,30 @@ export function parseCatalog(raw: unknown): Map<string, CatalogEntry> {
 }
 
 /**
- * Finds the catalog entry for a local course. Strategies, in order:
- * digits-normalized exact key match; leading-zero-stripped key equality;
- * suffix/contains key match (numbers of 5+ digits only, mirroring legacy);
- * finally a case-insensitive "catalog name contains local name" fallback.
+ * Finds the catalog entry for a local course: by number when the course has
+ * one, else by its whole name. Several courses can share a name; then nothing
+ * says which one is meant, and a wrong guess would fill in another course's
+ * exam dates, so there is no match.
  */
 export function matchCatalogEntry(
   catalog: Map<string, CatalogEntry>,
   course: { number: string; name: string },
 ): CatalogEntry | null {
-  const localNum = course.number.replace(/\D/g, '')
-
-  if (localNum) {
-    const exact = catalog.get(localNum)
+  const { number, name } = splitCourseNumber(course)
+  const localNumber = canonicalCourseNumber(number)
+  if (localNumber) {
+    const exact = catalog.get(localNumber)
     if (exact) return exact
-
-    const stripped = localNum.replace(/^0+/, '')
-    if (stripped) {
-      for (const [key, entry] of catalog) {
-        if (key.replace(/^0+/, '') === stripped) return entry
-      }
+    for (const [key, entry] of catalog) {
+      if (canonicalCourseNumber(key) === localNumber) return entry
     }
-
-    if (localNum.length >= 5) {
-      for (const [key, entry] of catalog) {
-        if (key.endsWith(localNum) || key.includes(localNum)) return entry
-      }
-    }
+    return null
   }
 
-  const localName = course.name.toLowerCase().trim()
-  if (localName) {
-    // Prefer an exact (normalized) name match; only then fall back to the legacy
-    // "catalog name contains the local name" heuristic. Auto-enrichment runs this
-    // on every Cheesefork import — where courses usually arrive without a number —
-    // so exact-first stops an ambiguous name ("פיזיקה 1") from silently binding to
-    // the first merely-containing entry ("פיזיקה 1מ") just because it comes first.
-    for (const entry of catalog.values()) {
-      if (entry.name.toLowerCase().trim() === localName) return entry
-    }
-    for (const entry of catalog.values()) {
-      if (entry.name.toLowerCase().includes(localName)) return entry
-    }
-  }
-
-  return null
+  const localName = canonicalCourseName(name)
+  if (!localName) return null
+  const named = [...catalog.values()].filter((e) => canonicalCourseName(e.name) === localName)
+  return named.length === 1 ? named[0]! : null
 }
 
 /**

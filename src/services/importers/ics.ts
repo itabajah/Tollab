@@ -6,6 +6,7 @@
  */
 
 import { parseIcsDate } from '@/lib/dates'
+import { isSameCourse } from './courseIdentity'
 
 export interface ImportedSchedule {
   day: number
@@ -180,18 +181,14 @@ function processScheduleEvent(courseMap: Map<string, CourseAccumulator>, event: 
   if (!isDuplicateSlot(course.schedule, slot)) course.schedule.push(slot)
 }
 
-/** Second pass: exact course-name match first, then partial in either direction. */
+/** Second pass, once every course is known. An exam of an unknown course is dropped. */
 function applyExamDates(courseMap: Map<string, CourseAccumulator>, exams: ExamDate[]): void {
+  const courses = [...courseMap.values()]
   for (const exam of exams) {
-    let course = courseMap.get(exam.courseName)
-    if (!course) {
-      for (const [name, candidate] of courseMap) {
-        if (name.includes(exam.courseName) || exam.courseName.includes(name)) {
-          course = candidate
-          break
-        }
-      }
-    }
+    const identity = { number: '', name: exam.courseName }
+    const course =
+      courseMap.get(exam.courseName) ??
+      courses.find((c) => isSameCourse({ number: '', name: c.name }, identity))
     if (course) course[exam.moed] = exam.date
   }
 }

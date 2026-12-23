@@ -14,30 +14,13 @@ import {
 import { newId } from '@/domain/ids'
 import { nextCourseColor } from '@/domain/colors'
 import { createSemester } from '@/domain/semester'
+import { isSameCourse, splitCourseNumber } from './courseIdentity'
 import { translateSemesterName, type ImportedCourse, type ImportedSchedule } from './ics'
 
 export interface ImportReport {
   createdSemester: boolean
   createdCourses: string[]
   updatedCourses: string[]
-}
-
-/** "234247 - אלגוריתמים 1" → number "234247", name "אלגוריתמים 1". */
-const NUMBER_PREFIX_RE = /^(\d{6,8})\s*[-–]\s*(.+)/
-
-/** Mirrors legacy findExistingCourse: number match first, then name substring. */
-function findExistingCourse(
-  courses: readonly Course[],
-  imported: ImportedCourse,
-): Course | undefined {
-  if (imported.number) {
-    const byNumber = courses.find(
-      (c) => c.name.includes(imported.number) || c.number === imported.number,
-    )
-    if (byNumber) return byNumber
-  }
-  if (!imported.name) return undefined
-  return courses.find((c) => c.name.includes(imported.name) || c.name === imported.name)
 }
 
 function isDuplicateSlot(
@@ -80,16 +63,7 @@ function createImportedCourse(
   existingColors: string[],
   settings: Settings,
 ): Course {
-  let number = imported.number
-  let name = imported.name
-
-  if (!number) {
-    const parts = NUMBER_PREFIX_RE.exec(name)
-    if (parts?.[1] && parts[2]) {
-      number = parts[1]
-      name = parts[2]
-    }
-  }
+  const { number, name } = splitCourseNumber(imported)
 
   return courseSchema.parse({
     id: newId(),
@@ -106,8 +80,8 @@ function createImportedCourse(
 /**
  * Imports courses into the semester named `semesterName` (Hebrew season names
  * are translated first, matching legacy; lookup is case-insensitive and the
- * semester is created when missing). Existing courses — matched by number or
- * name substring — get empty exam dates filled and missing schedule slots
+ * semester is created when missing). Existing courses — matched by number or by
+ * their whole name — get empty exam dates filled and missing schedule slots
  * added; the rest are created with the next palette color and schema
  * defaults. `lastModified` is set to `nowIso`.
  */
@@ -126,7 +100,7 @@ export function applyImportedCourses(
   const updatedCourses: string[] = []
 
   for (const importedCourse of imported) {
-    const match = findExistingCourse(courses, importedCourse)
+    const match = courses.find((c) => isSameCourse(c, importedCourse))
     if (match) {
       const merged = mergeImportedCourse(match, importedCourse)
       if (merged) {

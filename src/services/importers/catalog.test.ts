@@ -113,16 +113,28 @@ describe('matchCatalogEntry', () => {
     expect(matchCatalogEntry(inline, { number: '02340247', name: '' })).toBe(inline.get('2340247'))
   })
 
-  it('falls back to a contains match for 5+ digit numbers', () => {
-    expect(matchCatalogEntry(catalog, { number: '23402', name: '' })).toBe(entryOf('02340247'))
-  })
-
-  it('does not fuzzy-match numbers shorter than 5 digits', () => {
+  it('never matches on part of a number', () => {
+    expect(matchCatalogEntry(catalog, { number: '40247', name: '' })).toBeNull()
     expect(matchCatalogEntry(catalog, { number: '4031', name: 'אין כזה מקצוע' })).toBeNull()
   })
 
-  it('falls back to catalog-name-contains-local-name', () => {
-    expect(matchCatalogEntry(catalog, { number: '', name: 'אלגוריתמים' })).toBe(entryOf('02340247'))
+  it('never matches on part of a name', () => {
+    expect(matchCatalogEntry(catalog, { number: '', name: 'אלגוריתמים' })).toBeNull()
+  })
+
+  it('does not guess between courses that share a name', () => {
+    const inline = parseCatalog([
+      { general: { 'מספר מקצוע': '01040823', 'שם מקצוע': 'מערכות הפעלה' } },
+      { general: { 'מספר מקצוע': '02340123', 'שם מקצוע': 'מערכות הפעלה' } },
+    ])
+    expect(matchCatalogEntry(inline, { number: '', name: 'מערכות הפעלה' })).toBeNull()
+    expect(matchCatalogEntry(inline, { number: '234123', name: 'מערכות הפעלה' })).toBe(
+      inline.get('02340123'),
+    )
+  })
+
+  it('does not take another course of the same name when the number is unknown', () => {
+    expect(matchCatalogEntry(catalog, { number: '999999', name: 'אלגוריתמים 1' })).toBeNull()
   })
 
   it('prefers an exact name match over an earlier merely-containing entry', () => {
@@ -135,9 +147,8 @@ describe('matchCatalogEntry', () => {
     expect(matchCatalogEntry(inline, { number: '', name: 'פיזיקה 1' })).toBe(inline.get('00970002'))
   })
 
-  it('matches a legacy 6-digit number via the name fallback', () => {
-    // 234247 is not a substring of the SAP number 02340247, so only the name matches.
-    expect(matchCatalogEntry(catalog, { number: '234247', name: 'אלגוריתמים 1' })).toBe(
+  it('matches a legacy 6-digit number to its 8-digit form', () => {
+    expect(matchCatalogEntry(catalog, { number: '234247', name: 'שם אחר' })).toBe(
       entryOf('02340247'),
     )
   })
@@ -146,7 +157,7 @@ describe('matchCatalogEntry', () => {
     const inline = parseCatalog([
       { general: { 'מספר מקצוע': '01230123', 'שם מקצוע': 'Linear Algebra 1' } },
     ])
-    expect(matchCatalogEntry(inline, { number: '', name: 'linear algebra' })).toBe(
+    expect(matchCatalogEntry(inline, { number: '', name: 'linear  algebra 1' })).toBe(
       inline.get('01230123'),
     )
   })
