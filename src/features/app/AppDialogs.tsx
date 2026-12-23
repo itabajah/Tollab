@@ -1,17 +1,14 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Dialog } from '@/components/ui/Dialog'
 import { useSemester } from '@/hooks/useSemester'
 import { AddCourseDialog } from '@/features/courses/AddCourseDialog'
 import { AddHomeworkDialog } from '@/features/homework/AddHomeworkDialog'
 import { AddSemesterDialog } from '@/features/semesters/AddSemesterDialog'
 import { SemesterDialog } from '@/features/semesters/SemesterDialog'
-import { FetchDataTab } from '@/features/settings/FetchDataTab'
 import { SettingsDialog, type SettingsTab } from '@/features/settings/SettingsDialog'
 import { AppDialogsContext, type AppDialogsApi } from './useAppDialogs'
 
 type OpenDialog =
   | { kind: 'settings'; tab: SettingsTab }
-  | { kind: 'import' }
   | { kind: 'addHomework'; courseId: string | undefined }
   | { kind: 'addCourse' }
   | { kind: 'addSemester' }
@@ -24,7 +21,6 @@ export function AppDialogs({ children }: { children: ReactNode }) {
   const api = useMemo<AppDialogsApi>(
     () => ({
       openSettings: (tab = 'profile') => setDialog({ kind: 'settings', tab }),
-      openImport: () => setDialog({ kind: 'import' }),
       openAddHomework: (courseId) => setDialog({ kind: 'addHomework', courseId }),
       openAddCourse: () => setDialog({ kind: 'addCourse' }),
       openAddSemester: () => setDialog({ kind: 'addSemester' }),
@@ -44,14 +40,6 @@ export function AppDialogs({ children }: { children: ReactNode }) {
         initialTab={dialog?.kind === 'settings' ? dialog.tab : 'profile'}
         onOpenChange={onOpenChange}
       />
-      <Dialog
-        open={dialog?.kind === 'import'}
-        onOpenChange={onOpenChange}
-        title="Import your schedule"
-        wide
-      >
-        <FetchDataTab onImported={() => setDialog(null)} />
-      </Dialog>
       <AddHomeworkDialog
         open={dialog?.kind === 'addHomework'}
         courseId={dialog?.kind === 'addHomework' ? dialog.courseId : undefined}

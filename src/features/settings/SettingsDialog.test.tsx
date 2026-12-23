@@ -152,43 +152,6 @@ describe('SettingsDialog — Appearance tab', () => {
   })
 })
 
-describe('SettingsDialog — Import tab', () => {
-  it('shows the schedule import and course detail controls', async () => {
-    const user = userEvent.setup()
-    setup((s) => s.appStore.getState().addSemester('Spring 2026'))
-    await user.click(screen.getByRole('tab', { name: 'Import' }))
-    expect(screen.getByLabelText(/cheesefork.*link/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /import from link/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /look for updates/i })).toBeInTheDocument()
-  })
-
-  it('reveals the multi-semester range controls when batch is enabled', async () => {
-    const user = userEvent.setup()
-    setup((s) => s.appStore.getState().addSemester('Spring 2026'))
-    await user.click(screen.getByRole('tab', { name: 'Import' }))
-
-    // Hidden until the batch toggle is checked.
-    expect(screen.queryByLabelText('Start season')).not.toBeInTheDocument()
-    await user.click(screen.getByLabelText(/import several semesters/i))
-
-    expect(screen.getByLabelText('Start season')).toBeInTheDocument()
-    expect(screen.getByLabelText('End season')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /import these semesters/i })).toBeInTheDocument()
-  })
-
-  it('lets you fetch a schedule before any semester exists (no gate)', async () => {
-    const user = userEvent.setup()
-    setup()
-    await user.click(screen.getByRole('tab', { name: 'Import' }))
-    // No "create a semester first" gate — the ICS import is available immediately
-    // and creates the semester from the link.
-    expect(screen.queryByText(/create a semester first/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /import from link/i })).toBeInTheDocument()
-    // Catalog enrichment needs courses to enrich, so it stays hidden until a semester exists.
-    expect(screen.queryByRole('button', { name: /look for updates/i })).not.toBeInTheDocument()
-  })
-})
-
 describe('SettingsDialog — Week tab', () => {
   const week = (session: ReturnType<typeof createSession>) =>
     session.appStore.getState().data.semesters[0]!.calendarSettings

@@ -11,6 +11,7 @@ import {
   CoursesIcon,
   ExamsIcon,
   GearIcon,
+  ImportIcon,
   PlusIcon,
   SemesterIcon,
   TodayIcon,
@@ -58,18 +59,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       {children}
     </main>
   )
-  // Without a semester there is nowhere to go yet.
-  if (!semester) return main
-
-  return wide ? (
-    <div className="flex min-h-screen">
-      <Sidebar />
+  // Without a semester there is nowhere to go yet. `main` keeps its place among the
+  // children, so that a screen isn't started over when the rest around it changes.
+  return (
+    <div
+      className={cn(
+        'flex min-h-screen',
+        !wide && 'flex-col',
+        !wide && semester && 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]',
+      )}
+    >
+      {wide && semester ? <Sidebar /> : null}
       {main}
-    </div>
-  ) : (
-    <div className="flex min-h-screen flex-col pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
-      {main}
-      <TabBar />
+      {!wide && semester ? <TabBar /> : null}
     </div>
   )
 }
@@ -98,7 +100,7 @@ function TabBar() {
   const route = useRoute()
   const tabs = useTabs(route.screen)
   const add = useAddHomework()
-  const active = route.screen === 'course' ? 'courses' : route.screen
+  const active = route.screen === 'course' || route.screen === 'import' ? 'courses' : route.screen
   const tab = ({ place, label, Icon }: PlaceLink) => (
     <a
       key={place}
@@ -194,6 +196,14 @@ function Sidebar() {
       ) : null}
       <div className="mt-auto flex flex-col gap-0.5 pt-4">
         <SemesterMenu className="justify-between hover:bg-line/70" />
+        <a
+          href={routeHref({ screen: 'import' })}
+          aria-current={route.screen === 'import' ? 'page' : undefined}
+          className={sideLink}
+        >
+          <ImportIcon size={18} />
+          Import
+        </a>
         <div className="flex items-center gap-1">
           <button
             type="button"

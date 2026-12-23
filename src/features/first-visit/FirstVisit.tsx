@@ -1,10 +1,11 @@
+import { navigate } from '@/hooks/useRoute'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { Button } from '@/components/ui/Button'
 import { TextButton } from '@/components/ui/Section'
 
 /** What a new user sees: one way in that fills everything, one that starts empty. */
 export function FirstVisit() {
-  const { openImport, openSettings, openAddSemester } = useAppDialogs()
+  const { openSettings, openAddSemester } = useAppDialogs()
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10">
       <p className="mb-10 font-logo text-4xl text-ink">Tollab</p>
@@ -16,7 +17,7 @@ export function FirstVisit() {
         times, rooms and exams, and shows them to you before anything is saved.
       </p>
       <div className="mt-8 flex flex-col gap-3">
-        <Button variant="primary" size="lg" onClick={() => openImport()}>
+        <Button variant="primary" size="lg" onClick={() => navigate({ screen: 'import' })}>
           Import from Cheesefork
         </Button>
         <Button size="lg" onClick={openAddSemester}>

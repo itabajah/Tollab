@@ -19,6 +19,7 @@ import { courseColors } from '@/lib/courseColor'
 import { courseHref, routeHref, type Place } from '@/lib/route'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useNow } from '@/hooks/useNow'
+import { navigate } from '@/hooks/useRoute'
 import { useSemester } from '@/hooks/useSemester'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { GradesSection } from '@/features/grades/GradesSection'
@@ -119,7 +120,7 @@ function ScreenLink({ place, children }: { place: Place; children: string }) {
 }
 
 function NoCourses({ top }: { top: React.ReactNode }) {
-  const { openAddCourse, openImport } = useAppDialogs()
+  const { openAddCourse } = useAppDialogs()
   return (
     <>
       {top ? <div className="bg-[#23262d] px-5 py-4 text-white">{top}</div> : null}
@@ -130,7 +131,7 @@ function NoCourses({ top }: { top: React.ReactNode }) {
           courses one by one.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => openImport()}>
+          <Button variant="primary" onClick={() => navigate({ screen: 'import' })}>
             Import from Cheesefork
           </Button>
           <Button onClick={openAddCourse}>Add a course</Button>

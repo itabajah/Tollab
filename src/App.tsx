@@ -6,12 +6,22 @@ import { CoursePage } from '@/features/course/CoursePage'
 import { CoursesPage } from '@/features/courses/CoursesPage'
 import { ExamsPage } from '@/features/exams/ExamsPage'
 import { FirstVisit } from '@/features/first-visit/FirstVisit'
+import { ImportPage } from '@/features/import/ImportPage'
 import { SemesterPage } from '@/features/semester/SemesterPage'
 import { TodayPage } from '@/features/today/TodayPage'
 import { WeekPage } from '@/features/week/WeekPage'
+import type { Route } from '@/lib/route'
 
 function Screen(): ReactNode {
   const route = useRoute()
+  const semester = useSemester()
+  // The only screen that is of use before there is a semester.
+  if (route.screen === 'import') return <ImportPage />
+  if (!semester) return <FirstVisit />
+  return <SemesterScreen key={semester.id} route={route} />
+}
+
+function SemesterScreen({ route }: { route: Exclude<Route, { screen: 'import' }> }): ReactNode {
   switch (route.screen) {
     case 'today':
       return <TodayPage />
@@ -29,6 +39,9 @@ function Screen(): ReactNode {
 }
 
 export default function App() {
-  const semester = useSemester()
-  return <AppShell>{semester ? <Screen key={semester.id} /> : <FirstVisit />}</AppShell>
+  return (
+    <AppShell>
+      <Screen />
+    </AppShell>
+  )
 }

@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { FetchDataTab } from './FetchDataTab'
+import { ImportPage } from './ImportPage'
 import { Providers } from '@/features/app/Providers'
 import { createSession } from '@/store/session'
 import { createMemoryStorage } from '@/services/storage/localStore'
@@ -42,14 +42,15 @@ function setup() {
   session.appStore.getState().addSemester('Spring 2026')
   render(
     <Providers session={session}>
-      <FetchDataTab />
+      <ImportPage />
     </Providers>,
   )
   return session
 }
 
 async function startFetch(user: ReturnType<typeof userEvent.setup>) {
-  const link = screen.getByLabelText(/cheesefork.*link/i)
+  await user.click(screen.getByRole('button', { name: 'I have a link instead' }))
+  const link = screen.getByLabelText('Cheesefork calendar link')
   await user.clear(link)
   await user.type(link, 'https://cheesefork.cf/spring-2026.ics')
   await user.click(screen.getByRole('button', { name: 'Import from link' }))
@@ -63,13 +64,16 @@ const preview = () => screen.findByRole('dialog', PREVIEW)
 const confirm = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole('button', { name: 'Import' }))
 const openCalendar = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
-  await user.upload(screen.getByLabelText('Calendar file'), new File([text], 'winter.ics'))
+  await user.upload(
+    screen.getByLabelText('Cheesefork calendar file'),
+    new File([text], 'winter.ics'),
+  )
   return preview()
 }
 
 const PHYSICS = ics(['הרצאה 10 - פיסיקה 1', '20260315', '1030', '1230'])
 
-describe('FetchDataTab — preview', () => {
+describe('ImportPage — preview', () => {
   it('saves nothing until the user confirms', async () => {
     const user = userEvent.setup()
     const session = setup()
@@ -155,12 +159,15 @@ describe('FetchDataTab — preview', () => {
   it('says so when the file is not a calendar', async () => {
     const user = userEvent.setup()
     setup()
-    await user.upload(screen.getByLabelText('Calendar file'), new File(['hello'], 'x.ics'))
+    await user.upload(
+      screen.getByLabelText('Cheesefork calendar file'),
+      new File(['hello'], 'x.ics'),
+    )
     expect(await screen.findByText('This is not a calendar file.')).toBeInTheDocument()
   })
 })
 
-describe('FetchDataTab — while an import is running', () => {
+describe('ImportPage — while an import is running', () => {
   it('finishes in the profile it was started in', async () => {
     const user = userEvent.setup()
     const release = stubFetch(PHYSICS)
@@ -194,7 +201,7 @@ describe('FetchDataTab — while an import is running', () => {
   })
 })
 
-describe('FetchDataTab — importing again after a class moved', () => {
+describe('ImportPage — importing again after a class moved', () => {
   it('shows the move and follows it', async () => {
     const user = userEvent.setup()
     const session = setup()

@@ -3,12 +3,11 @@ import { Dialog } from '@/components/ui/Dialog'
 import { ProfileTab } from './ProfileTab'
 import { AppearanceTab } from './AppearanceTab'
 import { WeekTab } from './WeekTab'
-import { FetchDataTab } from './FetchDataTab'
 
 const tabTrigger =
   'rounded-xs border border-transparent px-2.5 py-1.5 sm:px-3 text-[15px] text-ink-muted transition-colors hover:text-ink data-[state=active]:border-line data-[state=active]:bg-inset data-[state=active]:text-ink'
 
-export type SettingsTab = 'profile' | 'appearance' | 'week' | 'fetch'
+export type SettingsTab = 'profile' | 'appearance' | 'week'
 
 export function SettingsDialog({
   open,
@@ -17,7 +16,7 @@ export function SettingsDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Which tab to open on. Defaults to Profile; the empty-state opens on "fetch". */
+  /** Which tab to open on. */
   initialTab?: SettingsTab
 }) {
   return (
@@ -36,9 +35,6 @@ export function SettingsDialog({
           <Tabs.Trigger value="week" className={tabTrigger}>
             Week
           </Tabs.Trigger>
-          <Tabs.Trigger value="fetch" className={tabTrigger}>
-            Import
-          </Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="profile" className="min-h-[22rem] focus-visible:outline-none">
           <ProfileTab />
@@ -48,9 +44,6 @@ export function SettingsDialog({
         </Tabs.Content>
         <Tabs.Content value="week" className="min-h-[22rem] focus-visible:outline-none">
           <WeekTab />
-        </Tabs.Content>
-        <Tabs.Content value="fetch" className="min-h-[22rem] focus-visible:outline-none">
-          <FetchDataTab />
         </Tabs.Content>
       </Tabs.Root>
     </Dialog>
