@@ -1,0 +1,69 @@
+import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { cn } from '@/lib/cn'
+import { PlusIcon } from './icons'
+
+/** A titled part of a screen: heading, an optional note and control, then the content. */
+export function Section({
+  title,
+  note,
+  action,
+  className,
+  children,
+}: {
+  title: string
+  note?: ReactNode
+  action?: ReactNode
+  className?: string
+  children: ReactNode
+}) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className={className}>
+      <div className="mb-1 flex min-h-9 items-center gap-3">
+        <h2 id={id} className="text-lg font-semibold text-ink">
+          {title}
+        </h2>
+        {note ? <span className="ms-auto text-sm text-ink-muted">{note}</span> : null}
+        {action ? <div className={cn('flex', !note && 'ms-auto')}>{action}</div> : null}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** Rows separated by hairlines. */
+export function Rows({ children, className }: { children: ReactNode; className?: string }) {
+  return <ul className={cn('divide-y divide-line', className)}>{children}</ul>
+}
+
+/** The "add one more" line that closes a list. */
+export function AddRow({ children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className="flex min-h-12 w-full items-center gap-2.5 border-t border-line text-start font-medium text-ink hover:underline"
+    >
+      <PlusIcon width={20} height={20} strokeWidth={2.2} />
+      {children}
+    </button>
+  )
+}
+
+/** A quiet button that reads as a link. */
+export function TextButton({ className, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={cn(
+        'min-h-11 text-sm font-medium text-ink underline underline-offset-[3px] hover:no-underline',
+        className,
+      )}
+    />
+  )
+}
+
+export function EmptyNote({ children }: { children: ReactNode }) {
+  return <p className="py-3 text-[15px] text-ink-muted">{children}</p>
+}

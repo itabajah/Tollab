@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/rubik':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/pacifico':
         specifier: ^5.3.1
         version: 5.3.1
@@ -682,6 +685,9 @@ packages:
 
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
+
+  '@fontsource-variable/rubik@5.3.1':
+    resolution: {integrity: sha512-PfzyMlMNqx6JblIFiSv8p3YqDWubKu3HlriB5fy9R+GxsOJw7hUkxoDXxvewPhPmHW6DhIEVLvP+tJyk+cvCIA==}
 
   '@fontsource/pacifico@5.3.1':
     resolution: {integrity: sha512-t6Eh849ji8bdklgZONk3s2ycykL5cBwzFInPBtAgoEOBZDwzRxj44xw93nP8FfORqc5k3GNIJe/8N1rMNVKPuQ==}
@@ -3390,6 +3396,8 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.13': {}
+
+  '@fontsource-variable/rubik@5.3.1': {}
 
   '@fontsource/pacifico@5.3.1': {}
 

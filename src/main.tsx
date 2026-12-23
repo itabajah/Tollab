@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/pacifico/index.css'
+import '@fontsource-variable/rubik/index.css'
 import '@/styles/theme.css'
 import { createSession } from '@/store/session'
 import { createSyncController, type SyncController } from '@/store/syncController'

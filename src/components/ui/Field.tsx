@@ -11,7 +11,7 @@ import { ChevronDownIcon } from './icons'
 // Shared control styling: token radius, a visible focus ring, and an automatic
 // error affordance when the control carries aria-invalid (callers opt in).
 const controlClasses =
-  'w-full rounded-control border border-line-strong bg-panel px-2.5 py-1.5 text-sm text-ink transition-colors placeholder:text-ink-faint focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 aria-[invalid=true]:border-error-border aria-[invalid=true]:focus:border-error-border'
+  'w-full rounded-control border border-line-strong bg-panel px-3 py-2.5 text-base text-ink transition-colors placeholder:text-ink-faint focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 aria-[invalid=true]:border-error-border aria-[invalid=true]:focus:border-error-border'
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cn(controlClasses, className)} />
@@ -34,7 +34,7 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
   )
 }
 
-/** Uppercase micro-label + control, matching the legacy form language. */
+/** A label, its control, and a hint or an error. */
 export function Field({
   label,
   children,
@@ -53,9 +53,9 @@ export function Field({
         {label}
       </label>
       {children(id)}
-      {hint && !error ? <p className="text-xs text-ink-faint">{hint}</p> : null}
+      {hint && !error ? <p className="text-sm text-ink-faint">{hint}</p> : null}
       {error ? (
-        <p role="alert" className="text-xs text-error-text">
+        <p role="alert" className="text-sm text-error-text">
           {error}
         </p>
       ) : null}

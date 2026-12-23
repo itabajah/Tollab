@@ -137,57 +137,6 @@ export function Spinner({ className, ...props }: SVGProps<SVGSVGElement>) {
   )
 }
 
-/** Sun glyph (light-theme toggle). */
-export function SunIcon({
-  width = 18,
-  height = 18,
-  strokeWidth = 2,
-  ...props
-}: SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      width={width}
-      height={height}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...props}
-    >
-      <circle cx="12" cy="12" r="5" />
-      <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-    </svg>
-  )
-}
-
-/** Moon glyph (dark-theme toggle). */
-export function MoonIcon({
-  width = 18,
-  height = 18,
-  strokeWidth = 2,
-  ...props
-}: SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      width={width}
-      height={height}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...props}
-    >
-      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-    </svg>
-  )
-}
-
 /** Gear / settings glyph. */
 export function GearIcon({
   width = 18,
@@ -239,30 +188,75 @@ export function CheckIcon({
   )
 }
 
-/** Muted bell (snooze / silence a reminder). */
-export function BellOffIcon({
-  width = 16,
-  height = 16,
-  strokeWidth = 2,
-  ...props
-}: SVGProps<SVGSVGElement>) {
+function LineIcon({ children, size = 22, ...props }: SVGProps<SVGSVGElement> & { size?: number }) {
   return (
     <svg
-      width={width}
-      height={height}
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={strokeWidth}
+      strokeWidth={1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       {...props}
+      className={cn('shrink-0', props.className)}
     >
-      <path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5" />
-      <path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7" />
-      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-      <path d="m2 2 20 20" />
+      {children}
     </svg>
   )
 }
+
+type LineIconProps = Omit<SVGProps<SVGSVGElement>, 'children'> & { size?: number }
+
+export const TodayIcon = (props: LineIconProps) => (
+  <LineIcon {...props}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </LineIcon>
+)
+
+export const WeekIcon = (props: LineIconProps) => (
+  <LineIcon {...props}>
+    <rect x="3.5" y="5" width="17" height="15" rx="2" />
+    <path d="M9 5v15M15 5v15" />
+  </LineIcon>
+)
+
+export const SemesterIcon = (props: LineIconProps) => (
+  <LineIcon {...props}>
+    <path d="M4 6h16M4 12h16M4 18h16" />
+    <circle cx="8" cy="6" r="2" />
+    <circle cx="15" cy="12" r="2" />
+    <circle cx="10" cy="18" r="2" />
+  </LineIcon>
+)
+
+export const CoursesIcon = (props: LineIconProps) => (
+  <LineIcon {...props}>
+    <path d="M5 4.5h11a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3z" />
+    <path d="M5 16.5a3 3 0 0 1 3-3h11" />
+  </LineIcon>
+)
+
+/** Points to where reading starts, so it turns around on a right-to-left page. */
+export const BackIcon = ({ className, ...props }: LineIconProps) => (
+  <LineIcon {...props} className={cn('rtl:-scale-x-100', className)}>
+    <path d="M15 5l-7 7 7 7" />
+  </LineIcon>
+)
+
+export const ForwardIcon = ({ className, ...props }: LineIconProps) => (
+  <LineIcon {...props} className={cn('rtl:-scale-x-100', className)}>
+    <path d="M9 5l7 7-7 7" />
+  </LineIcon>
+)
+
+export const MoreIcon = (props: LineIconProps) => (
+  <LineIcon {...props} fill="currentColor" stroke="none">
+    <circle cx="5" cy="12" r="1.8" />
+    <circle cx="12" cy="12" r="1.8" />
+    <circle cx="19" cy="12" r="1.8" />
+  </LineIcon>
+)

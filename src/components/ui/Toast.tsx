@@ -165,7 +165,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <div
-        className="pointer-events-none fixed right-4 bottom-4 z-[70] flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2"
+        className="pointer-events-none fixed end-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[70] lg:bottom-4 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2"
         aria-label="Notifications"
       >
         {toasts.map((toast) => (
@@ -232,7 +232,7 @@ function ToastCard({
         {toast.action ? (
           <button
             type="button"
-            className="shrink-0 rounded-control border border-line-strong px-2 py-0.5 text-xs font-semibold text-ink transition-colors hover:bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="shrink-0 rounded-control border border-line-strong min-h-9 px-3 text-sm font-semibold text-ink transition-colors hover:bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             onClick={() => {
               toast.action?.onClick()
               onDismiss(toast.id)
