@@ -1,12 +1,14 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { semesterMap } from '@/domain/semesterMap'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useNow } from '@/hooks/useNow'
 import { useSemester } from '@/hooks/useSemester'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { SemesterMenu } from '@/features/semesters/SemesterMenu'
+import { Button } from '@/components/ui/Button'
 import { EmptyNote, TextButton } from '@/components/ui/Section'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
+import { CalendarExportDialog } from './CalendarExportDialog'
 import { ExamPlan } from './ExamPlan'
 import { SemesterMap } from './SemesterMap'
 
@@ -15,6 +17,7 @@ export function SemesterPage() {
   const now = useNow()
   const wide = useMediaQuery('(min-width: 1024px)')
   const { openEditSemester } = useAppDialogs()
+  const [exporting, setExporting] = useState(false)
   const weeks = useMemo(() => (semester ? semesterMap(semester, now) : []), [semester, now])
   if (!semester) return null
 
@@ -41,6 +44,10 @@ export function SemesterPage() {
         )}
       </div>
       <ExamPlan semester={semester} now={now} />
+      <Button className="mt-8" onClick={() => setExporting(true)}>
+        Export to calendar
+      </Button>
+      <CalendarExportDialog semester={semester} open={exporting} onOpenChange={setExporting} />
     </Page>
   )
 }
