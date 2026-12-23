@@ -43,6 +43,7 @@ describe('parseCatalog', () => {
         moedBStart: '',
         moedBEnd: '',
       },
+      examNotes: { A: '', B: '' },
       midterms: [],
       classes: [],
     })
@@ -178,6 +179,17 @@ describe('withoutDates', () => {
       midterms: [],
       classes: [],
     })
+  })
+})
+
+describe('examNotes', () => {
+  const notes = (value: string) =>
+    [...parseCatalog([{ general: { 'מספר מקצוע': '1', 'מועד א': value } }]).values()][0]!.examNotes
+      .A
+
+  it('names who a date is for only when there is none for everybody', () => {
+    expect(notes('11-02-2027 (עבור סטודנטים בינ"ל בלבד)')).toBe('עבור סטודנטים בינ"ל בלבד')
+    expect(notes('18-02-2027\n11-02-2027 (עבור סטודנטים בינ"ל בלבד)')).toBe('')
   })
 })
 

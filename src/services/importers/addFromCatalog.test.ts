@@ -11,6 +11,7 @@ const entry = (number: string, name: string, more: Partial<CatalogEntry> = {}): 
   number,
   name,
   midterms: [],
+  examNotes: { A: '', B: '' },
   classes: [],
   ...more,
 })

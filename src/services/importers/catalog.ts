@@ -39,6 +39,8 @@ export interface CatalogEntry {
   faculty: string
   syllabus: string
   exams: ExamDates
+  /** Who a final exam date is for, when it is only for some students. */
+  examNotes: { A: string; B: string }
   midterms: Midterm[]
   classes: CatalogClass[]
 }
@@ -90,10 +92,17 @@ function parseSittings(value: string): Sitting[] {
   })
 }
 
+const isRestricted = (sitting: Sitting) => sitting.note.includes('בלבד')
+
 /** "(... בלבד)" marks a sitting that is only for some students; prefer one for everybody. */
 const mainSitting = (value: string): Sitting | undefined => {
   const sittings = parseSittings(value)
-  return sittings.find((s) => !s.note.includes('בלבד')) ?? sittings[0]
+  return sittings.find((s) => !isRestricted(s)) ?? sittings[0]
+}
+
+const restriction = (value: string) => {
+  const main = mainSitting(value)
+  return main && isRestricted(main) ? main.note : ''
 }
 
 function parseExams(general: Record<string, unknown>): ExamDates {
@@ -173,6 +182,10 @@ export function parseCatalog(raw: unknown): Map<string, CatalogEntry> {
       faculty: fieldText(general, KEY_FACULTY),
       syllabus: fieldText(general, KEY_SYLLABUS),
       exams: parseExams(general),
+      examNotes: {
+        A: restriction(fieldText(general, KEY_MOED_A)),
+        B: restriction(fieldText(general, KEY_MOED_B)),
+      },
       midterms: parseMidterms(general),
       classes: parseClasses(item),
     })
@@ -225,7 +238,13 @@ export function matchCatalog(
 
 /** An entry of another semester: good for a course's details, but not for its dates. */
 export function withoutDates(entry: CatalogEntry): CatalogEntry {
-  return { ...entry, exams: examDatesSchema.parse({}), midterms: [], classes: [] }
+  return {
+    ...entry,
+    exams: examDatesSchema.parse({}),
+    examNotes: { A: '', B: '' },
+    midterms: [],
+    classes: [],
+  }
 }
 
 export interface CatalogSemesterRef {

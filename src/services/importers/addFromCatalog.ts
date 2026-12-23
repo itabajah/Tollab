@@ -2,6 +2,7 @@ import { canonicalCourseName, canonicalCourseNumber } from '@/domain/courseIdent
 import { examDatesSchema, type Semester } from '@/domain/model'
 import { semesterTerm } from '@/domain/semester'
 import type { Catalog, CatalogClass, CatalogEntry } from './catalog'
+import type { SemesterCalendar } from './catalogSource'
 import type { ImportedSemester } from './readImport'
 
 /** Adding one course straight from the Technion catalog, as an import of a single course. */
@@ -60,12 +61,14 @@ export function catalogImport(
   entry: CatalogEntry,
   group: string,
   semester: Semester,
+  /** The Technion's dates, for a semester that has none yet. */
+  dates: SemesterCalendar | null = null,
 ): ImportedSemester {
   return {
     name: semester.name,
     term: semesterTerm(semester) ?? '',
-    dates: null,
-    datesAreOfficial: false,
+    dates,
+    datesAreOfficial: dates !== null,
     courses: [
       {
         key: entry.number,

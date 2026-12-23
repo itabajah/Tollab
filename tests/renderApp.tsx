@@ -67,6 +67,8 @@ export function renderApp({
   address = '',
   wide = false,
   semester = winter() as ReturnType<typeof winter> | null,
+  /** The network; offline unless a test needs it. */
+  fetch = (() => Promise.reject(new Error('offline'))) as typeof globalThis.fetch,
 } = {}) {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -75,6 +77,7 @@ export function renderApp({
     addEventListener: () => {},
     removeEventListener: () => {},
   }))
+  vi.stubGlobal('fetch', fetch)
   onTestFinished(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
