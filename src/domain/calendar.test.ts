@@ -200,14 +200,21 @@ describe('positionSlot', () => {
     })
   })
 
-  it('renders the pre-midnight portion of an overnight slot instead of dropping it', () => {
-    // An ICS event 22:00–01:00 crosses midnight; render 22:00 → end of grid.
-    const overnight: GridConfig = { startHour: 8, endHour: 24, visibleDays: [0, 1, 2, 3, 4, 5, 6] }
-    expect(positionSlot({ day: 3, start: '22:00', end: '01:00' }, overnight)).toEqual({
-      column: 3,
-      rowStart: 169,
-      rowSpan: 24,
+  it('keeps an overnight slot in one piece, running past midnight in its own column', () => {
+    const slot = { day: 1, start: '23:00', end: '01:00' }
+    const semester = semesterSchema.parse({
+      id: 's1',
+      name: 'Summer 2026',
+      courses: [makeCourse({ schedule: [slot] })],
     })
+    const grid = gridForWeek(semester, wednesday(12, 0))
+    expect(hourLabels(grid).slice(-2)).toEqual(['23:00', '00:00'])
+    expect(positionSlot(slot, grid)).toEqual({ column: 1, rowStart: 15 * 12 + 1, rowSpan: 24 })
+  })
+
+  it('cuts an overnight slot at the end of a grid that is too short for it', () => {
+    const slot = { day: 1, start: '19:00', end: '01:00' }
+    expect(positionSlot(slot, cfg)).toEqual({ column: 1, rowStart: 133, rowSpan: 12 })
   })
 
   it('maps the column through the visibleDays order', () => {
@@ -394,6 +401,15 @@ describe('nowIndicator', () => {
   it('maps the column through the visibleDays order', () => {
     const reordered: GridConfig = { ...cfg, visibleDays: [3, 0] }
     expect(nowIndicator(wednesday(14, 0), reordered)).toEqual({ column: 0, rowFraction: 0.5 })
+  })
+})
+
+describe('nowIndicator on a grid that runs past midnight', () => {
+  const late: GridConfig = { ...cfg, endHour: 25 }
+
+  it("is in yesterday's column until the grid ends", () => {
+    expect(nowIndicator(wednesday(0, 30), late)).toEqual({ column: 2, rowFraction: 16.5 / 17 })
+    expect(nowIndicator(wednesday(1, 0), late)).toBeNull()
   })
 })
 

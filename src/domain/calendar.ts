@@ -13,6 +13,7 @@ import { hhmmToMinutes, parseYmd, weekRangeFor } from '@/lib/dates'
 
 export interface GridConfig {
   startHour: number
+  /** Past 24 when a class runs overnight: it continues below midnight in its own column. */
   endHour: number
   visibleDays: number[]
 }
@@ -37,10 +38,7 @@ export function gridForWeek(semester: Semester, now: Date): GridConfig {
   )
   return {
     startHour: Math.min(startHour, ...slots.map((s) => Math.floor(hhmmToMinutes(s.start) / 60))),
-    endHour: Math.min(
-      24,
-      Math.max(endHour, ...slots.map((s) => Math.ceil(slotEndMinutes(s) / 60))),
-    ),
+    endHour: Math.max(endHour, ...slots.map((s) => Math.ceil(slotEndMinutes(s) / 60))),
     visibleDays:
       hiddenDays.length > 0
         ? [...new Set([...visibleDays, ...hiddenDays])].sort((a, b) => a - b)
@@ -58,11 +56,11 @@ export function gridRowCount(cfg: GridConfig): number {
   return (cfg.endHour - cfg.startHour) * ROWS_PER_HOUR
 }
 
-/** 'HH:00' labels for each hour line, including startHour, excluding endHour. */
+/** 'HH:00' labels for each hour line, including startHour, excluding endHour (24 is 00:00). */
 export function hourLabels(cfg: GridConfig): string[] {
   const labels: string[] = []
   for (let h = cfg.startHour; h < cfg.endHour; h++) {
-    labels.push(`${String(h).padStart(2, '0')}:00`)
+    labels.push(`${String(h % 24).padStart(2, '0')}:00`)
   }
   return labels
 }
@@ -113,10 +111,7 @@ export function positionSlot(
   const gridStart = cfg.startHour * 60
   const gridEnd = cfg.endHour * 60
   const startMin = hhmmToMinutes(slot.start)
-  // A slot that ends before it starts crosses midnight (e.g. an ICS event
-  // 23:00–01:00). Render its visible pre-midnight portion (up to the end of the
-  // grid) instead of dropping it entirely, mirroring the radar's overnight wrap.
-  const endMin = hhmmToMinutes(slot.end) < startMin ? gridEnd : hhmmToMinutes(slot.end)
+  const endMin = slotEndMinutes(slot)
   if (endMin <= gridStart || startMin >= gridEnd) return null
 
   const rowStart = clamp(Math.floor((startMin - gridStart) / MINUTES_PER_ROW) + 1, 1, rowCount)
@@ -206,19 +201,22 @@ export function layoutWeek(courses: readonly Course[], cfg: GridConfig): Positio
 
 /**
  * Position of the current-time line. `rowFraction` is the 0..1 offset within
- * the whole grid. Null when today is hidden or now is outside
+ * the whole grid. Null when its day is hidden or now is outside
  * [startHour, endHour).
  */
 export function nowIndicator(
   now: Date,
   cfg: GridConfig,
 ): { column: number; rowFraction: number } | null {
-  const column = dayColumnIndex(now.getDay(), cfg)
-  if (column === null) return null
-
-  const minutes = now.getHours() * 60 + now.getMinutes()
   const gridStart = cfg.startHour * 60
   const gridEnd = cfg.endHour * 60
+  const sinceMidnight = now.getHours() * 60 + now.getMinutes()
+  // In the small hours of a grid that runs past midnight, now is still in yesterday's column.
+  const inYesterday = sinceMidnight < gridStart && sinceMidnight + 24 * 60 < gridEnd
+  const column = dayColumnIndex((now.getDay() + (inYesterday ? 6 : 0)) % 7, cfg)
+  if (column === null) return null
+
+  const minutes = sinceMidnight + (inYesterday ? 24 * 60 : 0)
   if (minutes < gridStart || minutes >= gridEnd) return null
 
   return { column, rowFraction: (minutes - gridStart) / (gridEnd - gridStart) }
