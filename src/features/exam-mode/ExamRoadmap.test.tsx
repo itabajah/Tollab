@@ -5,11 +5,10 @@ import { Providers } from '@/features/app/Providers'
 import { createSession, type Session } from '@/store/session'
 import { createMemoryStorage } from '@/services/storage/localStore'
 import { createCourse, type CourseInput } from '@/domain/course'
-import type { ExamDates } from '@/domain/model'
 
 const NOW = new Date('2026-02-05T12:00:00')
 
-function courseInput(name: string, exams: ExamDates): CourseInput {
+function courseInput(name: string, exams: CourseInput['exams']): CourseInput {
   return {
     name,
     number: '',
@@ -38,7 +37,7 @@ function setup(seed?: (s: Session) => void) {
   return session
 }
 
-function addCourse(session: Session, name: string, exams: ExamDates) {
+function addCourse(session: Session, name: string, exams: CourseInput['exams']) {
   session.appStore.getState().addCourse(createCourse(courseInput(name, exams), 'colorful'))
 }
 

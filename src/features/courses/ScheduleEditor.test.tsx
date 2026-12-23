@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createClass } from '@/domain/course'
 import { ScheduleEditor } from './ScheduleEditor'
 
 describe('ScheduleEditor', () => {
@@ -22,11 +23,21 @@ describe('ScheduleEditor', () => {
     render(<ScheduleEditor slots={[]} onChange={onChange} />)
 
     await user.selectOptions(screen.getByLabelText('Day'), '1')
+    await user.selectOptions(screen.getByLabelText('Type'), 'tutorial')
+    await user.type(screen.getByLabelText('Room'), 'טאוב 2')
     await user.type(screen.getByLabelText('From'), '10:00')
     await user.type(screen.getByLabelText('To'), '12:00')
     await user.click(screen.getByRole('button', { name: 'Add slot' }))
 
-    expect(onChange).toHaveBeenCalledWith([{ day: 1, start: '10:00', end: '12:00' }])
+    expect(onChange).toHaveBeenCalledWith([
+      expect.objectContaining({
+        day: 1,
+        start: '10:00',
+        end: '12:00',
+        type: 'tutorial',
+        room: 'טאוב 2',
+      }),
+    ])
   })
 
   it('rejects empty times without calling onChange', async () => {
@@ -44,8 +55,15 @@ describe('ScheduleEditor', () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     render(
-      <ScheduleEditor slots={[{ day: 1, start: '10:00', end: '12:00' }]} onChange={onChange} />,
+      <ScheduleEditor
+        slots={[
+          createClass({ day: 1, start: '10:00', end: '12:00', type: 'lecture', room: 'Taub 2' }),
+        ]}
+        onChange={onChange}
+      />,
     )
+    expect(screen.getByText('Lecture', { selector: 'bdi' })).toBeInTheDocument()
+    expect(screen.getByText('Taub 2')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /remove mon 10:00/i }))
 

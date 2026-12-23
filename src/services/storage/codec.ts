@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { appDataSchema, isFromNewerVersion, type AppData } from '@/domain/model'
+import {
+  appDataSchema,
+  isFromNewerVersion,
+  SUPPORTED_DATA_VERSION,
+  type AppData,
+} from '@/domain/model'
 
 /**
  * v3 stored-profile envelope. Unlike the legacy compact codec, v3 stores the
@@ -13,7 +18,7 @@ const storedProfileSchema = z.object({
 })
 
 export function encodeStoredProfile(data: AppData, savedAt: string): string {
-  return JSON.stringify({ v: 3, savedAt, data })
+  return JSON.stringify({ v: 3, dataVersion: SUPPORTED_DATA_VERSION, savedAt, data })
 }
 
 export type StoredProfile =

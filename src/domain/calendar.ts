@@ -70,7 +70,7 @@ function clamp(value: number, min: number, max: number): number {
  * or the slot lies fully outside the visible hours.
  */
 export function positionSlot(
-  slot: ScheduleSlot,
+  slot: Pick<ScheduleSlot, 'day' | 'start' | 'end'>,
   cfg: GridConfig,
 ): { column: number; rowStart: number; rowSpan: number } | null {
   const column = dayColumnIndex(slot.day, cfg)

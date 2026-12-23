@@ -4,7 +4,7 @@ import { createFakeBackend, type FakeBackend } from '@/services/sync/fakeBackend
 import { buildCloudRecord } from '@/services/sync/protocol'
 import type { AuthService, AuthUser } from '@/services/firebase/auth'
 import { createMemoryStorage } from '@/services/storage/localStore'
-import { appDataSchema } from '@/domain/model'
+import { appDataSchema, semesterSchema } from '@/domain/model'
 import type { CloudPayload } from '@/domain/merge'
 
 const NOW = new Date('2026-07-04T12:00:00Z')
@@ -113,17 +113,7 @@ describe('createSyncController', () => {
           name: 'Cloud Name',
           lastModified: NOW.toISOString(),
           data: {
-            semesters: [
-              {
-                id: 'rs',
-                name: 'Cloud Semester',
-                courses: [],
-                calendarSettings: { startHour: 8, endHour: 20, visibleDays: [0, 1, 2, 3, 4, 5] },
-                examViewMode: 'auto',
-                hiddenExamIds: [],
-                customExams: [],
-              },
-            ],
+            semesters: [semesterSchema.parse({ id: 'rs', name: 'Cloud Semester' })],
             settings: {
               theme: 'light',
               colorTheme: 'colorful',

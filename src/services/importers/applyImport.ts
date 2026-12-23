@@ -11,6 +11,7 @@ import {
   type Semester,
   type Settings,
 } from '@/domain/model'
+import { createClass } from '@/domain/course'
 import { newId } from '@/domain/ids'
 import { nextCourseColor } from '@/domain/colors'
 import { createSemester } from '@/domain/semester'
@@ -67,7 +68,7 @@ function mergeImportedCourse(course: Course, imported: ImportedCourse): Course |
   const schedule = [...course.schedule]
   for (const slot of imported.schedule) {
     if (!isDuplicateSlot(schedule, slot)) {
-      schedule.push({ ...slot })
+      schedule.push(createClass({ ...slot, source: 'import' }))
       changed = true
     }
   }
@@ -98,7 +99,7 @@ function createImportedCourse(
     number,
     lecturer: imported.lecturers.join(', '),
     location: imported.locations.join(', '),
-    schedule: imported.schedule,
+    schedule: imported.schedule.map((slot) => ({ ...slot, source: 'import' })),
     exams: imported.exams,
   })
 }

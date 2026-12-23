@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { ScheduleSlot } from '@/domain/model'
+import { CLASS_TYPES, VALIDATION_LIMITS, type ClassType, type ScheduleSlot } from '@/domain/model'
+import { createClass } from '@/domain/course'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { IconButton } from '@/components/ui/IconButton'
 import { CloseIcon, PlusIcon } from '@/components/ui/icons'
@@ -7,8 +8,21 @@ import { CloseIcon, PlusIcon } from '@/components/ui/icons'
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 
-function formatSlot(slot: ScheduleSlot): string {
-  return `${DAY_LABELS[slot.day]} ${slot.start}–${slot.end}`
+const TYPE_LABELS: Readonly<Record<ClassType, string>> = {
+  lecture: 'Lecture',
+  tutorial: 'Tutorial',
+  lab: 'Lab',
+  seminar: 'Seminar',
+  project: 'Project',
+  other: 'Other',
+}
+
+const formatTime = (slot: ScheduleSlot) => `${DAY_LABELS[slot.day]} ${slot.start}–${slot.end}`
+
+/** What the class is, then where, each in its own text direction. */
+function classDetails(slot: ScheduleSlot): string[] {
+  const type = slot.type === 'other' ? slot.title : TYPE_LABELS[slot.type]
+  return [[type, slot.number].filter(Boolean).join(' '), slot.room].filter(Boolean)
 }
 
 export function ScheduleEditor({
@@ -21,6 +35,8 @@ export function ScheduleEditor({
   const [day, setDay] = useState(0)
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
+  const [type, setType] = useState<ClassType>('lecture')
+  const [room, setRoom] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const addSlot = () => {
@@ -32,9 +48,10 @@ export function ScheduleEditor({
       setError('End time must be after the start time')
       return
     }
-    onChange([...slots, { day, start, end }])
+    onChange([...slots, createClass({ day, start, end, type, room: room.trim() })])
     setStart('')
     setEnd('')
+    setRoom('')
     setError(null)
   }
 
@@ -44,17 +61,22 @@ export function ScheduleEditor({
         {slots.length === 0 ? (
           <p className="text-xs text-ink-faint">No class times yet.</p>
         ) : (
-          slots.map((slot, index) => (
+          slots.map((slot) => (
             <span
-              key={`${slot.day}-${slot.start}-${index}`}
+              key={slot.id}
               className="inline-flex items-center gap-1 rounded-full border border-line bg-inset py-1 pr-1 pl-2.5 text-xs text-ink"
             >
-              {formatSlot(slot)}
+              {formatTime(slot)}
+              {classDetails(slot).map((text, i) => (
+                <span key={i} className="text-ink-muted">
+                  · <bdi>{text}</bdi>
+                </span>
+              ))}
               <button
                 type="button"
-                aria-label={`Remove ${formatSlot(slot)}`}
+                aria-label={`Remove ${formatTime(slot)}`}
                 className="inline-flex size-4 items-center justify-center rounded-full text-ink-faint transition-colors hover:bg-error-bg hover:text-error-border focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
-                onClick={() => onChange(slots.filter((_, i) => i !== index))}
+                onClick={() => onChange(slots.filter((s) => s.id !== slot.id))}
               >
                 <CloseIcon width={10} height={10} strokeWidth={3} />
               </button>
@@ -63,7 +85,18 @@ export function ScheduleEditor({
         )}
       </div>
 
-      <div className="flex items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Type">
+          {(id) => (
+            <Select id={id} value={type} onChange={(e) => setType(e.target.value as ClassType)}>
+              {CLASS_TYPES.map((value) => (
+                <option key={value} value={value}>
+                  {TYPE_LABELS[value]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
         <Field label="Day">
           {(id) => (
             <Select id={id} value={day} onChange={(e) => setDay(Number(e.target.value))}>
@@ -83,6 +116,18 @@ export function ScheduleEditor({
         <Field label="To">
           {(id) => (
             <Input id={id} type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+          )}
+        </Field>
+        <Field label="Room">
+          {(id) => (
+            <Input
+              id={id}
+              dir="auto"
+              className="w-32"
+              value={room}
+              maxLength={VALIDATION_LIMITS.COURSE_DETAIL_MAX}
+              onChange={(e) => setRoom(e.target.value)}
+            />
           )}
         </Field>
         <IconButton aria-label="Add slot" onClick={addSlot}>

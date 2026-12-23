@@ -4,6 +4,7 @@
  * import-export.js fetchTechnionData helpers.
  */
 
+import { withExamDates } from '@/domain/course'
 import type { Course } from '@/domain/model'
 import { convertDdMmYyyy } from '@/lib/dates'
 
@@ -167,7 +168,15 @@ export function enrichCourse(course: Course, entry: CatalogEntry): Course {
 
   if (!changed) return course
 
-  return { ...course, number, points, lecturer, faculty, syllabus, exams: { moedA, moedB } }
+  return {
+    ...course,
+    number,
+    points,
+    lecturer,
+    faculty,
+    syllabus,
+    exams: withExamDates(course.exams, { moedA, moedB }),
+  }
 }
 
 export interface CatalogSemesterRef {

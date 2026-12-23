@@ -6,7 +6,8 @@ import { buildCloudRecord } from '@/services/sync/protocol'
 import type { AuthService, AuthUser } from '@/services/firebase/auth'
 import { createMemoryStorage, type StorageLike } from '@/services/storage/localStore'
 import { profileKey } from '@/services/storage/keys'
-import { courseSchema } from '@/domain/model'
+import { createClass } from '@/domain/course'
+import { courseSchema, examDatesSchema } from '@/domain/model'
 
 /**
  * Whole devices (storage + session + sync) talking to one simulated cloud, each
@@ -256,6 +257,48 @@ describe('sync between devices', () => {
     const phone = device('phone-2', cloud)
     await phone.controller.signIn()
     expect(semesters(phone.session)).toEqual(['Spring 2026'])
+  })
+
+  it('keeps class details, exam times, due times and semester dates when an old app saves', async () => {
+    const { cloud, laptop, phone } = await twoSyncedDevices()
+    const store = laptop.session.appStore.getState
+    store().updateSemesterDates(store().data.semesters[0]!.id, {
+      startDate: '2026-04-12',
+      daysOff: ['2026-04-22'],
+    })
+    store().updateCourse('c1', (course) => {
+      course.schedule = [
+        createClass({ day: 1, start: '10:30', end: '12:30', type: 'lecture', room: 'Taub 2' }),
+        createClass({ day: 2, start: '12:30', end: '13:30', type: 'tutorial' }),
+      ]
+      course.exams = examDatesSchema.parse({ moedA: '2026-07-20', moedAStart: '09:00' })
+    })
+    const wet = store().addHomework('c1', 'Wet 1', '2026-07-10', '14:00')!
+    await settle()
+    const full = store().data.semesters[0]!
+
+    // What the app published before this version does: parse, drop what it
+    // doesn't know, change something, and write it all back.
+    const old = structuredClone(await cloud.load()) as ReturnType<typeof buildCloudRecord>
+    const semester = old.payload.profiles[0]!.data!.semesters[0]!
+    const course = semester.courses[0]!
+    Object.assign(old, { dataVersion: undefined, parentWriteId: undefined, clientId: 'old-app' })
+    Object.assign(old, { writeId: 'w-old' })
+    Object.assign(semester, { startDate: undefined, daysOff: undefined })
+    Object.assign(course, {
+      points: '3',
+      exams: { moedA: course.exams.moedA, moedB: '' },
+      schedule: course.schedule.map(({ day, start, end }) => ({ day, start, end })),
+      homework: course.homework.map(({ dueTime: _dropped, ...hw }) => hw),
+    })
+    cloud.emitRemote(JSON.parse(JSON.stringify(old)))
+    await settle()
+
+    for (const device of [laptop, phone]) {
+      const seen = device.session.appStore.getState().data.semesters[0]!
+      expect(seen).toEqual({ ...full, courses: [{ ...full.courses[0]!, points: '3' }] })
+      expect(seen.courses[0]!.homework.find((h) => h.id === wet)!.dueTime).toBe('14:00')
+    }
   })
 
   it('goes quiet once everything is in step', async () => {

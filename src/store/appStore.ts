@@ -4,6 +4,7 @@ import { current, produce } from 'immer'
 import {
   calendarSettingsSchema,
   courseSchema,
+  semesterSchema,
   settingsSchema,
   VALIDATION_LIMITS,
   type AppData,
@@ -12,6 +13,7 @@ import {
   type Homework,
   type HomeworkSort,
   type RecordingSort,
+  type Semester,
   type Settings,
 } from '@/domain/model'
 import { createSemester, sortSemesters } from '@/domain/semester'
@@ -31,6 +33,7 @@ import { deepEqual } from '@/lib/deepEqual'
 /** Detail fields patched by the course form (everything except id/recordings/homework). */
 export type CourseDetailPatch = ReturnType<typeof courseDetailFields>
 export type { CourseInput }
+export type SemesterDates = Pick<Semester, 'startDate' | 'endDate' | 'daysOff' | 'term'>
 
 /**
  * The per-profile application store: the active profile's AppData plus the
@@ -47,6 +50,8 @@ export interface AppStoreState {
   selectSemester: (id: string | null) => void
   addSemester: (name: string) => string
   renameSemester: (id: string, name: string) => void
+  /** First and last day of classes, days off and catalog term. */
+  updateSemesterDates: (id: string, patch: Partial<SemesterDates>) => void
   deleteSemester: (id: string) => void
   updateSettings: (patch: Partial<Settings>) => void
   updateCalendarSettings: (semesterId: string, patch: Partial<CalendarSettings>) => void
@@ -62,11 +67,11 @@ export interface AppStoreState {
   updateCourse: (courseId: string, recipe: (course: Course) => void) => void
 
   // Homework (within a course of the current semester)
-  addHomework: (courseId: string, title: string, dueDate: string) => string | null
+  addHomework: (courseId: string, title: string, dueDate: string, dueTime?: string) => string | null
   updateHomework: (
     courseId: string,
     homeworkId: string,
-    patch: Partial<Pick<Homework, 'title' | 'dueDate' | 'notes'>>,
+    patch: Partial<Pick<Homework, 'title' | 'dueDate' | 'dueTime' | 'notes'>>,
   ) => void
   removeHomework: (courseId: string, homeworkId: string) => void
   toggleHomework: (courseId: string, homeworkId: string) => void
@@ -192,6 +197,17 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
             stamp(s)
           }),
 
+        updateSemesterDates: (id, patch) =>
+          set((s) => {
+            const index = s.data.semesters.findIndex((sem) => sem.id === id)
+            if (index === -1) return
+            const prev = current(s.data.semesters[index]!)
+            const next = readable(semesterSchema, { ...prev, ...patch })
+            if (next === null || deepEqual(next, prev)) return
+            s.data.semesters[index] = next
+            stamp(s)
+          }),
+
         deleteSemester: (id) =>
           set((s) => {
             s.data.semesters = s.data.semesters.filter((sem) => sem.id !== id)
@@ -274,7 +290,7 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
         updateCourse: (courseId, recipe) => mutateCourse(courseId, recipe),
 
         // -- Homework --------------------------------------------------------
-        addHomework: (courseId, title, dueDate) => {
+        addHomework: (courseId, title, dueDate, dueTime = '') => {
           const trimmed = title.trim()
           if (trimmed.length === 0) return null
           const id = newId()
@@ -283,6 +299,7 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
               id,
               title: trimmed,
               dueDate,
+              dueTime,
               completed: false,
               notes: '',
               links: [],

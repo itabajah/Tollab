@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { appDataSchema, isFromNewerVersion, type AppData } from '@/domain/model'
+import {
+  appDataSchema,
+  isFromNewerVersion,
+  SUPPORTED_DATA_VERSION,
+  type AppData,
+} from '@/domain/model'
 
 export class ImportError extends Error {
   constructor(message: string) {
@@ -19,6 +24,7 @@ const exportFileSchemaV3 = z.object({
 export interface ExportFileV3 {
   format: 'tollab'
   version: 3
+  dataVersion: number
   exportedAt: string
   profile: { name: string }
   data: AppData
@@ -29,7 +35,14 @@ export function buildExportFile(
   data: AppData,
   exportedAt: string,
 ): ExportFileV3 {
-  return { format: 'tollab', version: 3, exportedAt, profile: { name: profileName }, data }
+  return {
+    format: 'tollab',
+    version: 3,
+    dataVersion: SUPPORTED_DATA_VERSION,
+    exportedAt,
+    profile: { name: profileName },
+    data,
+  }
 }
 
 export interface ParsedImport {

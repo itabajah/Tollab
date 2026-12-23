@@ -223,7 +223,7 @@ describe('applyImportedCourses — merging into existing courses', () => {
 
     const courses = result.data.semesters[0]?.courses ?? []
     expect(courses).toHaveLength(1)
-    expect(courses[0]?.exams).toEqual({ moedA: '2026-07-01', moedB: '2026-08-01' })
+    expect(courses[0]?.exams).toMatchObject({ moedA: '2026-07-01', moedB: '2026-08-01' })
     expect(result.report.updatedCourses).toEqual(['אלגוריתמים 1'])
     expect(result.report.createdCourses).toEqual([])
   })
@@ -261,7 +261,7 @@ describe('applyImportedCourses — merging into existing courses', () => {
     })
     const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
 
-    expect(result.data.semesters[0]?.courses[0]?.exams).toEqual({
+    expect(result.data.semesters[0]?.courses[0]?.exams).toMatchObject({
       moedA: '2026-01-01',
       moedB: '2026-03-03',
     })
@@ -280,7 +280,7 @@ describe('applyImportedCourses — merging into existing courses', () => {
     })
     const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
 
-    expect(result.data.semesters[0]?.courses[0]?.schedule).toEqual([
+    expect(result.data.semesters[0]?.courses[0]?.schedule).toMatchObject([
       { day: 0, start: '10:30', end: '12:30' },
       { day: 3, start: '14:30', end: '15:30' },
     ])
@@ -377,7 +377,7 @@ describe('applyImportedCourses — end-to-end with the ICS fixture', () => {
     expect(semester?.name).toBe('Spring 2026')
 
     const algo = semester?.courses[0]
-    expect(algo?.exams).toEqual({ moedA: '2026-07-01', moedB: '2026-08-01' })
+    expect(algo?.exams).toMatchObject({ moedA: '2026-07-01', moedB: '2026-08-01' })
     expect(algo?.schedule).toHaveLength(2)
     expect(algo?.location).toBe('אולמן 305, טאוב 9')
 

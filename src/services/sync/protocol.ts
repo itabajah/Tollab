@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { appDataSchema, isFromNewerVersion } from '@/domain/model'
+import { appDataSchema, isFromNewerVersion, SUPPORTED_DATA_VERSION } from '@/domain/model'
 import type { CloudPayload } from '@/domain/merge'
 
 /**
@@ -33,6 +33,7 @@ export const cloudPayloadSchema = z.object({
 
 export const cloudRecordSchema = z.object({
   v: z.literal(3),
+  dataVersion: z.number().default(3),
   updatedAt: z.string(),
   clientId: z.string(),
   writeId: z.string(),
@@ -54,7 +55,15 @@ export function buildCloudRecord(
   now: Date,
   parentWriteId: string | null = null,
 ): CloudRecordV3 {
-  return { v: 3, updatedAt: now.toISOString(), clientId, writeId, parentWriteId, payload }
+  return {
+    v: 3,
+    dataVersion: SUPPORTED_DATA_VERSION,
+    updatedAt: now.toISOString(),
+    clientId,
+    writeId,
+    parentWriteId,
+    payload,
+  }
 }
 
 export interface NormalizedRecord {
@@ -62,6 +71,7 @@ export interface NormalizedRecord {
   clientId: string | null
   writeId: string | null
   parentWriteId: string | null
+  dataVersion: number
 }
 
 export type CloudRead =
@@ -81,6 +91,6 @@ export function readCloudRecord(raw: unknown): CloudRead {
   if (isFromNewerVersion(raw)) return { status: 'newer' }
   const result = cloudRecordSchema.safeParse(raw)
   if (!result.success) return { status: 'damaged' }
-  const { payload, clientId, writeId, parentWriteId } = result.data
-  return { status: 'ok', record: { payload, clientId, writeId, parentWriteId } }
+  const { payload, clientId, writeId, parentWriteId, dataVersion } = result.data
+  return { status: 'ok', record: { payload, clientId, writeId, parentWriteId, dataVersion } }
 }

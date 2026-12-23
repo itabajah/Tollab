@@ -45,6 +45,35 @@ export function generateSemesterOptions(now: Date): string[] {
   return years.flatMap((year) => seasons.map((season) => semesterName(season, year)))
 }
 
+const TERM_CODES: Readonly<Record<Season, string>> = {
+  Winter: '200',
+  Spring: '201',
+  Summer: '202',
+}
+
+/** The Technion catalog term: Spring 2027 is in the year that began in 2026, so '2026-201'. */
+export function termCode(ref: SemesterRef): string {
+  return `${ref.season === 'Winter' ? ref.year : ref.year - 1}-${TERM_CODES[ref.season]}`
+}
+
+/** A semester's catalog term, from its name when it isn't saved; null when neither tells. */
+export function semesterTerm(semester: Pick<Semester, 'name' | 'term'>): string | null {
+  if (semester.term) return semester.term
+  const season = ([null, 'Spring', 'Summer', 'Winter'] as const)[seasonValue(semester.name)]
+  const year = extractYear(semester.name)
+  return season && year ? termCode({ season, year }) : null
+}
+
+/** Whether the weekly classes take place on this date. Unknown semester dates allow any date. */
+export function hasClassesOn(
+  semester: Pick<Semester, 'startDate' | 'endDate' | 'daysOff'>,
+  ymd: string,
+): boolean {
+  if (semester.startDate && ymd < semester.startDate) return false
+  if (semester.endDate && ymd > semester.endDate) return false
+  return !semester.daysOff.includes(ymd)
+}
+
 export function createSemester(name: string, id: string): Semester {
   return semesterSchema.parse({ id, name })
 }

@@ -9,7 +9,7 @@ import {
   BatchIcsError,
   type BatchProgress,
 } from './runImport'
-import { appDataSchema, type AppData } from '@/domain/model'
+import { appDataSchema, semesterSchema, type AppData } from '@/domain/model'
 import { createCourse, type CourseInput } from '@/domain/course'
 
 const NOW = '2026-07-04T10:00:00.000Z'
@@ -379,15 +379,13 @@ describe('runBatchIcsImport', () => {
 describe('runCatalogEnrichment', () => {
   it('fills empty course fields from the Technion catalog without overwriting', async () => {
     const data = baseData()
-    data.semesters.push({
-      id: 's1',
-      name: 'Winter 2025-2026',
-      courses: [createCourse(input, 'colorful')],
-      calendarSettings: { startHour: 8, endHour: 20, visibleDays: [0, 1, 2, 3, 4, 5] },
-      examViewMode: 'auto',
-      hiddenExamIds: [],
-      customExams: [],
-    })
+    data.semesters.push(
+      semesterSchema.parse({
+        id: 's1',
+        name: 'Winter 2025-2026',
+        courses: [createCourse(input, 'colorful')],
+      }),
+    )
 
     const lastSemesters = JSON.stringify([{ year: 2025, semester: 200 }])
     const courses = JSON.stringify([
@@ -421,15 +419,13 @@ describe('runCatalogEnrichment', () => {
 
   it('is a no-op when the semester has no matching catalog entries', async () => {
     const data = baseData()
-    data.semesters.push({
-      id: 's1',
-      name: 'Winter 2025-2026',
-      courses: [createCourse({ ...input, number: '999999' }, 'colorful')],
-      calendarSettings: { startHour: 8, endHour: 20, visibleDays: [0, 1, 2, 3, 4, 5] },
-      examViewMode: 'auto',
-      hiddenExamIds: [],
-      customExams: [],
-    })
+    data.semesters.push(
+      semesterSchema.parse({
+        id: 's1',
+        name: 'Winter 2025-2026',
+        courses: [createCourse({ ...input, number: '999999' }, 'colorful')],
+      }),
+    )
     const fetchImpl = vi.fn(async (url: string | URL | Request) => {
       const u = String(url)
       if (u.includes('last_semesters'))
@@ -453,15 +449,13 @@ describe('runCatalogEnrichment', () => {
       },
       'colorful',
     )
-    data.semesters.push({
-      id: 's1',
-      name: 'Winter 2025-2026',
-      courses: [course],
-      calendarSettings: { startHour: 8, endHour: 20, visibleDays: [0, 1, 2, 3, 4, 5] },
-      examViewMode: 'auto',
-      hiddenExamIds: [],
-      customExams: [],
-    })
+    data.semesters.push(
+      semesterSchema.parse({
+        id: 's1',
+        name: 'Winter 2025-2026',
+        courses: [course],
+      }),
+    )
 
     const lastSemesters = JSON.stringify([{ year: 2025, semester: 200 }])
     const courses = JSON.stringify([
@@ -492,7 +486,6 @@ describe('runCatalogEnrichment', () => {
     expect(result.updatedCount).toBe(0)
     expect(result.data).toBe(data)
     expect(result.data.lastModified).toBe(NOW)
-    expect(result.data.semesters[0]!.courses[0]!).toBe(course)
   })
 
   it('skips the catalog download entirely when the semester is absent', async () => {
@@ -538,15 +531,13 @@ describe('enrichSemesterCourses', () => {
 
   function withCourse(): AppData {
     const data = baseData()
-    data.semesters.push({
-      id: 's1',
-      name: 'Winter 2025-2026',
-      courses: [createCourse(input, 'colorful')],
-      calendarSettings: { startHour: 8, endHour: 20, visibleDays: [0, 1, 2, 3, 4, 5] },
-      examViewMode: 'auto',
-      hiddenExamIds: [],
-      customExams: [],
-    })
+    data.semesters.push(
+      semesterSchema.parse({
+        id: 's1',
+        name: 'Winter 2025-2026',
+        courses: [createCourse(input, 'colorful')],
+      }),
+    )
     return data
   }
 

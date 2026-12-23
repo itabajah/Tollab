@@ -1,4 +1,5 @@
 import { clampText, VALIDATION_LIMITS, type AppData } from '@/domain/model'
+import { DETAILS_DATA_VERSION, restoreDetails } from './restoreDetails'
 import { compareIso, mergeAppData, sameContent } from './merge3'
 
 /**
@@ -72,7 +73,11 @@ function mergeProfile(
   // Data that can't be read here says nothing about what the user wants.
   if (local.data === null) return cloud
   if (cloud.data === null) return local
-  const data = mergeAppData(base?.data ?? null, local.data, cloud.data, now, {
+  const cloudData =
+    (options.cloudDataVersion ?? DETAILS_DATA_VERSION) < DETAILS_DATA_VERSION
+      ? restoreDetails(cloud.data, base?.data ?? local.data)
+      : cloud.data
+  const data = mergeAppData(base?.data ?? null, local.data, cloudData, now, {
     remoteDeletes: options.cloudDeletes ?? true,
   })
   let name = compareIso(local.lastModified, cloud.lastModified) >= 0 ? local.name : cloud.name
@@ -89,6 +94,8 @@ export interface PayloadMergeOptions {
   base?: CloudPayload | null
   /** False when the cloud copy was written by a client that may drop data by mistake. */
   cloudDeletes?: boolean
+  /** Data version of the build that wrote the cloud copy; this build's when left out. */
+  cloudDataVersion?: number
 }
 
 /**

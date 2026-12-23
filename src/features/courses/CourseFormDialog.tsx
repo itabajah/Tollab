@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import * as Tabs from '@radix-ui/react-tabs'
 import type { Course, ScheduleSlot } from '@/domain/model'
-import { VALIDATION_LIMITS } from '@/domain/model'
-import { createCourse, courseDetailFields, type CourseInput } from '@/domain/course'
+import { examDatesSchema, VALIDATION_LIMITS } from '@/domain/model'
+import { createCourse, courseDetailFields, withExamDates, type CourseInput } from '@/domain/course'
 import { hueFromColor, nextCourseColor } from '@/domain/colors'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useHighlight } from '@/hooks/useHighlight'
@@ -192,7 +192,10 @@ export function CourseFormDialog({
       syllabus: form.syllabus.trim(),
       notes: form.notes,
       hue: form.hue,
-      exams: { moedA: form.moedA, moedB: form.moedB },
+      exams: withExamDates(course?.exams ?? examDatesSchema.parse({}), {
+        moedA: form.moedA,
+        moedB: form.moedB,
+      }),
       schedule: form.schedule,
     }
     if (course) {

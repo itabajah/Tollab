@@ -119,8 +119,13 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     payload: CloudPayload,
     base: CloudPayload | null,
     cloudDeletes: boolean,
+    cloudDataVersion?: number,
   ): CloudPayload => {
-    const merged = mergePayloads(host.getLocalPayload(), payload, now(), { base, cloudDeletes })
+    const merged = mergePayloads(host.getLocalPayload(), payload, now(), {
+      base,
+      cloudDeletes,
+      ...(cloudDataVersion === undefined ? {} : { cloudDataVersion }),
+    })
     applyingRemote = true
     try {
       host.applyRemotePayload(merged)
@@ -132,7 +137,12 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
 
   /** Takes in a cloud record; true when this browser has something the cloud lacks. */
   const absorbRecord = (record: NormalizedRecord): boolean => {
-    const merged = absorb(record.payload, host.loadBase(), record.parentWriteId !== null)
+    const merged = absorb(
+      record.payload,
+      host.loadBase(),
+      record.parentWriteId !== null,
+      record.dataVersion,
+    )
     host.saveBase(record.payload)
     return !samePayload(readableOnly(merged), record.payload)
   }
@@ -157,6 +167,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       merged = mergePayloads(local, current?.payload ?? EMPTY, now(), {
         base,
         cloudDeletes: current !== null && current.parentWriteId !== null,
+        ...(current === null ? {} : { cloudDataVersion: current.dataVersion }),
       })
       cloud = readableOnly(merged)
       if (cloud.profiles.length === 0) return undefined

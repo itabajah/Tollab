@@ -216,7 +216,7 @@ describe('enrichCourse', () => {
     const enriched = enrichCourse(course, entryOf('02340247'))
 
     expect(enriched.points).toBe('5.0')
-    expect(enriched.exams).toEqual({ moedA: '2026-01-01', moedB: '2026-08-10' })
+    expect(enriched.exams).toMatchObject({ moedA: '2026-01-01', moedB: '2026-08-10' })
     expect(enriched.faculty).toBe('מדעי המחשב')
   })
 

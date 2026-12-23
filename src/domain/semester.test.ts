@@ -3,9 +3,11 @@ import {
   compareSemesters,
   createSemester,
   extractYear,
+  hasClassesOn,
   generateSemesterOptions,
   seasonValue,
   semesterOrdinal,
+  semesterTerm,
   sortSemesters,
 } from './semester'
 
@@ -102,5 +104,33 @@ describe('createSemester', () => {
       visibleDays: [0, 1, 2, 3, 4, 5],
     })
     expect(s.examViewMode).toBe('auto')
+  })
+})
+
+describe('semesterTerm', () => {
+  it('uses the saved term, else works it out from the name', () => {
+    const term = (name: string, saved = '') => semesterTerm({ name, term: saved })
+    expect(term('Winter 2026-2027')).toBe('2026-200')
+    expect(term('Spring 2027')).toBe('2026-201')
+    expect(term('קיץ 2027')).toBe('2026-202')
+    expect(term('Exchange', '2025-201')).toBe('2025-201')
+    expect(term('Exchange 2027')).toBeNull()
+    expect(term('Spring')).toBeNull()
+  })
+})
+
+describe('hasClassesOn', () => {
+  const semester = { startDate: '2026-10-25', endDate: '2027-01-24', daysOff: ['2026-12-10'] }
+
+  it('covers the first to the last day of classes, without days off', () => {
+    expect(hasClassesOn(semester, '2026-10-24')).toBe(false)
+    expect(hasClassesOn(semester, '2026-10-25')).toBe(true)
+    expect(hasClassesOn(semester, '2026-12-10')).toBe(false)
+    expect(hasClassesOn(semester, '2027-01-24')).toBe(true)
+    expect(hasClassesOn(semester, '2027-01-25')).toBe(false)
+  })
+
+  it('allows any date while the semester dates are unknown', () => {
+    expect(hasClassesOn({ startDate: '', endDate: '', daysOff: [] }, '1999-01-01')).toBe(true)
   })
 })

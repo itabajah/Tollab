@@ -165,7 +165,7 @@ describe('CourseList', () => {
     await user.click(screen.getByRole('button', { name: 'Add slot' }))
     expect(screen.getByText(/Mon 10:30.*12:30/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Save Course' }))
-    expect(session.appStore.getState().data.semesters[0]!.courses[0]!.schedule).toEqual([
+    expect(session.appStore.getState().data.semesters[0]!.courses[0]!.schedule).toMatchObject([
       { day: 1, start: '10:30', end: '12:30' },
     ])
   })
