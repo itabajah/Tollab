@@ -57,7 +57,7 @@ export function WeekPage() {
         </EmptyNote>
       ) : null}
       {types.has('tutorial') && types.size > 1 ? (
-        <p className="mt-4 flex gap-5 text-sm text-ink-muted">
+        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-ink-muted">
           <span className="flex items-center gap-2">
             <span aria-hidden="true" className="h-3.5 w-5 rounded-[4px] bg-line-strong" />
             Lecture

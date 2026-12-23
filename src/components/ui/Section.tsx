@@ -19,7 +19,7 @@ export function Section({
   const id = useId()
   return (
     <section aria-labelledby={id} className={className}>
-      <div className="mb-1 flex min-h-9 items-center gap-3">
+      <div className="mb-1 flex min-h-9 flex-wrap items-center gap-x-3">
         <h2 id={id} className="text-lg font-semibold text-ink">
           {title}
         </h2>

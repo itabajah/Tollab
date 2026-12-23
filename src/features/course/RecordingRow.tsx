@@ -40,7 +40,7 @@ export function RecordingRow({
 
   return (
     <li>
-      <div className="flex min-h-14 items-center gap-3 py-1">
+      <div className="flex min-h-14 flex-wrap items-center gap-x-3 py-1">
         <Checkbox checked={item.watched} aria-label={`${name} watched`} onCheckedChange={toggle} />
         <button
           type="button"
@@ -48,7 +48,7 @@ export function RecordingRow({
           aria-label={`Edit ${name}`}
           onClick={() => setEditing((e) => !e)}
           className={cn(
-            'min-h-11 min-w-0 flex-1 rounded-xs text-start font-medium break-words hover:underline',
+            'min-h-11 min-w-0 flex-1 basis-24 rounded-xs text-start font-medium break-words hover:underline',
             item.watched ? 'text-ink-muted' : 'text-ink',
           )}
         >

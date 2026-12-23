@@ -58,7 +58,7 @@ function MeetingCard({ meeting }: { meeting: Meeting }) {
           <bdi>{course.name}</bdi>
         </span>
         {type || room ? (
-          <span className="flex justify-between gap-2 text-sm">
+          <span className="flex flex-wrap justify-between gap-x-2 text-sm">
             <bdi>{type}</bdi>
             <bdi className="font-semibold">{room}</bdi>
           </span>

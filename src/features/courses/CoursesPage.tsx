@@ -44,7 +44,7 @@ export function CoursesPage() {
         )}
       </PageHeader>
       {courses.length === 0 ? <EmptyNote>No courses in this semester yet.</EmptyNote> : null}
-      <ul className="mt-4 grid gap-2.5 lg:grid-cols-2">
+      <ul className="mt-4 grid grid-cols-1 gap-2.5 lg:grid-cols-2">
         {courses.map((course, i) => (
           <li key={course.id} className="flex items-center gap-1">
             <CourseCard course={course} semester={semester} now={now} />
@@ -134,7 +134,7 @@ function CourseCard({ course, semester, now }: { course: Course; semester: Semes
           ))}
         </span>
       ) : null}
-      <span className="mt-auto flex justify-between gap-3">
+      <span className="mt-auto flex flex-wrap justify-between gap-x-3">
         <span className="font-semibold">{work.join(', ') || 'Nothing open'}</span>
         {exam ? (
           <span className="shrink-0">

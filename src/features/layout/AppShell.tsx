@@ -105,7 +105,7 @@ function TabBar() {
       href={routeHref({ screen: place })}
       aria-current={place === active ? 'page' : undefined}
       className={cn(
-        'flex min-h-[3.125rem] flex-col items-center justify-center gap-0.5 rounded-control text-xs',
+        'flex min-h-[3.125rem] flex-col items-center justify-center gap-0.5 rounded-control text-[min(0.75rem,4vw)]',
         place === active ? 'font-semibold text-ink' : 'text-ink-muted',
       )}
     >
@@ -123,7 +123,7 @@ function TabBar() {
         type="button"
         aria-label="Add homework"
         onClick={add}
-        className="flex size-[3.25rem] items-center justify-center justify-self-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-hover"
+        className="flex size-[min(3.25rem,17vw)] items-center justify-center justify-self-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-hover"
       >
         <PlusIcon width={25} height={25} strokeWidth={2.2} />
       </button>

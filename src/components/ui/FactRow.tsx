@@ -20,7 +20,7 @@ export function FactRow({
       type="button"
       aria-expanded={open}
       onClick={onOpen}
-      className="group flex min-h-12 w-full items-center justify-between gap-4 rounded-xs py-2 text-start text-body"
+      className="group flex min-h-12 w-full flex-wrap items-center justify-between gap-x-4 rounded-xs py-2 text-start text-body"
     >
       <span className="shrink-0 text-ink-muted">{label}</span>
       {value ? (

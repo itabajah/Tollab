@@ -132,7 +132,7 @@ export function HeadlineBlock({
           )}
         </p>
         {start || end ? (
-          <p className="mt-1 flex items-baseline justify-between gap-3">
+          <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3">
             <span className="text-xl font-semibold">{start}</span>
             <span className="shrink-0 font-medium">{end}</span>
           </p>

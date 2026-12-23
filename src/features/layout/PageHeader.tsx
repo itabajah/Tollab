@@ -4,8 +4,10 @@ import type { ReactNode } from 'react'
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-      <h1 className="text-3xl leading-tight font-bold text-ink">{title}</h1>
-      {children ? <div className="flex items-center gap-1">{children}</div> : null}
+      <h1 className="text-[min(1.875rem,13vw)] leading-tight font-bold text-ink">{title}</h1>
+      {children ? (
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-1">{children}</div>
+      ) : null}
     </header>
   )
 }

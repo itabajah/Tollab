@@ -10,5 +10,5 @@ const toneClass: Record<DueTone, string> = {
 
 export function DueTag({ homework, now }: { homework: Homework; now: Date }) {
   const { text, tone } = dueText(homework, now)
-  return <span className={cn('shrink-0 text-sm font-medium', toneClass[tone])}>{text}</span>
+  return <span className={cn('ms-auto shrink-0 text-sm font-medium', toneClass[tone])}>{text}</span>
 }

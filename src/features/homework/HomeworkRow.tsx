@@ -47,7 +47,7 @@ export function HomeworkRow({
 
   return (
     <li ref={ref}>
-      <div className="flex min-h-14 items-center gap-3 py-1.5">
+      <div className="flex min-h-14 flex-wrap items-center gap-x-3 py-1.5">
         <Checkbox
           checked={homework.completed}
           aria-label={homework.title}
@@ -57,7 +57,7 @@ export function HomeworkRow({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
-          className="group min-h-11 min-w-0 flex-1 rounded-xs text-start"
+          className="group min-h-11 min-w-0 flex-1 basis-24 rounded-xs text-start"
         >
           <span
             className={cn(
