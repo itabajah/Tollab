@@ -4,6 +4,19 @@ import { courses, renderApp, winter } from '../../../tests/renderApp'
 const section = (name: string) => within(screen.getByRole('region', { name }))
 
 describe('TodayPage', () => {
+  it('lists finished homework of all courses, and takes a tick back', async () => {
+    const { user, semesterNow } = renderApp()
+    expect(screen.queryByRole('checkbox', { name: 'Sheet 7' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: 'Project' }))
+    await user.click(screen.getByRole('button', { name: 'Show 2 done' }))
+    const done = screen.getByRole('list', { name: 'Done homework' })
+    // The one without a date comes last.
+    expect(done).toHaveTextContent(/Sheet 7.*Project/)
+    await user.click(screen.getByRole('checkbox', { name: 'Sheet 7' }))
+    expect(semesterNow().courses[0]!.homework.every((hw) => !hw.completed)).toBe(true)
+    expect(screen.getByRole('button', { name: 'Hide done' })).toBeInTheDocument()
+  })
+
   it('shows the class in session, what comes after it and what is due', () => {
     renderApp()
     expect(screen.getByText(/until 12:30/)).toBeInTheDocument()

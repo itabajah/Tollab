@@ -4,6 +4,7 @@ import { laterToday, nextDayWithClasses } from '@/domain/meetings'
 import { semesterPhase } from '@/domain/semesterPhase'
 import { semesterWeek } from '@/domain/semesterMap'
 import {
+  doneHomework,
   headline,
   openHomework,
   todoSummary,
@@ -147,6 +148,7 @@ function DayPlan({
   todo: TodoItem[]
 }) {
   const exams = upcomingExams(semester, now)
+  const done = doneHomework(semester)
 
   if (head.kind === 'exam') {
     const course = semester.courses.find((c) => c.id === head.exam.courseId)
@@ -168,7 +170,7 @@ function DayPlan({
           from={head.days}
           exams={inClasses ? after.filter((e) => e.days <= EXAM_SOON_DAYS) : after}
         />
-        <Todo items={todo.filter((item) => item.course.id !== course?.id)} now={now} />
+        <Todo items={todo.filter((item) => item.course.id !== course?.id)} done={done} now={now} />
         <NextDay semester={semester} now={now} />
       </>
     )
@@ -186,35 +188,45 @@ function DayPlan({
         </Section>
       ) : null}
       <StudyToday semester={semester} now={now} />
-      <Todo items={todo} now={now} />
+      <Todo items={todo} done={done} now={now} />
       <ExamList title="Exams soon" exams={exams.filter((e) => e.days <= EXAM_SOON_DAYS)} />
       <NextDay semester={semester} now={now} />
     </>
   )
 }
 
-function Todo({ items, now }: { items: TodoItem[]; now: Date }) {
+function Todo({ items, done, now }: { items: TodoItem[]; done: TodoItem[]; now: Date }) {
   const { openAddHomework } = useAppDialogs()
   const [all, setAll] = useState(false)
+  const [showDone, setShowDone] = useState(false)
   const visible = all ? items : items.slice(0, TODO_LIMIT)
+  const row = ({ course, homework }: TodoItem) => (
+    <HomeworkRow
+      key={`${course.id}-${homework.id}`}
+      course={course}
+      homework={homework}
+      now={now}
+      showCourse
+    />
+  )
   return (
     <Section title="To do" note={todoSummary(items, now)}>
       {items.length === 0 ? <EmptyNote>No open homework.</EmptyNote> : null}
-      <Rows>
-        {visible.map(({ course, homework }) => (
-          <HomeworkRow
-            key={`${course.id}-${homework.id}`}
-            course={course}
-            homework={homework}
-            now={now}
-            showCourse
-          />
-        ))}
-      </Rows>
+      <Rows>{visible.map(row)}</Rows>
       {items.length > visible.length ? (
         <TextButton onClick={() => setAll(true)}>Show all {items.length}</TextButton>
       ) : null}
       <AddRow onClick={() => openAddHomework()}>Add homework</AddRow>
+      {done.length > 0 ? (
+        <TextButton aria-expanded={showDone} onClick={() => setShowDone((shown) => !shown)}>
+          {showDone ? 'Hide done' : `Show ${done.length} done`}
+        </TextButton>
+      ) : null}
+      {showDone && done.length > 0 ? (
+        <ul aria-label="Done homework" className="divide-y divide-line">
+          {done.map(row)}
+        </ul>
+      ) : null}
     </Section>
   )
 }
