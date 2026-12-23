@@ -61,10 +61,31 @@ describe('buildSemesterRange', () => {
     )
     expect(range).toEqual([
       { season: 'Winter', year: 2024 },
+      { season: 'Spring', year: 2025 },
+    ])
+  })
+
+  it('covers one academic year, winter to summer', () => {
+    const range = buildSemesterRange(
+      { season: 'Winter', year: 2024 },
+      { season: 'Summer', year: 2025 },
+    )
+    expect(range).toEqual([
+      { season: 'Winter', year: 2024 },
+      { season: 'Spring', year: 2025 },
+      { season: 'Summer', year: 2025 },
+    ])
+  })
+
+  it('accepts a range from spring to the winter that starts the same year', () => {
+    const range = buildSemesterRange(
+      { season: 'Spring', year: 2024 },
+      { season: 'Winter', year: 2024 },
+    )
+    expect(range).toEqual([
       { season: 'Spring', year: 2024 },
       { season: 'Summer', year: 2024 },
-      { season: 'Winter', year: 2025 },
-      { season: 'Spring', year: 2025 },
+      { season: 'Winter', year: 2024 },
     ])
   })
 
@@ -76,16 +97,16 @@ describe('buildSemesterRange', () => {
 
   it('returns [] when start is after end', () => {
     expect(
-      buildSemesterRange({ season: 'Summer', year: 2025 }, { season: 'Winter', year: 2025 }),
+      buildSemesterRange({ season: 'Winter', year: 2025 }, { season: 'Summer', year: 2025 }),
     ).toEqual([])
   })
 
-  it('orders seasons chronologically (Winter < Spring < Summer) within a year', () => {
-    expect(semesterOrdinal({ season: 'Winter', year: 2025 })).toBeLessThan(
-      semesterOrdinal({ season: 'Spring', year: 2025 }),
-    )
+  it('orders seasons chronologically (Spring < Summer < Winter) within a year number', () => {
     expect(semesterOrdinal({ season: 'Spring', year: 2025 })).toBeLessThan(
       semesterOrdinal({ season: 'Summer', year: 2025 }),
+    )
+    expect(semesterOrdinal({ season: 'Summer', year: 2025 })).toBeLessThan(
+      semesterOrdinal({ season: 'Winter', year: 2025 }),
     )
   })
 })

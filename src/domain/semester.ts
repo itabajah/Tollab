@@ -49,8 +49,11 @@ export function createSemester(name: string, id: string): Semester {
   return semesterSchema.parse({ id, name })
 }
 
-/** Chronological order of the seasons within one Technion academic year. */
-export const SEASON_ORDER: readonly Season[] = ['Winter', 'Spring', 'Summer']
+/**
+ * Chronological order of the seasons that share a year number. "Winter 2024"
+ * runs from autumn 2024 into 2025, so it comes after Spring and Summer 2024.
+ */
+export const SEASON_ORDER: readonly Season[] = ['Spring', 'Summer', 'Winter']
 
 export interface SemesterRef {
   season: Season

@@ -215,13 +215,13 @@ describe('runBatchIcsImport', () => {
     ].join('\r\n')
 
   it('imports each semester in the range into its own semester, skipping 404s', async () => {
-    // Range Winter 2024 → Summer 2024 = 3 semesters; spring-2024 404s (skipped).
+    // Range Winter 2024 → Summer 2025 = 3 semesters; spring-2025 404s (skipped).
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('spring-2024')) return new Response('', { status: 404 })
+      if (url.includes('spring-2025')) return new Response('', { status: 404 })
       if (url.includes('winter-2024-2025'))
         return new Response(ICS_FOR('קורס חורף'), { status: 200 })
-      if (url.includes('summer-2024')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
+      if (url.includes('summer-2025')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
       return new Response('', { status: 404 })
     })
 
@@ -229,28 +229,28 @@ describe('runBatchIcsImport', () => {
       baseData(),
       'https://cheesefork.cf/ical/winter-2024-2025.ics',
       { season: 'Winter', year: 2024 },
-      { season: 'Summer', year: 2024 },
+      { season: 'Summer', year: 2025 },
       { semesterName: '', nowIso: NOW, fetchImpl, delayFn: async () => {} },
     )
 
-    expect(result.imported.map((i) => i.name)).toEqual(['Winter 2024-2025', 'Summer 2024'])
-    expect(result.skipped).toEqual(['Spring 2024'])
+    expect(result.imported.map((i) => i.name)).toEqual(['Winter 2024-2025', 'Summer 2025'])
+    expect(result.skipped).toEqual(['Spring 2025'])
     expect(result.data.semesters.map((s) => s.name).sort()).toEqual([
-      'Summer 2024',
+      'Summer 2025',
       'Winter 2024-2025',
     ])
   })
 
   it('skips a semester whose ICS fetches but is empty (no blank semester created)', async () => {
-    // Spring 2024 fetches 200 OK but has no events — it must be skipped, not
+    // Spring 2025 fetches 200 OK but has no events — it must be skipped, not
     // turned into an empty semester.
     const EMPTY_ICS = ['BEGIN:VCALENDAR', 'END:VCALENDAR'].join('\r\n')
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.includes('winter-2024-2025'))
         return new Response(ICS_FOR('קורס חורף'), { status: 200 })
-      if (url.includes('spring-2024')) return new Response(EMPTY_ICS, { status: 200 })
-      if (url.includes('summer-2024')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
+      if (url.includes('spring-2025')) return new Response(EMPTY_ICS, { status: 200 })
+      if (url.includes('summer-2025')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
       return new Response('', { status: 404 })
     })
 
@@ -258,14 +258,14 @@ describe('runBatchIcsImport', () => {
       baseData(),
       'https://cheesefork.cf/ical/winter-2024-2025.ics',
       { season: 'Winter', year: 2024 },
-      { season: 'Summer', year: 2024 },
+      { season: 'Summer', year: 2025 },
       { semesterName: '', nowIso: NOW, fetchImpl, delayFn: async () => {} },
     )
 
-    expect(result.imported.map((i) => i.name)).toEqual(['Winter 2024-2025', 'Summer 2024'])
-    expect(result.skipped).toEqual(['Spring 2024'])
+    expect(result.imported.map((i) => i.name)).toEqual(['Winter 2024-2025', 'Summer 2025'])
+    expect(result.skipped).toEqual(['Spring 2025'])
     expect(result.data.semesters.map((s) => s.name).sort()).toEqual([
-      'Summer 2024',
+      'Summer 2025',
       'Winter 2024-2025',
     ])
   })
@@ -275,8 +275,8 @@ describe('runBatchIcsImport', () => {
       const url = String(input)
       if (url.includes('winter-2024-2025'))
         return new Response(ICS_FOR('קורס חורף'), { status: 200 })
-      if (url.includes('summer-2024')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
-      return new Response('', { status: 404 }) // spring-2024 + catalog
+      if (url.includes('summer-2025')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
+      return new Response('', { status: 404 }) // spring-2025 + catalog
     })
     const seen: BatchProgress[] = []
 
@@ -284,7 +284,7 @@ describe('runBatchIcsImport', () => {
       baseData(),
       'https://cheesefork.cf/ical/winter-2024-2025.ics',
       { season: 'Winter', year: 2024 },
-      { season: 'Summer', year: 2024 },
+      { season: 'Summer', year: 2025 },
       {
         semesterName: '',
         nowIso: NOW,
@@ -317,8 +317,8 @@ describe('runBatchIcsImport', () => {
       runBatchIcsImport(
         baseData(),
         'https://cheesefork.cf/ical/winter-2024-2025.ics',
-        { season: 'Summer', year: 2025 },
         { season: 'Winter', year: 2025 },
+        { season: 'Summer', year: 2025 },
         {
           semesterName: '',
           nowIso: NOW,
@@ -335,7 +335,7 @@ describe('runBatchIcsImport', () => {
       if (url.includes('courses_')) return new Response(CATALOG_COURSES, { status: 200 })
       if (url.includes('winter-2024-2025'))
         return new Response(ICS_FOR('234247 - אלגוריתמים 1'), { status: 200 })
-      if (url.includes('summer-2024')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
+      if (url.includes('summer-2025')) return new Response(ICS_FOR('קורס קיץ'), { status: 200 })
       return new Response('', { status: 404 })
     })
 
@@ -343,7 +343,7 @@ describe('runBatchIcsImport', () => {
       baseData(),
       'https://cheesefork.cf/ical/winter-2024-2025.ics',
       { season: 'Winter', year: 2024 },
-      { season: 'Summer', year: 2024 },
+      { season: 'Summer', year: 2025 },
       { semesterName: '', nowIso: NOW, fetchImpl, delayFn: async () => {} },
     )
 
