@@ -6,6 +6,7 @@ import { CloseIcon, FileIcon, Spinner } from '@/components/ui/icons'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
 import { useAssistant, useAssistantState } from '@/hooks/assistantContext'
 import { t } from '@/lib/i18n'
+import { textDirection } from '@/lib/textDirection'
 import type { ChatMessage } from '@/store/assistantController'
 import { ChangeCardView } from './ChangeCardView'
 
@@ -131,7 +132,7 @@ function Message({ message }: { message: ChatMessage }) {
             <bdi className="min-w-0 break-all">{file}</bdi>
           </span>
         ) : null}
-        <span dir="auto">{text}</span>
+        <span dir={textDirection(text)}>{text}</span>
       </li>
     )
   }
@@ -144,7 +145,7 @@ function Message({ message }: { message: ChatMessage }) {
       ) : null}
       {text ? (
         <p
-          dir="auto"
+          dir={textDirection(text)}
           className="max-w-[92%] text-body leading-relaxed break-words whitespace-pre-wrap text-ink"
         >
           {text}
