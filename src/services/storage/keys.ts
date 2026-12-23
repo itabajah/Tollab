@@ -5,6 +5,8 @@ export const STORAGE_KEYS = {
   CLIENT: 'tollab:v3:client',
   /** Radar snoozes (device-local UI state, not synced). */
   RADAR_SNOOZE: 'tollab:v3:radar-snooze',
+  /** The semester last open in each profile (device-local UI state, not synced). */
+  SELECTED_SEMESTER: 'tollab:v3:selected-semester',
   /** Safety copies of saved data that couldn't be read (device-local). */
   UNREADABLE: 'tollab:v3:unreadable',
   /** The account the profiles in this browser belong to. */

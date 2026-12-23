@@ -2,8 +2,7 @@ import { devices, expect, test, type Page } from '@playwright/test'
 import { seedProfile } from './seed'
 
 /** The app on a phone: a narrow screen, and no mouse to hover with. */
-const { defaultBrowserType: _desktopOnly, ...phone } = devices['Pixel 7']
-test.use({ ...phone, viewport: { width: 360, height: 740 } })
+test.use({ ...devices['Pixel 7'], viewport: { width: 360, height: 740 } })
 
 const course = {
   id: 'c1',
