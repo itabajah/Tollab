@@ -56,7 +56,11 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['src/{domain,services,store,lib}/**/*.test.ts', 'workers/**/*.test.js'],
+          include: [
+            'src/{domain,services,store,lib}/**/*.test.ts',
+            'workers/**/*.test.js',
+            'build/**/*.test.ts',
+          ],
         },
       },
       {
