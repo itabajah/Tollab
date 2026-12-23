@@ -15,14 +15,16 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText('all good')).toBeInTheDocument()
   })
 
-  it('shows a recoverable fallback when a child throws', () => {
+  it('shows a recoverable fallback when a child throws, and tells onError', () => {
+    const onError = vi.fn()
     // React logs the caught error; silence it for this expected-throw render.
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     render(
-      <ErrorBoundary>
+      <ErrorBoundary onError={onError}>
         <Boom />
       </ErrorBoundary>,
     )
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'boom' }))
     expect(screen.getByRole('heading', { name: /something went wrong/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /reload/i })).toBeInTheDocument()
     spy.mockRestore()

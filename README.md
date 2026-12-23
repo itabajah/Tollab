@@ -130,6 +130,8 @@ Quality is gated in CI on every push and PR:
 Tollab is a personal, per-user app; your schedule lives in your browser and (optionally) in your own Firebase project.
 
 - **Cloud sync** is scoped per user by Realtime Database rules — each account can read/write only `tollab/users/<uid>/data`.
+- **Problem reports**: when the app crashes, or saving or syncing keeps failing, for someone who is signed in, it stores an error code, the place in the app's code, the build and the time under `tollab/problems/<uid>/<kind>`. Never an error's message, which could quote data. Only the project's owner can read them, in the Firebase console. They start working once the rules in `database.rules.json` are live; until then the database refuses them, and nothing else changes.
+- **Content Security Policy**: `build/csp.ts` lists every site the built app may load from or connect to. Add new ones there, or the browser blocks them.
 - **Imports** (Cheesefork ICS, YouTube playlists, Panopto folders) run through a CORS proxy because those hosts don't send permissive CORS headers. In development this is a same-origin dev-server proxy restricted to the specific import hosts. In production, point `VITE_CORS_PROXY` at your own [Cloudflare Worker](workers/cors-proxy/) — a free, host-allowlisted proxy you control; a link you paste to import then transits only that. If it isn't configured, imports fall back to free **public** proxies, which are unreliable (they rot without notice) and mean your link transits a third party — so configuring your own proxy is strongly recommended. Catalog enrichment fetches the public Technion dataset from GitHub directly (no proxy).
 
 ## Deployment

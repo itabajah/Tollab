@@ -1,6 +1,10 @@
 import type { StorageLike } from '@/services/storage/localStore'
 import type { CloudBackend } from '@/services/sync/backend'
-import { createSyncEngine, type SyncEngine } from '@/services/sync/SyncEngine'
+import {
+  createSyncEngine,
+  type SyncEngine,
+  type SyncEngineOptions,
+} from '@/services/sync/SyncEngine'
 import type { AuthService } from '@/services/firebase/auth'
 import { samePayload, type CloudPayload } from '@/domain/merge'
 import { claimStorage, forgetOwner } from '@/services/storage/accounts'
@@ -14,6 +18,8 @@ export interface SyncControllerOptions {
   clientId: string
   auth: AuthService
   createBackend: (uid: string) => CloudBackend
+  /** Passed on from the sync engine. */
+  onProblem?: SyncEngineOptions['onProblem']
   now?: () => Date
   debounceMs?: number
   /** Passed through to the engine's initial-load retry (tests inject a no-op). */
@@ -79,6 +85,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       clientId,
       ...(options.debounceMs !== undefined ? { debounceMs: options.debounceMs } : {}),
       ...(options.now ? { now: options.now } : {}),
+      ...(options.onProblem ? { onProblem: options.onProblem } : {}),
       ...(options.delayFn ? { delayFn: options.delayFn } : {}),
       onStatus: (status) => {
         if (engineToken === token) store.getState().setStatus(status)

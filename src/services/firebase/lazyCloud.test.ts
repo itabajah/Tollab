@@ -25,6 +25,7 @@ function fakeSdk(initial: AuthUser | null) {
       signOut: async () => set(null),
     },
     createBackend: () => createFakeBackend(),
+    sendProblem: vi.fn(async () => {}),
   }
   return sdk
 }
@@ -72,6 +73,7 @@ describe('createLazyCloud', () => {
     expect(cloud.auth.currentUser()).toEqual(USER)
     expect(storage.getItem(STORAGE_KEYS.SIGNED_IN)).toBe('1')
     expect(cloud.createBackend('u1')).toBeDefined()
+    await cloud.sendProblem('u1', { kind: 'crash', code: 'Error', where: '' })
 
     await cloud.auth.signOut()
     expect(storage.getItem(STORAGE_KEYS.SIGNED_IN)).toBe('0')

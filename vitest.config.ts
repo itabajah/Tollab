@@ -24,6 +24,7 @@ export default defineConfig({
         'src/services/firebase/app.ts',
         'src/services/firebase/cloud.ts',
         'src/services/firebase/auth.ts',
+        'src/services/firebase/problems.ts',
         'src/services/sync/firebaseBackend.ts',
         'src/**/*.d.ts',
       ],
@@ -56,7 +57,11 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['src/{domain,services,store,lib}/**/*.test.ts', 'workers/**/*.test.js'],
+          include: [
+            'src/{domain,services,store,lib}/**/*.test.ts',
+            'workers/**/*.test.js',
+            'build/**/*.test.ts',
+          ],
         },
       },
       {
