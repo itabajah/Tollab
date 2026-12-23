@@ -8,7 +8,7 @@ import {
   type StorageLike,
 } from '@/services/storage/localStore'
 import { STORAGE_KEYS, profileKey } from '@/services/storage/keys'
-import { createEmptyAppData, courseSchema } from '@/domain/model'
+import { createEmptyAppData, courseSchema, type AppData } from '@/domain/model'
 import { createSemester } from '@/domain/semester'
 
 const T1 = new Date('2026-07-04T12:00:00.000Z')
@@ -484,6 +484,61 @@ describe('profile lifecycle', () => {
     expect(profiles[0]!.name).toBe('Default Profile')
     expect(profiles[0]!.id).not.toBe(onlyId)
     expect(activeProfileId).toBe(profiles[0]!.id)
+  })
+})
+
+describe('updateProfile', () => {
+  const withSemester = (data: AppData): AppData => ({
+    ...data,
+    semesters: [...data.semesters, createSemester('Spring 2026', 's1')],
+  })
+
+  it('changes the active profile like any other edit', () => {
+    const onDirty = vi.fn()
+    const storage = createMemoryStorage()
+    const session = makeSession(storage, { onDirty })
+    const id = session.profilesStore.getState().activeProfileId
+
+    expect(session.updateProfile(id, withSemester)).toBe(true)
+    session.flush()
+    expect(loadProfileData(storage, id)!.semesters).toHaveLength(1)
+    expect(onDirty).toHaveBeenCalled()
+  })
+
+  it('writes to a profile that is no longer the active one', () => {
+    const onDirty = vi.fn()
+    const storage = createMemoryStorage()
+    const session = makeSession(storage, { onDirty })
+    const firstId = session.profilesStore.getState().activeProfileId
+    session.createProfile('Second')
+    onDirty.mockClear()
+
+    expect(session.updateProfile(firstId, withSemester)).toBe(true)
+    expect(session.appStore.getState().data.semesters).toEqual([])
+    expect(onDirty).toHaveBeenCalledTimes(1)
+    session.switchProfile(firstId)
+    expect(session.appStore.getState().data.semesters).toHaveLength(1)
+  })
+
+  it('reports a profile that is gone and leaves the others alone', () => {
+    const session = makeSession()
+    session.createProfile('Second')
+    const secondId = session.profilesStore.getState().activeProfileId
+    session.deleteProfile(secondId)
+
+    expect(session.updateProfile(secondId, withSemester)).toBe(false)
+    expect(session.appStore.getState().data.semesters).toEqual([])
+  })
+
+  it('does nothing when the change returns the same data', () => {
+    const onDirty = vi.fn()
+    const session = makeSession(createMemoryStorage(), { onDirty })
+    const firstId = session.profilesStore.getState().activeProfileId
+    expect(session.updateProfile(firstId, (data) => data)).toBe(true)
+    session.createProfile('Second')
+    onDirty.mockClear()
+    expect(session.updateProfile(firstId, (data) => data)).toBe(true)
+    expect(onDirty).not.toHaveBeenCalled()
   })
 })
 

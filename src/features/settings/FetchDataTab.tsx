@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { sortSemesters } from '@/domain/semester'
 import type { AppData } from '@/domain/model'
+import { isolate } from '@/lib/bidi'
 import { useAppState, useSession } from '@/hooks/session'
 import { useNow } from '@/hooks/useNow'
 import { Button } from '@/components/ui/Button'
@@ -38,13 +39,32 @@ export function FetchDataTab() {
   const [endSeason, setEndSeason] = useState<BatchSeason>('Winter')
   const [endYear, setEndYear] = useState(years[0]!)
 
-  // A fetch can take seconds; a cloud-sync update may land while it runs. Re-read
-  // the latest store data and overlay only the import-touched semesters onto it,
-  // so a concurrent remote change isn't clobbered by the pre-fetch snapshot.
-  const applyResult = (snapshot: AppData, importedData: AppData) => {
-    const fresh = session.appStore.getState().data
-    session.appStore.getState().setData(reconcileImport(fresh, snapshot, importedData))
-    session.appStore.getState().touch()
+  // A fetch can take seconds. Meanwhile the user may edit, a sync may land, or
+  // another profile may be opened, so the result goes into the profile it was
+  // started in, on top of whatever that profile holds by then.
+  const startImport = () => {
+    const profileId = session.profilesStore.getState().activeProfileId
+    const snapshot = session.appStore.getState().data
+    const isActive = () => session.profilesStore.getState().activeProfileId === profileId
+    return {
+      snapshot,
+      isActive,
+      /** Names the profile in messages, once another one is on screen. */
+      into: () => {
+        const profile = session.profilesStore.getState().profiles.find((p) => p.id === profileId)
+        return profile && !isActive() ? ` into ${isolate(profile.name)}` : ''
+      },
+      save: (imported: AppData): boolean => {
+        const saved = session.updateProfile(profileId, (fresh) =>
+          reconcileImport(fresh, snapshot, imported, new Date()),
+        )
+        if (!saved) {
+          setStatus('Nothing was imported: the profile it was for is no longer available.')
+          toast.error('Import could not be saved')
+        }
+        return saved
+      },
+    }
   }
 
   const fetchRange = async () => {
@@ -55,17 +75,17 @@ export function FetchDataTab() {
     setBusy(true)
     setProgress(null)
     setStatus('Fetching semesters and course details…')
+    const run = startImport()
     const { runBatchIcsImport, BatchIcsError } = await import('@/services/importers/runImport')
-    const snapshot = session.appStore.getState().data
     try {
       const result = await runBatchIcsImport(
-        snapshot,
+        run.snapshot,
         icsUrl.trim(),
         { season: startSeason, year: startYear },
         { season: endSeason, year: endYear },
         { semesterName: '', nowIso: now.toISOString(), onProgress: setProgress },
       )
-      applyResult(snapshot, result.data)
+      if (!run.save(result.data)) return
       if (result.imported.length === 0) {
         setStatus('No semesters found in that range.')
         toast.error('Batch import found nothing')
@@ -73,14 +93,15 @@ export function FetchDataTab() {
         // Only switch selection when something was actually imported (sort is
         // newest-first); an empty range must not jump the user off their semester.
         const newest = sortSemesters(session.appStore.getState().data.semesters)[0]
-        if (newest) session.appStore.getState().selectSemester(newest.id)
+        if (newest && run.isActive()) session.appStore.getState().selectSemester(newest.id)
         const skipped = result.skipped.length ? ` Skipped: ${result.skipped.join(', ')}.` : ''
         const enrichedTotal = result.imported.reduce((n, i) => n + i.enriched, 0)
         const enriched = enrichedTotal
           ? ` Enriched ${enrichedTotal} from the Technion catalog.`
           : ''
-        setStatus(`Imported ${result.imported.map((i) => i.name).join(', ')}.${enriched}${skipped}`)
-        toast.success(`Imported ${result.imported.length} semesters`)
+        const names = result.imported.map((i) => i.name).join(', ')
+        setStatus(`Imported ${names}${run.into()}.${enriched}${skipped}`)
+        toast.success(`Imported ${result.imported.length} semesters${run.into()}`)
       }
     } catch (e) {
       setStatus(
@@ -100,28 +121,27 @@ export function FetchDataTab() {
     }
     setBusy(true)
     setStatus('Fetching schedule and course details…')
+    const run = startImport()
     try {
       const { runIcsImport } = await import('@/services/importers/runImport')
-      const snapshot = session.appStore.getState().data
-      const result = await runIcsImport(snapshot, icsUrl.trim(), {
+      const result = await runIcsImport(run.snapshot, icsUrl.trim(), {
         // With no active semester the importer names the new one from the ICS itself.
         semesterName: semester?.name ?? '',
         nowIso: now.toISOString(),
       })
-      applyResult(snapshot, result.data)
+      if (!run.save(result.data)) return
       // If we imported with no semester selected, switch to the one just created.
-      if (!semester) {
-        const newest = sortSemesters(session.appStore.getState().data.semesters)[0]
-        if (newest) session.appStore.getState().selectSemester(newest.id)
+      if (!semester && run.isActive()) {
+        session.appStore.getState().selectSemester(result.semesterId)
       }
       const { createdCourses, updatedCourses } = result.report
       const enriched = result.enrichedCount
         ? ` Enriched ${result.enrichedCount} from the Technion catalog.`
         : ''
       setStatus(
-        `Imported ${createdCourses.length} new, updated ${updatedCourses.length} courses.${enriched}`,
+        `Imported ${createdCourses.length} new, updated ${updatedCourses.length} courses${run.into()}.${enriched}`,
       )
-      toast.success('Schedule imported')
+      toast.success(`Schedule imported${run.into()}`)
     } catch {
       setStatus('Could not fetch the schedule. Check the link and try again.')
       toast.error('Schedule import failed')
@@ -134,15 +154,15 @@ export function FetchDataTab() {
     if (!semester) return
     setBusy(true)
     setStatus('Fetching course data from the Technion catalog…')
+    const run = startImport()
     try {
       const { runCatalogEnrichment } = await import('@/services/importers/runImport')
-      const snapshot = session.appStore.getState().data
-      const result = await runCatalogEnrichment(snapshot, semester.id, {
+      const result = await runCatalogEnrichment(run.snapshot, semester.id, {
         nowIso: now.toISOString(),
       })
-      applyResult(snapshot, result.data)
-      setStatus(`Updated ${result.updatedCount} courses from the catalog.`)
-      toast.success('Course data updated')
+      if (!run.save(result.data)) return
+      setStatus(`Updated ${result.updatedCount} courses${run.into()} from the catalog.`)
+      toast.success(`Course data updated${run.into()}`)
     } catch {
       setStatus('Could not fetch course data.')
       toast.error('Course data fetch failed')

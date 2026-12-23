@@ -440,7 +440,7 @@ describe('reconcileImport', () => {
       { id: 'sem2', name: 'Winter 2025-2026', courses: [algoCourse({ id: 'cR', name: 'Remote' })] },
     ])
 
-    const merged = reconcileImport(fresh, snapshot, imported)
+    const merged = reconcileImport(fresh, snapshot, imported, new Date(NOW))
 
     // sem1 carries the import…
     expect(merged.semesters.find((s) => s.id === 'sem1')?.courses.map((c) => c.name)).toEqual([
@@ -469,7 +469,7 @@ describe('reconcileImport', () => {
       { theme: 'dark' },
     )
 
-    const merged = reconcileImport(fresh, snapshot, imported)
+    const merged = reconcileImport(fresh, snapshot, imported, new Date(NOW))
 
     expect(merged.semesters.map((s) => s.name)).toContain('Winter 2025')
     expect(merged.semesters.find((s) => s.id === 'sem1')?.courses.map((c) => c.name)).toEqual([
@@ -478,10 +478,30 @@ describe('reconcileImport', () => {
     expect(merged.settings.theme).toBe('dark')
   })
 
+  it('keeps edits made to the imported semester while the fetch was running', () => {
+    const snapshot = makeData([springWith([algoCourse()])])
+    const imported = applyImportedCourses(
+      snapshot,
+      'Spring 2026',
+      [
+        makeImported({ name: 'אלגוריתמים 1', exams: { moedA: '2026-07-01', moedB: '' } }),
+        makeImported({ name: 'X' }),
+      ],
+      NOW,
+    ).data
+    const fresh = makeData([
+      springWith([algoCourse({ notes: 'typed meanwhile' }), algoCourse({ id: 'c2', name: 'New' })]),
+    ])
+
+    const { courses } = reconcileImport(fresh, snapshot, imported, new Date(NOW)).semesters[0]!
+    expect(courses.map((c) => c.name).sort()).toEqual(['New', 'X', 'אלגוריתמים 1'])
+    expect(courses[0]).toMatchObject({ notes: 'typed meanwhile', exams: { moedA: '2026-07-01' } })
+  })
+
   it('returns the fresh data untouched when the import changed nothing', () => {
     const snapshot = makeData([{ id: 'sem1', name: 'Spring 2026', courses: [] }])
     const fresh = makeData([{ id: 'sem1', name: 'Spring 2026', courses: [] }])
     // imported === snapshot ⇒ no semester differs by reference.
-    expect(reconcileImport(fresh, snapshot, snapshot)).toBe(fresh)
+    expect(reconcileImport(fresh, snapshot, snapshot, new Date(NOW))).toBe(fresh)
   })
 })

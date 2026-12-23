@@ -11,6 +11,7 @@ import {
   type Semester,
   type Settings,
 } from '@/domain/model'
+import { mergeAppData } from '@/domain/merge3'
 import { newId } from '@/domain/ids'
 import { nextCourseColor } from '@/domain/colors'
 import { createSemester } from '@/domain/semester'
@@ -146,25 +147,18 @@ export function applyImportedCourses(
 /**
  * Re-applies the result of an import onto the latest store data.
  *
- * A fetch (ICS / catalog / batch) can take seconds, during which a cloud-sync
- * update may land locally. Replacing the store wholesale with a result derived
- * from a pre-fetch snapshot would silently clobber that concurrent change. Since
- * an import only ever produces new `semesters` (it never touches settings, and
- * untouched semesters keep their reference), we overlay exactly the semesters the
- * import created or changed onto `fresh` by id — preserving every other semester,
- * plus settings and selection, that may have changed while the fetch was in
- * flight. (A concurrent edit to the *same* semester being imported is still
- * resolved last-write-wins in the import's favor — an inherent conflict.)
+ * A fetch (ICS / catalog / batch) can take seconds, during which the user keeps
+ * editing and a cloud-sync update may land. The import worked on `snapshot`, so
+ * only what it changed there is carried over to `fresh`; everything that changed
+ * meanwhile, in the imported semester too, stays.
  */
-export function reconcileImport(fresh: AppData, snapshot: AppData, imported: AppData): AppData {
-  const snapshotById = new Map(snapshot.semesters.map((s) => [s.id, s]))
-  const changed = imported.semesters.filter((s) => snapshotById.get(s.id) !== s)
-  if (changed.length === 0) return fresh
-
-  const changedById = new Map(changed.map((s) => [s.id, s]))
-  const freshIds = new Set(fresh.semesters.map((s) => s.id))
-  const semesters = fresh.semesters.map((s) => changedById.get(s.id) ?? s)
-  for (const s of changed) if (!freshIds.has(s.id)) semesters.push(s)
-
-  return { ...fresh, semesters }
+export function reconcileImport(
+  fresh: AppData,
+  snapshot: AppData,
+  imported: AppData,
+  now: Date,
+): AppData {
+  if (imported === snapshot) return fresh
+  if (fresh === snapshot) return imported
+  return mergeAppData(snapshot, fresh, imported, now)
 }
