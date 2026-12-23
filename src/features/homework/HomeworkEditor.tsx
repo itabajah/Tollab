@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { VALIDATION_LIMITS, type Homework } from '@/domain/model'
+import { t } from '@/lib/i18n'
 import { safeHref } from '@/lib/safeHref'
 import { useAppActions } from '@/hooks/session'
 import { useUndoable } from '@/hooks/useUndoable'
@@ -8,6 +9,14 @@ import { Button } from '@/components/ui/Button'
 import { Field, Input, TextArea } from '@/components/ui/Field'
 import { IconButton } from '@/components/ui/IconButton'
 import { CloseIcon } from '@/components/ui/icons'
+
+/** The name a link gets when it is added, saved in English. */
+const NUMBERED = /^Link (\d+)$/
+
+function linkName(label: string): string {
+  const number = NUMBERED.exec(label)?.[1]
+  return number ? t.homework.linkNumber(Number(number)) : label || t.homework.aLink
+}
 
 /** Everything about one piece of homework. Changes save as they are typed. */
 export function HomeworkEditor({
@@ -34,7 +43,7 @@ export function HomeworkEditor({
     const url = linkUrl.trim()
     if (!url) return
     if (url.length > VALIDATION_LIMITS.URL_MAX) {
-      toast.error('This link is too long to save')
+      toast.error(t.common.linkTooLong)
       return
     }
     addHomeworkLink(courseId, homework.id, url)
@@ -43,7 +52,7 @@ export function HomeworkEditor({
 
   return (
     <div className="mb-4 flex flex-col gap-4 rounded-card bg-inset p-4">
-      <Field label="Title">
+      <Field label={t.homework.titleField}>
         {(id) => (
           <Input
             id={id}
@@ -60,7 +69,7 @@ export function HomeworkEditor({
         )}
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Due date">
+        <Field label={t.homework.dueDate}>
           {(id) => (
             <Input
               id={id}
@@ -70,7 +79,7 @@ export function HomeworkEditor({
             />
           )}
         </Field>
-        <Field label="Time, optional">
+        <Field label={t.common.timeOptional}>
           {(id) => (
             <Input
               id={id}
@@ -82,7 +91,7 @@ export function HomeworkEditor({
           )}
         </Field>
       </div>
-      <Field label="Notes">
+      <Field label={t.common.notes}>
         {(id) => (
           <TextArea
             id={id}
@@ -93,7 +102,7 @@ export function HomeworkEditor({
           />
         )}
       </Field>
-      <Field label="Links">
+      <Field label={t.homework.links}>
         {(id) => (
           <>
             {homework.links.length > 0 ? (
@@ -107,11 +116,11 @@ export function HomeworkEditor({
                       title={link.url}
                       className="min-w-0 flex-1 truncate text-body text-ink underline underline-offset-[3px]"
                     >
-                      <bdi>{/^Link \d+$/.test(link.label) ? link.url : link.label || link.url}</bdi>
+                      <bdi>{NUMBERED.test(link.label) ? link.url : link.label || link.url}</bdi>
                     </a>
                     <IconButton
                       variant="ghost"
-                      aria-label={`Remove ${link.label || 'link'}`}
+                      aria-label={t.common.remove(linkName(link.label))}
                       onClick={() => removeHomeworkLink(courseId, homework.id, index)}
                     >
                       <CloseIcon width={16} height={16} />
@@ -131,12 +140,12 @@ export function HomeworkEditor({
                 id={id}
                 dir="ltr"
                 inputMode="url"
-                placeholder="Paste a link"
+                placeholder={t.homework.pasteLink}
                 value={linkUrl}
                 onChange={(e) => setLinkUrl(e.target.value)}
               />
               <Button type="submit" disabled={!linkUrl.trim()}>
-                Add link
+                {t.homework.addLink}
               </Button>
             </form>
           </>
@@ -144,22 +153,22 @@ export function HomeworkEditor({
       </Field>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" onClick={onClose}>
-          Close
+          {t.common.close}
         </Button>
         {onMove ? (
           <>
-            <Button onClick={() => onMove(-1)}>Move up</Button>
-            <Button onClick={() => onMove(1)}>Move down</Button>
+            <Button onClick={() => onMove(-1)}>{t.common.moveUp}</Button>
+            <Button onClick={() => onMove(1)}>{t.common.moveDown}</Button>
           </>
         ) : null}
         <Button
           variant="danger"
           className="ms-auto"
           onClick={() =>
-            undoable(`Deleted ${homework.title}`, () => removeHomework(courseId, homework.id))
+            undoable(t.common.deleted(homework.title), () => removeHomework(courseId, homework.id))
           }
         >
-          Delete
+          {t.common.delete}
         </Button>
       </div>
     </div>

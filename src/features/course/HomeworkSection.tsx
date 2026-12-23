@@ -4,14 +4,15 @@ import { useAppActions } from '@/hooks/session'
 import { AddRow, EmptyNote, Rows, Section, TextButton } from '@/components/ui/Section'
 import { OptionGroup, OptionsMenu } from '@/components/ui/OptionsMenu'
 import { HomeworkRow } from '@/features/homework/HomeworkRow'
+import { t } from '@/lib/i18n'
 
-const SORTS: ReadonlyArray<{ value: HomeworkSort; label: string }> = [
-  { value: 'date_asc', label: 'Nearest date first' },
-  { value: 'date_desc', label: 'Farthest date first' },
-  { value: 'incomplete_first', label: 'Not done first' },
-  { value: 'completed_first', label: 'Done first' },
-  { value: 'name_asc', label: 'Title' },
-  { value: 'manual', label: 'My own order' },
+const SORTS: readonly HomeworkSort[] = [
+  'date_asc',
+  'date_desc',
+  'incomplete_first',
+  'completed_first',
+  'name_asc',
+  'manual',
 ]
 
 export function HomeworkSection({
@@ -38,22 +39,22 @@ export function HomeworkSection({
 
   return (
     <Section
-      title="Homework"
-      note={open > 0 ? `${open} open` : done.length > 0 ? 'All done' : null}
+      title={t.homework.title}
+      note={open > 0 ? t.homework.open(open) : done.length > 0 ? t.homework.allDone : null}
       action={
         sorted.length > 1 ? (
-          <OptionsMenu label="Homework options">
+          <OptionsMenu label={t.homework.options}>
             <OptionGroup
-              label="Order"
+              label={t.homework.order}
               value={course.homeworkSort}
-              options={SORTS}
+              options={SORTS.map((value) => ({ value, label: t.homework.sorts[value] }))}
               onChange={(sort) => setHomeworkSort(course.id, sort)}
             />
           </OptionsMenu>
         ) : null
       }
     >
-      {sorted.length === 0 ? <EmptyNote>No homework yet.</EmptyNote> : null}
+      {sorted.length === 0 ? <EmptyNote>{t.homework.none}</EmptyNote> : null}
       <Rows>
         {visible.map((hw) => (
           <HomeworkRow
@@ -74,10 +75,10 @@ export function HomeworkSection({
         <TextButton
           onClick={() => setShowCompletedHomework(course.id, !course.showCompletedHomework)}
         >
-          {course.showCompletedHomework ? 'Hide done' : `Show ${done.length} done`}
+          {course.showCompletedHomework ? t.common.hideDone : t.common.showDone(done.length)}
         </TextButton>
       ) : null}
-      <AddRow onClick={onAdd}>Add homework</AddRow>
+      <AddRow onClick={onAdd}>{t.homework.add}</AddRow>
     </Section>
   )
 }

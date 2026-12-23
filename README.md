@@ -44,6 +44,7 @@ Technion coursework is scattered across Cheesefork, the SAP catalog, Panopto, an
 | 📆 **Calendar export**          | Classes, exams, midterms and homework as an `.ics` file for the calendar on your phone.                                                                                                                                                                                                |
 | ☁️ **Local-first + cloud sync** | Everything is saved in your browser first, so edits keep working if the connection drops while the page is open (loading the page itself needs a connection). Optional Google sign-in syncs all profiles through a single Realtime Database node with an item-by-item three-way merge. |
 | 🌗 **Color means a course**     | Black and white with one color per course, all equally light, in light and dark. Made for phones and computers, for the keyboard, and for `prefers-reduced-motion`.                                                                                                                    |
+| 🌍 **Three languages**          | English, Hebrew and Arabic, chosen in Settings, with Hebrew and Arabic laid out right to left. A first visit follows the browser. Homework can be typed in any of the three.                                                                                                           |
 | 👥 **Profiles**                 | Keep multiple degrees/tracks side by side; each syncs independently.                                                                                                                                                                                                                   |
 
 ## Architecture
@@ -68,7 +69,8 @@ features/    React feature slices: the screens (today, week, semester, exams,
              courses, course, first-visit) and what they share (homework, recordings,
              grades, study, semesters, settings, sync, layout, app).
 components/   The UI kit (Button, Dialog, Toast, Confirm/Prompt, Field, icons…).
-hooks/ lib/   Cross-cutting hooks and pure helpers (dates, video embeds, URL safety).
+hooks/ lib/   Cross-cutting hooks and pure helpers (dates, video embeds, URL safety),
+             and the texts in every language (lib/i18n).
 ```
 
 **Time is injected, never read ad-hoc.** A single clock flows from the composition root through the session, stores, and a `useNow()` context, so every relative date is deterministic and testable — there are no stray `new Date()` calls in logic.

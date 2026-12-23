@@ -1,6 +1,8 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import type { ReactNode } from 'react'
+import { useLanguage } from '@/hooks/session'
 import { cn } from '@/lib/cn'
+import { directionOf } from '@/lib/i18n/languages'
 import { CheckIcon, MoreIcon } from './icons'
 
 const itemClass =
@@ -9,7 +11,7 @@ const itemClass =
 /** The "..." button for the less used choices of a list. */
 export function OptionsMenu({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <Menu.Root>
+    <Menu.Root dir={directionOf(useLanguage())}>
       <Menu.Trigger
         aria-label={label}
         className="-me-2.5 flex size-11 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-inset hover:text-ink"

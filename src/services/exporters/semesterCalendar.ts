@@ -1,8 +1,10 @@
+import { classLabel } from '@/domain/classType'
 import { classRoom } from '@/domain/course'
 import { collectExams } from '@/domain/examMode'
 import { midtermNodeId } from '@/domain/ids'
-import type { ClassType, ScheduleSlot, Semester } from '@/domain/model'
+import type { Semester } from '@/domain/model'
 import { hhmmToMinutes } from '@/lib/dates'
+import { t } from '@/lib/i18n'
 import type { DatedEvent, WeeklyEvent } from './calendarIcs'
 
 /** Picks what goes from a semester into a calendar file. */
@@ -21,23 +23,10 @@ export interface SemesterCalendarEvents {
   missingDates: boolean
 }
 
-const TYPE_NAMES: Readonly<Record<ClassType, string>> = {
-  lecture: 'Lecture',
-  tutorial: 'Tutorial',
-  lab: 'Lab',
-  seminar: 'Seminar',
-  project: 'Project',
-  other: '',
-}
-
 /** How long before its deadline homework shows up in the calendar. */
 const HOMEWORK_MINUTES = 30
 
 const withDetail = (name: string, detail: string) => (detail ? `${name} (${detail})` : name)
-
-function classDetail(slot: ScheduleSlot): string {
-  return [TYPE_NAMES[slot.type] || slot.title, slot.number].filter(Boolean).join(' ')
-}
 
 /** Homework has only an end. It becomes a short event before it, or all day. */
 function homeworkTimes(dueTime: string): Pick<DatedEvent, 'start' | 'end'> {
@@ -60,7 +49,7 @@ export function semesterCalendar(
       ? courses.flatMap((course) =>
           course.schedule.map((slot): WeeklyEvent => ({
             uid: `${course.id}-${slot.id}`,
-            title: withDetail(course.name, classDetail(slot)),
+            title: withDetail(course.name, classLabel(slot)),
             location: classRoom(course, slot),
             description: slot.lecturer,
             day: slot.day,
@@ -90,7 +79,7 @@ export function semesterCalendar(
       .filter((midterm) => inPlan.has(midtermNodeId(course.id, midterm.id)))
       .map((midterm): DatedEvent => ({
         uid: `${course.id}-midterm-${midterm.id}`,
-        title: withDetail(course.name, 'Midterm'),
+        title: withDetail(course.name, t.exam.midterm),
         description: midterm.note,
         date: midterm.date,
         start: midterm.start,

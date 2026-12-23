@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { VALIDATION_LIMITS, type Course, type Midterm } from '@/domain/model'
 import { newId, type Moed } from '@/domain/ids'
 import { formatDay } from '@/lib/dates'
+import { t } from '@/lib/i18n'
 import type { CourseFocus } from '@/lib/route'
 import { useAppActions } from '@/hooks/session'
 import { useHighlight } from '@/hooks/useHighlight'
@@ -18,7 +19,7 @@ const KEYS = {
 
 const NEW_MIDTERM = 'new midterm'
 const midtermName = ({ moed }: Pick<Midterm, 'moed'>) =>
-  moed === 'A' ? 'Midterm' : `Midterm, Moed ${moed}`
+  moed === 'A' ? t.exam.midterm : t.exam.midtermMoed(moed)
 
 interface Sitting {
   date: string
@@ -41,8 +42,8 @@ export function ExamsSection({
   const close = () => setEditing(null)
 
   return (
-    <Section title="Exams">
-      {dated.length + midterms.length === 0 ? <EmptyNote>No exam dates yet.</EmptyNote> : null}
+    <Section title={t.course.exams}>
+      {dated.length + midterms.length === 0 ? <EmptyNote>{t.course.noExams}</EmptyNote> : null}
       <Rows>
         {midterms.map((midterm) => (
           <ExamRow
@@ -60,7 +61,7 @@ export function ExamsSection({
         {dated.map((moed) => (
           <ExamRow
             key={moed}
-            label={`Moed ${moed}`}
+            label={t.exam.moed(moed)}
             sitting={finalSitting(course, moed)}
             highlight={focus?.kind === 'exam' && focus.moed === moed}
             open={editing === moed}
@@ -73,12 +74,12 @@ export function ExamsSection({
       {missing && editing === missing ? (
         <FinalForm course={course} moed={missing} onClose={close} />
       ) : missing ? (
-        <AddRow onClick={() => setEditing(missing)}>Add exam</AddRow>
+        <AddRow onClick={() => setEditing(missing)}>{t.course.addExam}</AddRow>
       ) : null}
       {editing === NEW_MIDTERM ? (
         <MidtermForm course={course} onClose={close} />
       ) : (
-        <AddRow onClick={() => setEditing(NEW_MIDTERM)}>Add midterm</AddRow>
+        <AddRow onClick={() => setEditing(NEW_MIDTERM)}>{t.course.addMidterm}</AddRow>
       )}
     </Section>
   )
@@ -110,13 +111,13 @@ function ExamRow({
 }) {
   const ref = useRef<HTMLLIElement>(null)
   useHighlight(ref, highlight)
-  const time = start ? `, ${start}${end ? ` to ${end}` : ''}` : ''
+  const time = start && end ? t.dates.range(start, end) : start
   return (
     <li ref={ref}>
       <FactRow
         label={label}
-        value={date ? `${formatDay(date)}${time}` : ''}
-        empty="Add date"
+        value={date ? [formatDay(date), time].filter(Boolean).join(t.common.comma) : ''}
+        empty={t.course.addDate}
         open={open}
         onOpen={onOpen}
       />
@@ -143,13 +144,13 @@ function FinalForm({ course, moed, onClose }: { course: Course; moed: Moed; onCl
 
   return (
     <SittingForm
-      dateLabel={`Moed ${moed} date`}
-      addLabel="Add exam"
+      dateLabel={t.course.moedDate(moed)}
+      addLabel={t.course.addExam}
       sitting={finalSitting(course, moed)}
       exists={course.exams[keys.date] !== ''}
       onSave={store}
       onDelete={() =>
-        undoable(`Moed ${moed} deleted`, () => store({ date: '', start: '', end: '' }))
+        undoable(t.course.moedDeleted(moed), () => store({ date: '', start: '', end: '' }))
       }
       onClose={onClose}
     />
@@ -172,8 +173,8 @@ function MidtermForm({
 
   return (
     <SittingForm
-      dateLabel="Midterm date"
-      addLabel="Add midterm"
+      dateLabel={t.course.midtermDate}
+      addLabel={t.course.addMidterm}
       sitting={midterm ?? { date: '', start: '', end: '' }}
       exists={midterm !== undefined}
       onSave={({ date, start, end }) => {
@@ -185,7 +186,7 @@ function MidtermForm({
         })
       }}
       onDelete={() =>
-        undoable('Midterm deleted', () =>
+        undoable(t.course.midtermDeleted, () =>
           updateCourse(course.id, (draft) => {
             draft.midterms = draft.midterms.filter((m) => m.id !== midterm?.id)
           }),
@@ -193,16 +194,18 @@ function MidtermForm({
       }
       onClose={onClose}
     >
-      <Field label="Moed">
+      <Field label={t.course.moed}>
         {(id) => (
           <Select id={id} value={moed} onChange={(e) => setMoed(e.target.value as Midterm['moed'])}>
-            <option value="A">Moed A</option>
-            <option value="B">Moed B</option>
-            <option value="C">Moed C</option>
+            {(['A', 'B', 'C'] as const).map((value) => (
+              <option key={value} value={value}>
+                {t.exam.moed(value)}
+              </option>
+            ))}
           </Select>
         )}
       </Field>
-      <Field label="Note, optional">
+      <Field label={t.course.noteOptional}>
         {(id) => (
           <Input
             id={id}
@@ -247,8 +250,8 @@ function SittingForm({
       className="mb-4 flex flex-col gap-4 rounded-card bg-inset p-4"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!date) return setError('Pick a date')
-        if (start && end && end <= start) return setError('The end has to be after the start')
+        if (!date) return setError(t.course.pickDate)
+        if (start && end && end <= start) return setError(t.common.endBeforeStart)
         onSave({ date, start, end })
         onClose()
       }}
@@ -259,12 +262,12 @@ function SittingForm({
         )}
       </Field>
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Starts, optional">
+        <Field label={t.course.startsOptional}>
           {(id) => (
             <Input id={id} type="time" value={start} onChange={(e) => setStart(e.target.value)} />
           )}
         </Field>
-        <Field label="Ends, optional">
+        <Field label={t.course.endsOptional}>
           {(id) => (
             <Input id={id} type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
           )}
@@ -278,10 +281,10 @@ function SittingForm({
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary">
-          {exists ? 'Save' : addLabel}
+          {exists ? t.common.save : addLabel}
         </Button>
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {t.common.cancel}
         </Button>
         {exists ? (
           <Button
@@ -292,7 +295,7 @@ function SittingForm({
               onClose()
             }}
           >
-            Delete
+            {t.common.delete}
           </Button>
         ) : null}
       </div>

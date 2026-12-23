@@ -7,6 +7,7 @@ import { useUndoable } from '@/hooks/useUndoable'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
+import { t } from '@/lib/i18n'
 import { DueTag } from './DueTag'
 import { HomeworkEditor } from './HomeworkEditor'
 
@@ -44,7 +45,7 @@ export function HomeworkRow({
   const toggle = () => {
     const edit = () => toggleHomework(course.id, homework.id)
     if (homework.completed) edit()
-    else tick(() => undoable(`Done: ${homework.title}`, edit))
+    else tick(() => undoable(t.homework.ticked(homework.title), edit))
   }
 
   return (

@@ -1,11 +1,12 @@
-import { useId, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import { classLabel } from '@/domain/classType'
 import { canonicalCourseNumber } from '@/domain/courseIdentity'
 import type { Semester } from '@/domain/model'
-import { formatDay, WEEKDAY_NAMES } from '@/lib/dates'
+import { formatDay } from '@/lib/dates'
 import { useSession } from '@/hooks/session'
 import { navigate } from '@/hooks/useRoute'
 import { useUndoable } from '@/hooks/useUndoable'
+import { t } from '@/lib/i18n'
 import { catalogGroups, catalogImport } from '@/services/importers/addFromCatalog'
 import { applyImport } from '@/services/importers/applyImport'
 import type { CatalogClass, CatalogEntry } from '@/services/importers/catalog'
@@ -16,7 +17,7 @@ import { DialogActions } from '@/components/ui/Dialog'
 /** No group has this name, so none of the classes are taken. */
 const NO_GROUP = 'none'
 
-const classTime = (c: CatalogClass) => `${WEEKDAY_NAMES[c.day]!.slice(0, 3)} ${c.start} to ${c.end}`
+const classTime = (c: CatalogClass) => t.dates.weekdayTime(c.day, t.dates.range(c.start, c.end))
 
 /** What the catalog knows about one course, and which group's classes to take. */
 export function CatalogCourse({
@@ -49,7 +50,7 @@ export function CatalogCourse({
     const dates = semester.startDate && semester.endDate ? null : await loadDates()
     const imported = catalogImport(entry, group ?? NO_GROUP, semester, dates)
     const profileId = session.profilesStore.getState().activeProfileId
-    undoable(exists ? `${entry.name} updated` : `${entry.name} added`, () =>
+    undoable(exists ? t.courses.updated(entry.name) : t.courses.added(entry.name), () =>
       session.updateProfile(profileId, (data) => applyImport(data, imported, {}, semester.id).data),
     )
     const course = session.appStore
@@ -60,15 +61,15 @@ export function CatalogCourse({
     if (course) navigate({ screen: 'course', courseId: course.id })
   }
 
-  const facts = [entry.number, entry.points ? `${entry.points} points` : '', entry.faculty]
+  const facts = [entry.number, entry.points ? t.courses.points(entry.points) : '', entry.faculty]
   const dates = [
     ...entry.midterms.map((m) => ({
-      label: m.moed === 'A' ? 'Midterm' : `Midterm, Moed ${m.moed}`,
+      label: m.moed === 'A' ? t.exam.midterm : t.exam.midtermMoed(m.moed),
       date: m.date,
       note: m.note,
     })),
-    { label: 'Moed A', date: entry.exams.moedA, note: entry.examNotes.A },
-    { label: 'Moed B', date: entry.exams.moedB, note: entry.examNotes.B },
+    { label: t.exam.moed('A'), date: entry.exams.moedA, note: entry.examNotes.A },
+    { label: t.exam.moed('B'), date: entry.exams.moedB, note: entry.examNotes.B },
   ].filter(({ date }) => date)
   const restricted = [entry.examNotes.A, entry.examNotes.B].some(Boolean)
 
@@ -89,12 +90,14 @@ export function CatalogCourse({
             {classTime(c)}
             {classLabel(c) ? (
               <>
-                , <bdi>{classLabel(c)}</bdi>
+                {t.common.comma}
+                <bdi>{classLabel(c)}</bdi>
               </>
             ) : null}
             {c.lecturer ? (
               <>
-                , <bdi>{c.lecturer}</bdi>
+                {t.common.comma}
+                <bdi>{c.lecturer}</bdi>
               </>
             ) : null}
           </span>
@@ -116,7 +119,12 @@ export function CatalogCourse({
           <bdi>{entry.name}</bdi>
         </h3>
         <p className="text-sm text-ink-muted">
-          <bdi>{facts.filter(Boolean).join(', ')}</bdi>
+          {facts.filter(Boolean).map((fact, i) => (
+            <Fragment key={i}>
+              {i > 0 ? t.common.comma : null}
+              <bdi>{fact}</bdi>
+            </Fragment>
+          ))}
         </p>
       </div>
       {dates.length > 0 ? (
@@ -135,30 +143,24 @@ export function CatalogCourse({
       ) : null}
       {restricted ? (
         <p className="rounded-card bg-warning-bg p-3 text-sm text-warning-text">
-          The catalog lists an exam date that is only for some students. Check that it is yours.
+          {t.courses.someStudents}
         </p>
       ) : null}
       {groups.length === 0 ? (
-        <p className="text-body text-ink-muted">
-          The catalog has no class times for it yet. You can add them on its page.
-        </p>
+        <p className="text-body text-ink-muted">{t.courses.noClassTimes}</p>
       ) : (
         <fieldset>
-          <legend className="font-medium text-ink">Your group</legend>
+          <legend className="font-medium text-ink">{t.courses.yourGroup}</legend>
           <div className="divide-y divide-line">
-            {groups.map((g) => option(g.group, `Group ${g.group}`, g.classes))}
-            {exists ? null : option(NO_GROUP, 'I don’t know yet', [])}
+            {groups.map((g) => option(g.group, t.courses.group(g.group), g.classes))}
+            {exists ? null : option(NO_GROUP, t.courses.dontKnow, [])}
           </div>
         </fieldset>
       )}
-      {exists ? (
-        <p className="text-sm text-ink-muted">
-          This course is already in your semester. Its imported classes change to this group’s.
-        </p>
-      ) : null}
+      {exists ? <p className="text-sm text-ink-muted">{t.courses.alreadyHere}</p> : null}
       <DialogActions>
         <Button variant="ghost" className="me-auto" onClick={onBack}>
-          Back
+          {t.common.back}
         </Button>
         <Button
           type="submit"
@@ -166,7 +168,7 @@ export function CatalogCourse({
           loading={busy}
           disabled={groups.length > 0 && group === null}
         >
-          {exists ? 'Update course' : 'Add course'}
+          {exists ? t.courses.updateCourse : t.courses.addCourse}
         </Button>
       </DialogActions>
     </form>

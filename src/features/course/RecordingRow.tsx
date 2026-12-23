@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { VALIDATION_LIMITS, type RecordingItem } from '@/domain/model'
+import { t } from '@/lib/i18n'
 import { supportsInlinePreview } from '@/lib/videoEmbed'
 import { safeHref } from '@/lib/safeHref'
 import { useAppActions } from '@/hooks/session'
@@ -32,12 +33,12 @@ export function RecordingRow({
   const [ticking, tick] = useTicking()
   const [playing, setPlaying] = useState(false)
   const [editing, setEditing] = useState(false)
-  const name = item.name || 'Untitled recording'
+  const name = item.name || t.recordings.untitled
 
   const toggle = () => {
     const edit = () => toggleRecording(courseId, tabId, item.id)
     if (item.watched) edit()
-    else tick(() => undoable(`Watched: ${name}`, edit))
+    else tick(() => undoable(t.recordings.watchedToast(name), edit))
   }
 
   return (
@@ -45,13 +46,13 @@ export function RecordingRow({
       <div className="flex min-h-14 flex-wrap items-center gap-x-3 py-1">
         <Checkbox
           checked={item.watched || ticking}
-          aria-label={`${name} watched`}
+          aria-label={t.recordings.isWatched(name)}
           onCheckedChange={toggle}
         />
         <button
           type="button"
           aria-expanded={editing}
-          aria-label={`Edit ${name}`}
+          aria-label={t.recordings.editNamed(name)}
           onClick={() => setEditing((e) => !e)}
           className={cn(
             'min-h-11 min-w-0 flex-1 basis-24 rounded-xs text-start font-medium break-words hover:underline',
@@ -62,30 +63,30 @@ export function RecordingRow({
         </button>
         {item.slideLink ? (
           <a href={safeHref(item.slideLink)} target="_blank" rel="noreferrer" className={linkClass}>
-            Slides
+            {t.recordings.slides}
           </a>
         ) : null}
         {!item.videoLink ? null : supportsInlinePreview(item.videoLink) ? (
           <button
             type="button"
             aria-expanded={playing}
-            aria-label={playing ? `Close ${name}` : `Watch ${name}`}
+            aria-label={playing ? t.recordings.closeNamed(name) : t.recordings.watchNamed(name)}
             onClick={() => setPlaying((p) => !p)}
             className={linkClass}
           >
             {playing ? null : <PlayIcon />}
-            {playing ? 'Close' : 'Watch'}
+            {playing ? t.common.close : t.recordings.watch}
           </button>
         ) : (
           <a
             href={safeHref(item.videoLink)}
             target="_blank"
             rel="noreferrer"
-            aria-label={`Watch ${name}`}
+            aria-label={t.recordings.watchNamed(name)}
             className={linkClass}
           >
             <PlayIcon />
-            Watch
+            {t.recordings.watch}
           </a>
         )}
       </div>
@@ -126,7 +127,7 @@ function RecordingEditor({
   const [videoLink, setVideoLink] = useState(item.videoLink)
   const [slideLink, setSlideLink] = useState(item.slideLink)
   const tooLong = (url: string) =>
-    url.trim().length > VALIDATION_LIMITS.URL_MAX ? 'This link is too long to save' : null
+    url.trim().length > VALIDATION_LIMITS.URL_MAX ? t.common.linkTooLong : null
 
   return (
     <form
@@ -142,12 +143,12 @@ function RecordingEditor({
         onClose()
       }}
     >
-      <Field label="Name">
+      <Field label={t.common.name}>
         {(id) => (
           <Input id={id} dir="auto" value={name} onChange={(e) => setName(e.target.value)} />
         )}
       </Field>
-      <Field label="Video link" error={tooLong(videoLink)}>
+      <Field label={t.recordings.videoLink} error={tooLong(videoLink)}>
         {(id) => (
           <Input
             id={id}
@@ -157,7 +158,7 @@ function RecordingEditor({
           />
         )}
       </Field>
-      <Field label="Slides link" error={tooLong(slideLink)}>
+      <Field label={t.recordings.slidesLink} error={tooLong(slideLink)}>
         {(id) => (
           <Input
             id={id}
@@ -169,27 +170,27 @@ function RecordingEditor({
       </Field>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary">
-          Save
+          {t.common.save}
         </Button>
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {t.common.cancel}
         </Button>
         {onMove ? (
           <>
-            <Button onClick={() => onMove(-1)}>Move up</Button>
-            <Button onClick={() => onMove(1)}>Move down</Button>
+            <Button onClick={() => onMove(-1)}>{t.common.moveUp}</Button>
+            <Button onClick={() => onMove(1)}>{t.common.moveDown}</Button>
           </>
         ) : null}
         <Button
           variant="danger"
           className="ms-auto"
           onClick={() =>
-            undoable(`Deleted ${item.name || 'recording'}`, () =>
+            undoable(t.common.deleted(item.name || t.recordings.aRecording), () =>
               removeRecording(courseId, tabId, item.id),
             )
           }
         >
-          Delete
+          {t.common.delete}
         </Button>
       </div>
     </form>

@@ -14,8 +14,9 @@ import {
   type TodoItem,
   type UpcomingExam,
 } from '@/domain/today'
-import { daysBetween, formatDay, formatDays, formatLongDay, WEEKDAY_NAMES } from '@/lib/dates'
+import { daysBetween, formatDay } from '@/lib/dates'
 import { courseColors } from '@/lib/courseColor'
+import { t } from '@/lib/i18n'
 import { courseHref, routeHref, type Place } from '@/lib/route'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useNow } from '@/hooks/useNow'
@@ -47,19 +48,16 @@ export function TodayPage() {
   const head = headline(semester, now)
   const todo = openHomework(semester)
   const week = semesterWeek(semester, now)
-  const date = formatLongDay(now)
+  const date = t.dates.long(now)
 
   const top = wide ? null : (
     <div className="mb-2 flex items-center justify-between gap-2">
-      <h1 className="font-medium">
-        {date}
-        {week ? `, week ${week.number}` : ''}
-      </h1>
+      <h1 className="font-medium">{week ? t.today.dateAndWeek(date, week.number) : date}</h1>
       <div className="-my-2 -me-3 flex">
         <ThemeButton className="hover:bg-white/15" />
         <button
           type="button"
-          aria-label="Settings"
+          aria-label={t.common.settings}
           onClick={() => openSettings()}
           className="flex size-11 items-center justify-center rounded-control hover:bg-white/15"
         >
@@ -76,8 +74,7 @@ export function TodayPage() {
           <h1 className="text-3xl font-bold text-ink">{date}</h1>
           {week ? (
             <span className="text-ink-muted">
-              Week {week.number}
-              {week.of ? ` of ${week.of}` : ''}
+              {week.of ? t.today.weekOf(week.number, week.of) : t.today.week(week.number)}
             </span>
           ) : null}
         </header>
@@ -99,7 +96,10 @@ export function TodayPage() {
           </div>
           <div className="flex flex-col gap-6 px-5 pt-6 lg:px-0 lg:pt-0">
             {wide ? (
-              <Section title="This week" action={<ScreenLink place="week">Open week</ScreenLink>}>
+              <Section
+                title={t.today.thisWeek}
+                action={<ScreenLink place="week">{t.today.openWeek}</ScreenLink>}
+              >
                 <WeekGrid semester={semester} now={now} weekOf={now} compact />
               </Section>
             ) : null}
@@ -148,12 +148,12 @@ function DayPlan({
         {course ? <BeforeExam course={course} todo={todo} now={now} /> : null}
         <StudyToday semester={semester} now={now} />
         {classes.length > 0 ? (
-          <Section title="Classes today">
+          <Section title={t.today.classesToday}>
             <MeetingList meetings={classes} />
           </Section>
         ) : null}
         <ExamList
-          title="After it"
+          title={t.today.afterIt}
           from={head.days}
           exams={inClasses ? after.filter((e) => e.days <= EXAM_SOON_DAYS) : after}
         />
@@ -170,13 +170,13 @@ function DayPlan({
   return (
     <>
       {rest.length > 0 ? (
-        <Section title="Later today">
+        <Section title={t.today.laterToday}>
           <MeetingList meetings={rest} {...(from ? { from } : {})} />
         </Section>
       ) : null}
       <StudyToday semester={semester} now={now} />
       <Todo items={todo} done={done} now={now} />
-      <ExamList title="Exams soon" exams={exams.filter((e) => e.days <= EXAM_SOON_DAYS)} />
+      <ExamList title={t.today.examsSoon} exams={exams.filter((e) => e.days <= EXAM_SOON_DAYS)} />
       <NextDay semester={semester} now={now} />
     </>
   )
@@ -197,20 +197,20 @@ function Todo({ items, done, now }: { items: TodoItem[]; done: TodoItem[]; now: 
     />
   )
   return (
-    <Section title="To do" note={todoSummary(items, now)}>
-      {items.length === 0 ? <EmptyNote>No open homework.</EmptyNote> : null}
+    <Section title={t.today.toDo} note={todoSummary(items, now)}>
+      {items.length === 0 ? <EmptyNote>{t.today.noOpenHomework}</EmptyNote> : null}
       <Rows>{visible.map(row)}</Rows>
       {items.length > visible.length ? (
-        <TextButton onClick={() => setAll(true)}>Show all {items.length}</TextButton>
+        <TextButton onClick={() => setAll(true)}>{t.today.showAll(items.length)}</TextButton>
       ) : null}
-      <AddRow onClick={() => openAddHomework()}>Add homework</AddRow>
+      <AddRow onClick={() => openAddHomework()}>{t.homework.add}</AddRow>
       {done.length > 0 ? (
         <TextButton aria-expanded={showDone} onClick={() => setShowDone((shown) => !shown)}>
-          {showDone ? 'Hide done' : `Show ${done.length} done`}
+          {showDone ? t.common.hideDone : t.common.showDone(done.length)}
         </TextButton>
       ) : null}
       {showDone && done.length > 0 ? (
-        <ul aria-label="Done homework" className="divide-y divide-line">
+        <ul aria-label={t.today.doneHomework} className="divide-y divide-line">
           {done.map(row)}
         </ul>
       ) : null}
@@ -223,13 +223,8 @@ function BeforeExam({ course, todo, now }: { course: Course; todo: TodoItem[]; n
   const left = unwatched(course)
   if (mine.length === 0 && left === 0) return null
   return (
-    <Section title="Before this exam">
-      {left > 0 ? (
-        <WatchLink
-          course={course}
-          label={left === 1 ? '1 recording to watch' : `${left} recordings to watch`}
-        />
-      ) : null}
+    <Section title={t.today.beforeExam}>
+      {left > 0 ? <WatchLink course={course} label={t.common.toWatch(left)} /> : null}
       <Rows>
         {mine.map(({ homework }) => (
           <HomeworkRow key={homework.id} course={course} homework={homework} now={now} />
@@ -251,7 +246,7 @@ function ExamList({
 }) {
   if (exams.length === 0) return null
   return (
-    <Section title={title} action={<ScreenLink place="exams">Exam roadmap</ScreenLink>}>
+    <Section title={title} action={<ScreenLink place="exams">{t.menu.examRoadmap}</ScreenLink>}>
       <ul>
         {exams.map(({ exam, days }, i) => {
           const before = i === 0 ? from : exams[i - 1]!.days
@@ -260,7 +255,7 @@ function ExamList({
           return (
             <li key={exam.id}>
               {gap > 0 ? (
-                <p className="py-1 ps-6 text-sm text-ink-muted">{formatDays(gap)} between</p>
+                <p className="py-1 ps-6 text-sm text-ink-muted">{t.today.daysBetween(gap)}</p>
               ) : null}
               <div className="flex min-h-14 items-center gap-3">
                 <span
@@ -295,7 +290,7 @@ function NextDay({ semester, now }: { semester: Semester; now: Date }) {
   if (!next) return null
   const days = daysBetween(now, next.date)
   return (
-    <Section title={days === 1 ? 'Tomorrow' : WEEKDAY_NAMES[next.date.getDay()]!}>
+    <Section title={days === 1 ? t.common.tomorrow : t.dates.weekday(next.date.getDay())}>
       <MeetingList meetings={next.meetings} />
     </Section>
   )
@@ -305,7 +300,7 @@ function ToWatch({ courses }: { courses: Course[] }) {
   const behind = courses.filter((course) => unwatched(course) > 0)
   if (behind.length === 0) return null
   return (
-    <Section title="To watch">
+    <Section title={t.today.toWatch}>
       <Rows>
         {behind.map((course) => (
           <li key={course.id}>
@@ -332,9 +327,7 @@ function WatchLink({ course, label, count }: { course: Course; label: string; co
         <bdi>{label}</bdi>
       </span>
       {count === undefined ? null : (
-        <span className="text-sm text-ink-muted">
-          {count === 1 ? '1 recording' : `${count} recordings`}
-        </span>
+        <span className="text-sm text-ink-muted">{t.today.recordings(count)}</span>
       )}
     </a>
   )

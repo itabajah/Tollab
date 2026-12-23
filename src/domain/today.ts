@@ -11,6 +11,7 @@ import {
 import { pickQuip, type QuipKind } from '@/domain/quips'
 import { semesterPhase } from '@/domain/semesterPhase'
 import { daysUntil, formatClock, formatYmd } from '@/lib/dates'
+import { t } from '@/lib/i18n'
 
 export interface UpcomingExam {
   exam: ExamNode
@@ -159,8 +160,11 @@ export function todoSummary(items: readonly TodoItem[], now: Date): string {
     const days = daysUntil(homework.dueDate, now)
     return days !== null && days <= 1 && !isOverdue(homework, now)
   }).length
-  const parts = [late > 0 ? `${late} late` : '', soon > 0 ? `${soon} due by tomorrow` : '']
-  return parts.filter(Boolean).join(', ') || (items.length > 0 ? `${items.length} open` : '')
+  const parts = [late > 0 ? t.today.late(late) : '', soon > 0 ? t.today.dueByTomorrow(soon) : '']
+  return (
+    parts.filter(Boolean).join(t.common.comma) ||
+    (items.length > 0 ? t.today.open(items.length) : '')
+  )
 }
 
 export function unwatched(course: Course): number {

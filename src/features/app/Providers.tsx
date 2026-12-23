@@ -1,5 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
-import { SessionProvider } from '@/hooks/session'
+import { Fragment, useEffect, useLayoutEffect, type ReactNode } from 'react'
+import { SessionProvider, useLanguage } from '@/hooks/session'
 import { SyncProvider } from '@/hooks/syncContext'
 import { useShownTheme } from '@/hooks/useShownTheme'
 import { NowProvider } from '@/hooks/useNow'
@@ -8,6 +8,7 @@ import { ConfirmProvider } from '@/components/ui/ConfirmProvider'
 import { StudyTimerWatcher } from '@/features/study/StudyTimerWatcher'
 import { AppDialogs } from './AppDialogs'
 import { SaveErrorWatcher } from './SaveErrorWatcher'
+import { showDirection } from './showDirection'
 import type { Session } from '@/store/session'
 import type { SyncController } from '@/store/syncController'
 
@@ -18,6 +19,28 @@ function ThemeSync() {
     document.documentElement.dataset.theme = theme
   }, [theme])
   return null
+}
+
+/**
+ * Draws everything again when the language changes. The screen starts over, so
+ * that nothing on it can still hold a text of the old language; an open window,
+ * such as Settings, stays open.
+ */
+function InLanguage({ children }: { children: ReactNode }) {
+  const language = useLanguage()
+  useLayoutEffect(() => showDirection(language), [language])
+  return (
+    <ToastProvider>
+      <ConfirmProvider>
+        <ThemeSync />
+        <SaveErrorWatcher />
+        <StudyTimerWatcher />
+        <AppDialogs>
+          <Fragment key={language}>{children}</Fragment>
+        </AppDialogs>
+      </ConfirmProvider>
+    </ToastProvider>
+  )
 }
 
 export function Providers({
@@ -33,14 +56,7 @@ export function Providers({
     <SessionProvider session={session}>
       <SyncProvider controller={syncController}>
         <NowProvider>
-          <ToastProvider>
-            <ConfirmProvider>
-              <ThemeSync />
-              <SaveErrorWatcher />
-              <StudyTimerWatcher />
-              <AppDialogs>{children}</AppDialogs>
-            </ConfirmProvider>
-          </ToastProvider>
+          <InLanguage>{children}</InLanguage>
         </NowProvider>
       </SyncProvider>
     </SessionProvider>

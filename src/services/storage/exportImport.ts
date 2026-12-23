@@ -5,6 +5,7 @@ import {
   SUPPORTED_DATA_VERSION,
   type AppData,
 } from '@/domain/model'
+import { t } from '@/lib/i18n'
 
 export class ImportError extends Error {
   constructor(message: string) {
@@ -87,28 +88,26 @@ export interface ParsedImport {
   unreadable: number
 }
 
-const DAMAGED = 'This file is damaged and can’t be read.'
-
 /** Reads a backup of everything, or a file with one profile from any version. */
 export function parseImportFile(raw: unknown): ParsedImport {
   const obj = (typeof raw === 'object' ? raw : null) as Record<string, unknown> | null
   if (obj?.format !== 'tollab' && obj?.format !== 'tollab-backup') {
-    throw new ImportError('This is not a Tollab backup.')
+    throw new ImportError(t.backup.errors.notBackup)
   }
   if (isFromNewerVersion(obj)) {
-    throw new ImportError('This file is from a newer version of Tollab. Reload the page and retry.')
+    throw new ImportError(t.backup.errors.newer)
   }
 
   if (obj.format === 'tollab') {
     const result = exportFileSchemaV3.safeParse(obj)
-    if (!result.success) throw new ImportError(DAMAGED)
+    if (!result.success) throw new ImportError(t.backup.errors.damaged)
     const { profile, data } = result.data
     return { profiles: [{ name: profile?.name ?? '', active: true, data }], unreadable: 0 }
   }
 
   const entries = Array.isArray(obj.profiles) ? (obj.profiles as unknown[]) : []
   const profiles = entries.flatMap((entry) => savedProfileSchema.safeParse(entry).data ?? [])
-  if (profiles.length === 0) throw new ImportError(DAMAGED)
+  if (profiles.length === 0) throw new ImportError(t.backup.errors.damaged)
   return { profiles, unreadable: entries.length - profiles.length }
 }
 

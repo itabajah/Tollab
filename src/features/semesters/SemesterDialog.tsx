@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Semester } from '@/domain/model'
 import { VALIDATION_LIMITS } from '@/domain/model'
+import { isSemesterCalled, semesterLabel } from '@/domain/semester'
 import { formatDay } from '@/lib/dates'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useUndoable } from '@/hooks/useUndoable'
@@ -8,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { Field, Input } from '@/components/ui/Field'
 import { CloseIcon } from '@/components/ui/icons'
+import { t } from '@/lib/i18n'
 
 /** Name, class dates and days off of one semester. */
 export function SemesterDialog({
@@ -20,7 +22,7 @@ export function SemesterDialog({
   onOpenChange: (open: boolean) => void
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Edit semester">
+    <Dialog open={open} onOpenChange={onOpenChange} title={t.semesters.edit}>
       <SemesterForm semester={semester} onDone={() => onOpenChange(false)} />
     </Dialog>
   )
@@ -30,28 +32,28 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
   const others = useAppState((s) => s.data.semesters).filter((s) => s.id !== semester.id)
   const { renameSemester, updateSemesterDates, deleteSemester } = useAppActions()
   const undoable = useUndoable()
-  const [name, setName] = useState(semester.name)
+  const [name, setName] = useState(semesterLabel(semester.name))
   const [startDate, setStartDate] = useState(semester.startDate)
   const [endDate, setEndDate] = useState(semester.endDate)
   const [daysOff, setDaysOff] = useState(semester.daysOff)
   const [newDayOff, setNewDayOff] = useState('')
   const [tried, setTried] = useState(false)
 
-  const trimmed = name.trim()
+  // Left alone, a name that is shown translated stays saved as it was.
+  const trimmed = name.trim() === semesterLabel(semester.name) ? semester.name : name.trim()
   const nameError = !trimmed
-    ? 'Enter a name'
-    : others.some((s) => s.name.toLowerCase() === trimmed.toLowerCase())
-      ? 'Another semester has this name'
+    ? t.common.enterName
+    : others.some((s) => isSemesterCalled(s, trimmed))
+      ? t.semesters.nameTaken
       : null
-  const dateError =
-    startDate && endDate && endDate < startDate ? 'This is before the first day' : null
+  const dateError = startDate && endDate && endDate < startDate ? t.semesters.beforeFirstDay : null
 
   const save = () => {
     setTried(true)
     if (nameError || dateError) return
     // A date that was picked but not added is meant to be saved too.
     const days = newDayOff ? [...daysOff, newDayOff] : daysOff
-    undoable('Semester saved', () => {
+    undoable(t.semesters.saved, () => {
       renameSemester(semester.id, trimmed)
       updateSemesterDates(semester.id, { startDate, endDate, daysOff: days })
     })
@@ -66,7 +68,7 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
         save()
       }}
     >
-      <Field label="Name" error={tried ? nameError : null}>
+      <Field label={t.common.name} error={tried ? nameError : null}>
         {(id) => (
           <Input
             id={id}
@@ -78,7 +80,7 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
         )}
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="First day of classes">
+        <Field label={t.semesters.firstDay}>
           {(id) => (
             <Input
               id={id}
@@ -88,7 +90,7 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
             />
           )}
         </Field>
-        <Field label="Last day of classes" error={dateError}>
+        <Field label={t.semesters.lastDay} error={dateError}>
           {(id) => (
             <Input
               id={id}
@@ -99,7 +101,7 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
           )}
         </Field>
       </div>
-      <Field label="Days without classes" hint="Holidays and other days off">
+      <Field label={t.semesters.daysOff} hint={t.semesters.daysOffHint}>
         {(id) => (
           <div className="flex gap-2">
             <Input
@@ -115,7 +117,7 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
                 setNewDayOff('')
               }}
             >
-              Add day
+              {t.common.addDay}
             </Button>
           </div>
         )}
@@ -130,7 +132,7 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
               {formatDay(day)}
               <button
                 type="button"
-                aria-label={`Remove ${formatDay(day)}`}
+                aria-label={t.common.remove(formatDay(day))}
                 className="flex size-9 items-center justify-center rounded-control text-ink-muted hover:text-ink"
                 onClick={() => setDaysOff(daysOff.filter((d) => d !== day))}
               >
@@ -145,14 +147,16 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
           variant="danger"
           className="me-auto"
           onClick={() => {
-            undoable(`Deleted ${semester.name}`, () => deleteSemester(semester.id))
+            undoable(t.common.deleted(semesterLabel(semester.name)), () =>
+              deleteSemester(semester.id),
+            )
             onDone()
           }}
         >
-          Delete semester
+          {t.semesters.delete}
         </Button>
         <Button type="submit" variant="primary">
-          Save
+          {t.common.save}
         </Button>
       </DialogActions>
     </form>

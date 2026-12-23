@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { newId } from '@/domain/ids'
 import { cn } from '@/lib/cn'
+import { t } from '@/lib/i18n'
 
 /**
  * Toast notifications: bottom-right stack, max 5 visible (oldest evicted), 4s
@@ -166,7 +167,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         className="pointer-events-none fixed end-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[70] lg:bottom-4 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2"
-        aria-label="Notifications"
+        aria-label={t.common.notifications}
       >
         {toasts.map((toast) => (
           <ToastCard
@@ -243,7 +244,7 @@ function ToastCard({
         ) : null}
         <button
           type="button"
-          aria-label="Dismiss notification"
+          aria-label={t.common.dismiss}
           className="shrink-0 rounded-control text-lg leading-none text-ink-faint transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           onClick={() => onDismiss(toast.id)}
         >

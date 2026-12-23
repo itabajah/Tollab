@@ -1,6 +1,7 @@
-import type { RecordingItem, RecordingSort } from '@/domain/model'
+import type { RecordingItem, RecordingSort, RecordingTab } from '@/domain/model'
 import { PROTECTED_TAB_IDS } from '@/domain/model'
 import { newId } from '@/domain/ids'
+import { t } from '@/lib/i18n'
 import { detectVideoPlatform } from '@/lib/videoEmbed'
 
 /**
@@ -120,7 +121,8 @@ export function moveRecordingAmongVisible(
 /**
  * Default name for a new recording: "Video N" for YouTube links,
  * "Recording N" for Panopto, otherwise the singularized tab name
- * (one trailing 's' stripped) — with N = existingCount + 1.
+ * (one trailing 's' stripped) — with N = existingCount + 1. In the language on
+ * screen when it is made; from then on it is the user's text.
  */
 export function generateRecordingName(
   tabName: string,
@@ -129,8 +131,10 @@ export function generateRecordingName(
 ): string {
   const n = existingCount + 1
   const platform = detectVideoPlatform(videoLink)
-  if (platform === 'youtube') return `Video ${n}`
-  if (platform === 'panopto') return `Recording ${n}`
+  if (platform === 'youtube') return t.recordings.video(n)
+  if (platform === 'panopto') return t.recordings.recording(n)
+  if (tabName === 'Lectures') return t.recordings.lecture(n)
+  if (tabName === 'Tutorials') return t.recordings.tutorial(n)
   return `${tabName.replace(/s$/, '')} ${n}`
 }
 
@@ -142,6 +146,13 @@ export function canDeleteTab(tabId: string): boolean {
 /** Built-in tabs (lectures/tutorials) cannot be renamed. */
 export function canRenameTab(tabId: string): boolean {
   return !(PROTECTED_TAB_IDS as readonly string[]).includes(tabId)
+}
+
+/** What to call a tab. The built-in ones are saved with English names. */
+export function tabLabel(tab: Pick<RecordingTab, 'id' | 'name'>): string {
+  if (tab.id === 'lectures' && tab.name === 'Lectures') return t.recordings.tabs.lectures
+  if (tab.id === 'tutorials' && tab.name === 'Tutorials') return t.recordings.tabs.tutorials
+  return tab.name
 }
 
 /** Id for a user-created recordings tab, never colliding with protected ids. */

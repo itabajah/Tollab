@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { TextButton } from '@/components/ui/Section'
+import { t } from '@/lib/i18n'
 import { ImportStatus } from './ImportStatus'
 import type { ScheduleImport } from './useScheduleImport'
 
@@ -20,8 +21,6 @@ const yearOptions = (now: Date) => Array.from({ length: 7 }, (_, i) => now.getFu
 const newSource = async () =>
   (await import('@/services/importers/catalogSource')).createCatalogSource()
 
-const LINK_FAILED = 'Could not fetch the schedule. Check the link, or open the file instead.'
-
 /** The schedule from the file or the link that Cheesefork exports. */
 export function CheeseforkImport({ schedule }: { schedule: ScheduleImport }) {
   const semester = useSemester()
@@ -30,36 +29,29 @@ export function CheeseforkImport({ schedule }: { schedule: ScheduleImport }) {
   const [byLink, setByLink] = useState(false)
 
   const openFile = (file: File) =>
-    void read(
-      'cheesefork',
-      'Reading the file…',
-      'Could not read this file.',
-      async (importers) => ({
-        semesters: [
-          await importers.readCalendar(await file.text(), semester?.name ?? '', await newSource()),
-        ],
-        skipped: [],
-      }),
-    )
+    void read('cheesefork', t.import.readingFile, t.import.fileFailed, async (importers) => ({
+      semesters: [
+        await importers.readCalendar(await file.text(), semester?.name ?? '', await newSource()),
+      ],
+      skipped: [],
+    }))
 
   return (
     <div>
-      <p className="mb-3 text-body text-ink-muted">
-        Export your calendar in Cheesefork, then open the downloaded file here.
-      </p>
+      <p className="mb-3 text-body text-ink-muted">{t.import.cheeseforkText}</p>
       <div className="flex flex-wrap items-center gap-x-4">
         <Button variant="primary" disabled={busy} onClick={() => fileInput.current?.click()}>
-          Open Cheesefork file
+          {t.import.openCheesefork}
         </Button>
         {byLink ? null : (
-          <TextButton onClick={() => setByLink(true)}>I have a link instead</TextButton>
+          <TextButton onClick={() => setByLink(true)}>{t.import.haveLink}</TextButton>
         )}
       </div>
       <input
         ref={fileInput}
         type="file"
         accept=".ics,text/calendar"
-        aria-label="Cheesefork calendar file"
+        aria-label={t.import.cheeseforkFile}
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0]
@@ -87,31 +79,26 @@ function LinkForm({ schedule: { read, busy } }: { schedule: ScheduleImport }) {
   const submit = () => {
     const url = link.trim()
     if (!url) {
-      setError('Paste a Cheesefork calendar link first.')
+      setError(t.import.pasteFirst)
       return
     }
     if (several) {
       void read(
         'cheesefork',
-        'Fetching semesters and course details…',
-        LINK_FAILED,
+        t.import.fetchingSemesters,
+        t.import.linkFailed,
         async (importers, onProgress) =>
           importers.readCalendarRange(url, from, to, await newSource(), { onProgress }),
       )
       return
     }
-    void read(
-      'cheesefork',
-      'Fetching schedule and course details…',
-      LINK_FAILED,
-      async (importers) => {
-        const text = await importers.fetchCalendar(url)
-        return {
-          semesters: [await importers.readCalendar(text, semester?.name ?? '', await newSource())],
-          skipped: [],
-        }
-      },
-    )
+    void read('cheesefork', t.import.fetchingSchedule, t.import.linkFailed, async (importers) => {
+      const text = await importers.fetchCalendar(url)
+      return {
+        semesters: [await importers.readCalendar(text, semester?.name ?? '', await newSource())],
+        skipped: [],
+      }
+    })
   }
 
   return (
@@ -122,14 +109,11 @@ function LinkForm({ schedule: { read, busy } }: { schedule: ScheduleImport }) {
         submit()
       }}
     >
-      <Field
-        label="Cheesefork calendar link"
-        hint="Cheesefork gives a link when you are signed in there."
-        error={error}
-      >
+      <Field label={t.import.link} hint={t.import.linkHint} error={error}>
         {(id) => (
           <Input
             id={id}
+            dir="ltr"
             value={link}
             autoFocus
             placeholder="https://cheesefork.cf/…/calendar.ics"
@@ -143,22 +127,34 @@ function LinkForm({ schedule: { read, busy } }: { schedule: ScheduleImport }) {
       </Field>
       <label className="flex min-h-11 cursor-pointer items-center gap-3 text-body text-ink">
         <Checkbox checked={several} onCheckedChange={setSeveral} />
-        Import several semesters
+        {t.import.several}
       </label>
       {several ? (
         <>
-          <p className="text-sm text-ink-muted">
-            The link of any one semester is enough. The others are found from it.
-          </p>
+          <p className="text-sm text-ink-muted">{t.import.severalHint}</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <TermField label="From" name="Start" years={years} value={from} onChange={setFrom} />
-            <TermField label="To" name="End" years={years} value={to} onChange={setTo} />
+            <TermField
+              label={t.import.from}
+              seasonLabel={t.import.startSeason}
+              yearLabel={t.import.startYear}
+              years={years}
+              value={from}
+              onChange={setFrom}
+            />
+            <TermField
+              label={t.import.to}
+              seasonLabel={t.import.endSeason}
+              yearLabel={t.import.endYear}
+              years={years}
+              value={to}
+              onChange={setTo}
+            />
           </div>
         </>
       ) : null}
       <div>
         <Button type="submit" loading={busy}>
-          {several ? 'Import these semesters' : 'Import from link'}
+          {several ? t.import.importThese : t.import.importFromLink}
         </Button>
       </div>
     </form>
@@ -167,13 +163,15 @@ function LinkForm({ schedule: { read, busy } }: { schedule: ScheduleImport }) {
 
 function TermField({
   label,
-  name,
+  seasonLabel,
+  yearLabel,
   years,
   value,
   onChange,
 }: {
   label: string
-  name: string
+  seasonLabel: string
+  yearLabel: string
   years: number[]
   value: Term
   onChange: (term: Term) => void
@@ -185,17 +183,19 @@ function TermField({
           <Select
             id={id}
             className="flex-1"
-            aria-label={`${name} season`}
+            aria-label={seasonLabel}
             value={value.season}
             onChange={(e) => onChange({ ...value, season: e.target.value as Term['season'] })}
           >
             {SEASONS.map((season) => (
-              <option key={season}>{season}</option>
+              <option key={season} value={season}>
+                {t.seasons[season]}
+              </option>
             ))}
           </Select>
           <Select
             className="flex-1"
-            aria-label={`${name} year`}
+            aria-label={yearLabel}
             value={value.year}
             onChange={(e) => onChange({ ...value, year: Number(e.target.value) })}
           >

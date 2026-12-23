@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
+import { profileLabel } from '@/domain/merge'
 import { useProfilesState, useSession } from '@/hooks/session'
 import { Button } from '@/components/ui/Button'
 import { isolate } from '@/lib/bidi'
+import { t } from '@/lib/i18n'
 import { exportFileName, ImportError, parseImportFile } from '@/services/storage/exportImport'
 import type { RestoredProfile } from '@/store/session'
 import { downloadJson } from './download'
 
-const profiles = (count: number) => (count === 1 ? '1 profile' : `${count} profiles`)
-const list = (names: string[]) => names.map(isolate).join(', ')
+const shown = (name: string) => isolate(profileLabel(name))
+const list = (names: string[]) => names.map(shown).join(t.common.comma)
 
 /** "Restored Main, Second. Already here: Third." */
 function restoredText(restored: RestoredProfile[], unreadable: number): string {
@@ -15,9 +17,9 @@ function restoredText(restored: RestoredProfile[], unreadable: number): string {
     restored.filter((p) => p.status === status).map((p) => p.name)
   const [added, same] = [names('restored'), names('alreadyHere')]
   return [
-    added.length > 0 ? `Restored ${list(added)}.` : 'Nothing to restore.',
-    same.length > 0 ? `Already here: ${list(same)}.` : '',
-    unreadable > 0 ? `${profiles(unreadable)} in this file can’t be read.` : '',
+    added.length > 0 ? t.backup.restored(list(added)) : t.backup.nothingToRestore,
+    same.length > 0 ? t.backup.alreadyHere(list(same)) : '',
+    unreadable > 0 ? t.backup.unreadable(unreadable) : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -32,14 +34,14 @@ export function BackupSection() {
 
   const backUpAll = () => {
     const { file, unreadable } = session.buildBackup()
-    const missing = unreadable.length > 0 ? ` Left out, can’t be read: ${list(unreadable)}.` : ''
+    const missing = unreadable.length > 0 ? ` ${t.backup.leftOut(list(unreadable))}` : ''
     if (file.profiles.length === 0) {
-      setMessage({ text: `There is nothing to back up.${missing}`, failed: true })
+      setMessage({ text: t.backup.nothing + missing, failed: true })
       return
     }
     downloadJson(exportFileName('backup', new Date()), file)
     setMessage({
-      text: `Saved ${profiles(file.profiles.length)} to a file in your downloads.${missing}`,
+      text: t.backup.saved(file.profiles.length) + missing,
       failed: missing !== '',
     })
   }
@@ -47,7 +49,7 @@ export function BackupSection() {
   const backUpOne = () => {
     const file = session.buildExport()
     downloadJson(exportFileName(file.profile.name, new Date()), file)
-    setMessage({ text: `Saved ${isolate(file.profile.name)} to a file in your downloads.` })
+    setMessage({ text: t.backup.savedOne(shown(file.profile.name)) })
   }
 
   const restore = async (file: File) => {
@@ -57,10 +59,10 @@ export function BackupSection() {
       setMessage(
         restored
           ? { text: restoredText(restored, unreadable), failed: unreadable > 0 }
-          : { text: 'Nothing was restored, because it could not be saved.', failed: true },
+          : { text: t.backup.notSaved, failed: true },
       )
     } catch (error) {
-      const text = error instanceof ImportError ? error.message : 'This is not a Tollab backup.'
+      const text = error instanceof ImportError ? error.message : t.backup.errors.notBackup
       setMessage({ text, failed: true })
     }
   }
@@ -69,17 +71,14 @@ export function BackupSection() {
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-body text-ink-muted">
-        Keep a copy of your data in a file, or move it to another browser. Opening a backup adds its
-        profiles and never replaces what you have here.
-      </p>
+      <p className="text-body text-ink-muted">{t.backup.text}</p>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={backUpAll}>Back up everything</Button>
-        {count > 1 ? <Button onClick={backUpOne}>Back up only this profile</Button> : null}
-        <Button onClick={() => fileInput.current?.click()}>Open a backup</Button>
+        <Button onClick={backUpAll}>{t.backup.everything}</Button>
+        {count > 1 ? <Button onClick={backUpOne}>{t.backup.onlyThis}</Button> : null}
+        <Button onClick={() => fileInput.current?.click()}>{t.backup.open}</Button>
         {unreadableCopies.length > 0 ? (
           <Button onClick={() => downloadJson('tollab-unreadable-data.json', unreadableCopies)}>
-            Download unreadable data
+            {t.backup.downloadUnreadable}
           </Button>
         ) : null}
       </div>
@@ -88,7 +87,7 @@ export function BackupSection() {
         type="file"
         accept="application/json,.json"
         className="hidden"
-        aria-label="Backup file"
+        aria-label={t.backup.file}
         onChange={(e) => {
           const file = e.target.files?.[0]
           e.target.value = ''

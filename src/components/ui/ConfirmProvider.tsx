@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { t } from '@/lib/i18n'
 import { Dialog, DialogActions } from './Dialog'
 import { Button } from './Button'
 import { Field, Input } from './Field'
@@ -147,14 +148,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               onClick={() => settleConfirm(false)}
               autoFocus={confirmState.dangerous ?? false}
             >
-              {confirmState.cancelLabel ?? 'Cancel'}
+              {confirmState.cancelLabel ?? t.common.cancel}
             </Button>
             <Button
               variant={confirmState.dangerous ? 'destructive' : 'primary'}
               onClick={() => settleConfirm(true)}
               autoFocus={!confirmState.dangerous}
             >
-              {confirmState.confirmLabel ?? 'Confirm'}
+              {confirmState.confirmLabel ?? t.common.confirm}
             </Button>
           </DialogActions>
         </Dialog>
@@ -193,10 +194,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             </Field>
             <DialogActions>
               <Button variant="ghost" onClick={() => settlePrompt(null)}>
-                Cancel
+                {t.common.cancel}
               </Button>
               <Button variant="primary" type="submit">
-                {promptState.saveLabel ?? 'Save'}
+                {promptState.saveLabel ?? t.common.save}
               </Button>
             </DialogActions>
           </form>

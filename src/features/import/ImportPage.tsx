@@ -3,6 +3,7 @@ import { useSemester } from '@/hooks/useSemester'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { BackIcon } from '@/components/ui/icons'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
+import { t } from '@/lib/i18n'
 import { routeHref } from '@/lib/route'
 import { CatalogImport } from './CatalogImport'
 import { CheeseforkImport } from './CheeseforkImport'
@@ -26,31 +27,26 @@ export function ImportPage() {
             className="-ms-2 mb-1 inline-flex min-h-11 items-center gap-1 rounded-control pe-2 text-body text-ink"
           >
             <BackIcon />
-            {semester ? 'Courses' : 'Back'}
+            {semester ? t.import.backToCourses : t.common.back}
           </a>
         )}
-        <PageHeader title="Import" />
-        <p className="mt-2 mb-6 text-ink-muted">
-          You always see what was found, and choose what to keep, before anything is saved.
-        </p>
+        <PageHeader title={t.import.title} />
+        <p className="mt-2 mb-6 text-ink-muted">{t.import.intro}</p>
         <div className="flex flex-col gap-4">
-          <Option title="Cheesefork" gives="Courses, class times, rooms and exams">
+          <Option {...t.import.cheesefork}>
             <CheeseforkImport schedule={schedule} />
           </Option>
           {semester ? (
             <>
-              <Option title="Technion catalog" gives="Exam dates and course details">
+              <Option {...t.import.catalog}>
                 <CatalogImport schedule={schedule} semester={semester} />
               </Option>
-              <Option title="Moodle" gives="Homework and its due dates">
+              <Option {...t.import.moodle}>
                 <MoodleImport onDone={() => {}} />
               </Option>
             </>
           ) : (
-            <p className="text-body text-ink-muted">
-              Once your courses are in, you can add homework from Moodle and check for new exam
-              dates here too.
-            </p>
+            <p className="text-body text-ink-muted">{t.import.later}</p>
           )}
         </div>
       </div>

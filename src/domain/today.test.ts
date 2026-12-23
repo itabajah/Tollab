@@ -1,5 +1,6 @@
 import { semesterSchema } from './model'
-import { QUIPS, renderQuips, type QuipKind } from './quips'
+import { t } from '@/lib/i18n'
+import { renderQuips, type QuipKind } from './quips'
 import { headline, headlineQuip, openHomework, todoSummary } from './today'
 
 const homework = (...dates: string[]) =>
@@ -92,7 +93,7 @@ describe('headlineQuip', () => {
   })
 
   it('has a line for every kind that needs no context', () => {
-    for (const kind of Object.keys(QUIPS) as QuipKind[]) {
+    for (const kind of Object.keys(t.quips) as QuipKind[]) {
       expect(renderQuips(kind, {}).join()).not.toMatch(/[{}]/)
       expect(renderQuips(kind, {})).not.toHaveLength(0)
     }

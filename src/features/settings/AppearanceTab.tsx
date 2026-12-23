@@ -5,35 +5,29 @@ import { useAppActions, useAppState, useSession } from '@/hooks/session'
 import { TextButton } from '@/components/ui/Section'
 import { courseColors } from '@/lib/courseColor'
 import { cn } from '@/lib/cn'
+import { t, type Messages } from '@/lib/i18n'
 import { ChoiceCards } from './ChoiceCards'
+import { LanguageChoice } from './LanguageChoice'
 
 type ColorTheme = Settings['colorTheme']
 
-const THEMES: ReadonlyArray<{ value: Settings['theme'] | 'device'; label: string }> = [
-  { value: 'device', label: 'Same as device' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-]
+const THEMES: ReadonlyArray<Settings['theme'] | 'device'> = ['device', 'light', 'dark']
 
-const COLOR_THEMES: ReadonlyArray<{ value: ColorTheme; label: string }> = [
-  { value: 'colorful', label: 'Different colors' },
-  { value: 'single', label: 'Similar colors' },
-  { value: 'mono', label: 'Gray' },
-]
+const COLOR_THEMES: readonly ColorTheme[] = ['colorful', 'single', 'mono']
 
-const MAIN_COLORS: ReadonlyArray<{ hue: number; name: string }> = [
-  { hue: 350, name: 'Red' },
-  { hue: 20, name: 'Orange' },
-  { hue: 50, name: 'Yellow' },
-  { hue: 80, name: 'Lime' },
-  { hue: 110, name: 'Green' },
-  { hue: 140, name: 'Mint' },
-  { hue: 170, name: 'Teal' },
-  { hue: 200, name: 'Blue' },
-  { hue: 230, name: 'Indigo' },
-  { hue: 260, name: 'Violet' },
-  { hue: 290, name: 'Purple' },
-  { hue: 320, name: 'Pink' },
+const MAIN_COLORS: ReadonlyArray<{ hue: number; name: keyof Messages['settings']['colors'] }> = [
+  { hue: 350, name: 'red' },
+  { hue: 20, name: 'orange' },
+  { hue: 50, name: 'yellow' },
+  { hue: 80, name: 'lime' },
+  { hue: 110, name: 'green' },
+  { hue: 140, name: 'mint' },
+  { hue: 170, name: 'teal' },
+  { hue: 200, name: 'blue' },
+  { hue: 230, name: 'indigo' },
+  { hue: 260, name: 'violet' },
+  { hue: 290, name: 'purple' },
+  { hue: 320, name: 'pink' },
 ]
 
 /** How many courses the previews stand for. */
@@ -56,7 +50,7 @@ function Preview({ colorTheme, hue }: { colorTheme: ColorTheme; hue: number }) {
   )
 }
 
-/** Theme and course colors. Every change is saved at once. */
+/** Language, theme and course colors. Every change is saved at once. */
 export function AppearanceTab() {
   const settings = useAppState((s) => s.data.settings)
   const { applyColorTheme, updateSettings } = useAppActions()
@@ -75,37 +69,40 @@ export function AppearanceTab() {
     setUndos(undos.slice(0, -1))
   }
 
+  const named = MAIN_COLORS.map((color) => ({ ...color, name: t.settings.colors[color.name] }))
   // The slider of older versions could save any hue.
   const mainColors = MAIN_COLORS.some((color) => color.hue === hue)
-    ? MAIN_COLORS
-    : [{ hue, name: 'Your color' }, ...MAIN_COLORS]
+    ? named
+    : [{ hue, name: t.settings.yourColor }, ...named]
 
   return (
     <div className="flex flex-col gap-6">
+      <LanguageChoice />
       <ChoiceCards
-        legend="Light or dark"
+        legend={t.settings.theme}
         value={settings.themeFromDevice ? 'device' : settings.theme}
         onChange={(theme) =>
           updateSettings(
             theme === 'device' ? { themeFromDevice: true } : { theme, themeFromDevice: false },
           )
         }
-        choices={THEMES}
+        choices={THEMES.map((theme) => ({ value: theme, label: t.settings.themes[theme] }))}
       />
 
       <ChoiceCards
-        legend="Course colors"
+        legend={t.settings.courseColors}
         value={colorTheme}
         onChange={(theme) => recolor(theme, hue)}
         choices={COLOR_THEMES.map((theme) => ({
-          ...theme,
-          preview: <Preview colorTheme={theme.value} hue={hue} />,
+          value: theme,
+          label: t.settings.colorThemes[theme],
+          preview: <Preview colorTheme={theme} hue={hue} />,
         }))}
       />
 
       {colorTheme === 'single' ? (
         <fieldset>
-          <legend className="label-caps mb-1.5 text-ink-muted">Main color</legend>
+          <legend className="label-caps mb-1.5 text-ink-muted">{t.settings.mainColor}</legend>
           <div className="flex flex-wrap gap-1">
             {mainColors.map((color) => (
               <label
@@ -135,10 +132,8 @@ export function AppearanceTab() {
       ) : null}
 
       <p className="flex min-h-11 flex-wrap items-center gap-x-3 text-sm text-ink-muted">
-        {undos.length > 0
-          ? 'Every course in all semesters has a new color.'
-          : 'Changing these gives every course in all semesters a new color.'}
-        {undos.length > 0 ? <TextButton onClick={undoLast}>Undo</TextButton> : null}
+        {undos.length > 0 ? t.settings.recolored : t.settings.recolorHint}
+        {undos.length > 0 ? <TextButton onClick={undoLast}>{t.common.undo}</TextButton> : null}
       </p>
     </div>
   )

@@ -7,9 +7,10 @@ import { Button } from '@/components/ui/Button'
 import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input } from '@/components/ui/Field'
 import { Rows, Section } from '@/components/ui/Section'
+import { t } from '@/lib/i18n'
 
-const round = (value: number, digits = 1) => String(Number(value.toFixed(digits)))
-const pointsText = (points: number) => (points === 1 ? '1 point' : `${round(points, 2)} points`)
+const round = (value: number, digits: number) => Number(value.toFixed(digits))
+const pointsText = (points: number) => t.grades.points(round(points, 2))
 
 /** A number from `min` to `max`; null when it is anything else. */
 function readNumber(text: string, max: number): number | null {
@@ -20,13 +21,13 @@ function readNumber(text: string, max: number): number | null {
 function targetText(result: TargetResult, target: number): string {
   switch (result.status) {
     case 'possible':
-      return `To reach ${target} you need ${result.needed} on average in the courses without a grade (${pointsText(result.openPoints)}).`
+      return t.grades.possible(target, result.needed, pointsText(result.openPoints))
     case 'reached':
-      return `You reach ${target} whatever the open grades turn out to be.`
+      return t.grades.reached(target)
     case 'impossible':
-      return `${target} is out of reach with the courses in Tollab, even with 100 in every open one.`
+      return t.grades.impossible(target)
     case 'empty':
-      return 'Add courses with points to see what you need.'
+      return t.grades.empty
   }
 }
 
@@ -48,14 +49,14 @@ export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean
   const close = () => setEditing(null)
 
   return (
-    <Section title="Grades">
+    <Section title={t.grades.title}>
       <Rows>
         <li className="flex min-h-12 items-center justify-between gap-4 py-2 text-body">
-          <span className="text-ink-muted">Average</span>
+          <span className="text-ink-muted">{t.grades.average}</span>
           <span className="text-end font-medium text-ink">
             {average === null
-              ? 'No grades yet'
-              : `${round(average)}, from ${pointsText(countedPoints)}`}
+              ? t.grades.noGrades
+              : t.grades.averageFrom(String(round(average, 1)), pointsText(countedPoints))}
           </span>
         </li>
         <li>
@@ -63,9 +64,9 @@ export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean
             <TargetForm goal={goal} onClose={close} />
           ) : (
             <FactRow
-              label="Target average"
+              label={t.grades.target}
               value={goal.target === null ? '' : String(goal.target)}
-              empty="Set a target"
+              empty={t.grades.setTarget}
               open={false}
               onOpen={() => setEditing('target')}
             />
@@ -76,13 +77,13 @@ export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean
             <PriorForm goal={goal} onClose={close} />
           ) : (
             <FactRow
-              label="Earlier semesters"
+              label={t.grades.earlier}
               value={
                 goal.priorPoints > 0
-                  ? `${goal.priorAverage}, from ${pointsText(goal.priorPoints)}`
+                  ? t.grades.averageFrom(String(goal.priorAverage), pointsText(goal.priorPoints))
                   : ''
               }
-              empty="Add average"
+              empty={t.grades.addAverage}
               open={false}
               onOpen={() => setEditing('prior')}
             />
@@ -95,11 +96,7 @@ export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean
         </p>
       )}
       {withoutPoints > 0 ? (
-        <p className="mt-1 text-sm text-ink-muted">
-          {withoutPoints === 1
-            ? '1 course has no points yet, so it is left out.'
-            : `${withoutPoints} courses have no points yet, so they are left out.`}
-        </p>
+        <p className="mt-1 text-sm text-ink-muted">{t.grades.withoutPoints(withoutPoints)}</p>
       ) : null}
     </Section>
   )
@@ -128,10 +125,10 @@ function GoalForm({
       {children}
       <div className="flex gap-2">
         <Button type="submit" variant="primary">
-          Save
+          {t.common.save}
         </Button>
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {t.common.cancel}
         </Button>
       </div>
     </form>
@@ -148,12 +145,12 @@ function TargetForm({ goal, onClose }: { goal: GradeGoal; onClose: () => void })
       onClose={onClose}
       onSave={() => {
         const target = readNumber(value, 100)
-        if (value.trim() && target === null) return setError('Enter a number from 0 to 100')
+        if (value.trim() && target === null) return setError(t.grades.enterTarget)
         updateGradeGoal({ target })
         onClose()
       }}
     >
-      <Field label="Target average" hint="Leave empty for no target" error={error}>
+      <Field label={t.grades.target} hint={t.grades.targetHint} error={error}>
         {(id) => (
           <Input
             id={id}
@@ -186,19 +183,17 @@ function PriorForm({ goal, onClose }: { goal: GradeGoal; onClose: () => void }) 
     }
     const priorAverage = readNumber(average, 100)
     const priorPoints = readNumber(points, 1000)
-    if (priorAverage === null) return setError('Enter an average from 0 to 100')
-    if (!priorPoints) return setError('Enter how many points it covers')
+    if (priorAverage === null) return setError(t.grades.enterAverage)
+    if (!priorPoints) return setError(t.grades.enterPoints)
     updateGradeGoal({ priorAverage, priorPoints })
     onClose()
   }
 
   return (
     <GoalForm onClose={onClose} onSave={save}>
-      <p className="text-sm text-ink-muted">
-        For semesters that aren’t in Tollab. Both numbers are on your grade sheet.
-      </p>
+      <p className="text-sm text-ink-muted">{t.grades.earlierHelp}</p>
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Average">
+        <Field label={t.grades.average}>
           {(id) => (
             <Input
               id={id}
@@ -209,7 +204,7 @@ function PriorForm({ goal, onClose }: { goal: GradeGoal; onClose: () => void }) 
             />
           )}
         </Field>
-        <Field label="Points">
+        <Field label={t.grades.pointsLabel}>
           {(id) => (
             <Input
               id={id}

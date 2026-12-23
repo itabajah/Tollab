@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { Field, Input, TextArea } from '@/components/ui/Field'
+import { t } from '@/lib/i18n'
+import { fill } from '@/lib/i18n/fill'
 import {
   runRecordingImport,
   parsePanoptoConsoleData,
@@ -19,7 +21,6 @@ import {
 type Importer = (source: RecordingSource, url: string) => Promise<RecordingImportResult>
 
 const YOUTUBE_PLACEHOLDER = 'https://www.youtube.com/playlist?list=…'
-const YOUTUBE_HINT = 'Paste the full playlist URL (must contain list=…).'
 
 const SOURCE_OPTIONS = [
   { value: 'youtube', label: 'YouTube' },
@@ -119,7 +120,7 @@ export function BulkImportDialog({
     // chain can take seconds, and a second run would stomp the first's result.
     if (busy) return
     if (!url.trim()) {
-      setError('Paste a link first.')
+      setError(t.recordings.bulk.pasteFirst)
       return
     }
     setBusy(true)
@@ -129,9 +130,7 @@ export function BulkImportDialog({
       const { recordings, truncated: partial } = await importer(source, url.trim())
       showResults(recordings, partial)
     } catch (e) {
-      setError(
-        e instanceof RecordingImportError ? e.message : 'Could not fetch that link. Try again.',
-      )
+      setError(e instanceof RecordingImportError ? e.message : t.recordings.bulk.failed)
     } finally {
       setBusy(false)
     }
@@ -161,7 +160,7 @@ export function BulkImportDialog({
     const parsed = parsePanoptoConsoleData(text)
     if (parsed.length === 0) {
       setResults(null)
-      setError("That doesn't look like the copied list. Re-run the snippet and paste its output.")
+      setError(t.recordings.bulk.notTheList)
       return
     }
     setError(null)
@@ -195,7 +194,7 @@ export function BulkImportDialog({
         ...(useOriginalTitles ? { name: r.name } : {}),
       })),
     )
-    toast.success(`Added ${chosen.length} recording${chosen.length === 1 ? '' : 's'} to ${tabName}`)
+    toast.success(t.recordings.bulk.added(chosen.length, tabName))
     onOpenChange(false)
   }
 
@@ -205,29 +204,29 @@ export function BulkImportDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Bulk import recordings"
+      title={t.recordings.bulk.title}
       wide
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button
             variant="primary"
             disabled={selected.size === 0}
             onClick={add}
-            aria-label="Add selected recordings"
+            aria-label={t.recordings.bulk.addSelected}
           >
-            Add {selected.size > 0 ? selected.size : ''} to {tabName}
+            {t.recordings.bulk.addTo(selected.size, tabName)}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <span className="label-caps text-ink-muted">Source</span>
+          <span className="label-caps text-ink-muted">{t.recordings.bulk.source}</span>
           <SegmentedControl
-            aria-label="Recording source"
+            aria-label={t.recordings.bulk.sourceLabel}
             options={SOURCE_OPTIONS}
             value={source}
             disabled={busy}
@@ -237,11 +236,16 @@ export function BulkImportDialog({
         </div>
 
         {source === 'youtube' ? (
-          <Field label="YouTube playlist" hint={YOUTUBE_HINT} error={error}>
+          <Field
+            label={t.recordings.bulk.playlist}
+            hint={t.recordings.bulk.playlistHint}
+            error={error}
+          >
             {(id) => (
               <div className="flex items-stretch gap-2">
                 <Input
                   id={id}
+                  dir="ltr"
                   value={url}
                   disabled={busy}
                   aria-invalid={error ? true : undefined}
@@ -261,39 +265,40 @@ export function BulkImportDialog({
                   className="shrink-0 px-4"
                   onClick={() => void fetchList()}
                 >
-                  Fetch list
+                  {t.recordings.bulk.fetch}
                 </Button>
               </div>
             )}
           </Field>
         ) : (
           <div className="flex flex-col gap-3 rounded-card border border-line p-3">
-            <p className="text-sm text-ink">
-              Panopto needs you signed in, so grab the list from your own browser — no link works
-              here.
-            </p>
-            <Step n={1}>
-              Open your Panopto folder, sign in, and scroll down so every video loads.
-            </Step>
+            <p className="text-sm text-ink">{t.recordings.bulk.panopto}</p>
+            <Step n={1}>{t.recordings.bulk.step1}</Step>
             <Step n={2}>
-              Press <Kbd>F12</Kbd> → <b className="font-semibold text-ink">Console</b>, paste this,
-              and press <Kbd>Enter</Kbd>:
+              {fill(t.recordings.bulk.step2, {
+                f12: <Kbd>F12</Kbd>,
+                console: <b className="font-semibold text-ink">Console</b>,
+                enter: <Kbd>Enter</Kbd>,
+              })}
             </Step>
-            <div className="flex items-stretch gap-2 pl-7">
-              <code className="min-w-0 flex-1 overflow-x-auto rounded-control border border-line bg-inset px-2.5 py-1.5 font-mono text-xs whitespace-nowrap text-ink">
+            <div className="flex items-stretch gap-2 ps-7">
+              <code
+                dir="ltr"
+                className="min-w-0 flex-1 overflow-x-auto rounded-control border border-line bg-inset px-2.5 py-1.5 font-mono text-xs whitespace-nowrap text-ink"
+              >
                 {PANOPTO_CONSOLE_SNIPPET}
               </code>
               <Button variant="secondary" className="shrink-0" onClick={copySnippet}>
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? t.recordings.bulk.copied : t.recordings.bulk.copy}
               </Button>
             </div>
-            <Step n={3}>Come back here and paste the copied result:</Step>
-            <div className="pl-7">
+            <Step n={3}>{t.recordings.bulk.step3}</Step>
+            <div className="ps-7">
               <TextArea
-                aria-label="Panopto data"
+                aria-label={t.recordings.bulk.data}
                 value={pasteText}
                 aria-invalid={error ? true : undefined}
-                placeholder="Paste the copied list (Ctrl+V)…"
+                placeholder={t.recordings.bulk.pasteHere}
                 className="font-mono text-xs"
                 onChange={(e) => onPastePanopto(e.target.value)}
               />
@@ -318,33 +323,32 @@ export function BulkImportDialog({
         ) : results !== null ? (
           !hasResults ? (
             <div className="rounded-card border border-dashed border-line px-4 py-8 text-center text-sm text-ink-muted">
-              Nothing found.
+              {t.recordings.bulk.nothingFound}
             </div>
           ) : (
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-3">
                 <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-ink">
                   <Checkbox
-                    aria-label="Select all"
+                    aria-label={t.recordings.bulk.selectAll}
                     checked={allSelected ? true : someSelected ? 'indeterminate' : false}
                     onCheckedChange={toggleAll}
                   />
-                  {selected.size} of {results.length} selected
+                  {t.recordings.bulk.selected(selected.size, results.length)}
                 </label>
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-muted">
                   <Checkbox
-                    aria-label="Use original titles"
+                    aria-label={t.recordings.bulk.originalTitles}
                     checked={useOriginalTitles}
                     onCheckedChange={setUseOriginalTitles}
                   />
-                  Use original titles
+                  {t.recordings.bulk.originalTitles}
                 </label>
               </div>
 
               {truncated ? (
                 <p role="status" className="text-xs text-ink-muted">
-                  This playlist is longer. YouTube only handed over the first {results.length}{' '}
-                  videos, so add the later ones by their own links.
+                  {t.recordings.bulk.truncated(results.length)}
                 </p>
               ) : null}
 
@@ -358,7 +362,7 @@ export function BulkImportDialog({
                         onCheckedChange={() => toggle(index)}
                       />
                       <span className="min-w-0 flex-1 truncate" title={item.name}>
-                        {item.name}
+                        <bdi>{item.name}</bdi>
                       </span>
                     </label>
                   </li>
@@ -368,7 +372,7 @@ export function BulkImportDialog({
           )
         ) : source === 'youtube' ? (
           <p className="rounded-card border border-dashed border-line px-4 py-6 text-center text-xs text-ink-faint">
-            Fetched videos will appear here to pick from before adding.
+            {t.recordings.bulk.willAppear}
           </p>
         ) : null}
       </div>

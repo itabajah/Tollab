@@ -1,5 +1,6 @@
 import type { ExamDates, Semester } from '@/domain/model'
 import { buildSemesterRange, semesterName, semesterTerm, type SemesterRef } from '@/domain/semester'
+import { t } from '@/lib/i18n'
 import {
   catalogTermOf,
   matchCatalog,
@@ -75,18 +76,16 @@ export async function readCalendar(
   source: CatalogSource,
 ): Promise<ImportedSemester> {
   if (!text.includes('BEGIN:VCALENDAR')) {
-    throw new ImportReadError('This is not a calendar file.')
+    throw new ImportReadError(t.import.errors.notCalendar)
   }
   if (isMoodleCalendar(text)) {
-    throw new ImportReadError(
-      'This file is from Moodle and holds homework, not a schedule. Open it with the Moodle import.',
-    )
+    throw new ImportReadError(t.import.errors.isMoodle)
   }
   const calendar = parseIcs(text)
   const name =
     calendar.semesterName ??
     semesterByDate(calendar.startDate) ??
-    (translateSemesterName(fallbackName).trim() || 'Imported Semester')
+    (translateSemesterName(fallbackName).trim() || t.import.importedSemester)
   const ref = catalogTermOf({ name, term: '' })
   const [own, official] = await Promise.all([
     ref ? source.term(ref) : new Map<string, CatalogEntry>(),
@@ -194,10 +193,10 @@ export async function readCalendarRange(
 ): Promise<ImportedRange> {
   const { onProgress, ...fetchOptions } = options
   const folder = calendarFolder(sampleUrl)
-  if (!folder) throw new ImportReadError('The link has to end in .ics.')
+  if (!folder) throw new ImportReadError(t.import.errors.notIcs)
   const range = buildSemesterRange(start, end)
   if (range.length === 0) {
-    throw new ImportReadError('The start semester is after the end semester.')
+    throw new ImportReadError(t.import.errors.startAfterEnd)
   }
 
   const semesters: ImportedSemester[] = []

@@ -1,22 +1,7 @@
 import { useEffect } from 'react'
 import { useToast } from '@/components/ui/Toast'
+import { t } from '@/lib/i18n'
 import { SAVE_ERROR_EVENT, takeSaveError, type SaveErrorKind } from './saveError'
-
-const MESSAGES: Record<SaveErrorKind, { title: string; description: string }> = {
-  save: {
-    title: 'Couldn’t save your changes',
-    description: 'Your device storage may be full. Tollab will keep trying in the background.',
-  },
-  damaged: {
-    title: 'Some saved data couldn’t be read',
-    description: 'A copy was kept. You can download it in Settings, under Profile.',
-  },
-  newer: {
-    title: 'Reload Tollab to keep saving',
-    description:
-      'This data was saved by a newer version of Tollab. Changes you make here won’t be saved until you reload.',
-  },
-}
 
 /**
  * Surfaces a failed local write (e.g. storage quota exceeded) as a toast.
@@ -32,7 +17,7 @@ export function SaveErrorWatcher() {
     const handler = () => {
       const kind = takeSaveError()
       if (kind === null || timers.has(kind)) return
-      toast.error(MESSAGES[kind].title, { description: MESSAGES[kind].description })
+      toast.error(t.saveError[kind].title, { description: t.saveError[kind].description })
       timers.set(
         kind,
         setTimeout(() => timers.delete(kind), 30_000),

@@ -4,6 +4,7 @@ import { finishSession, reopenSession, semesterStudy } from '@/domain/studyPlan'
 import { useSession } from '@/hooks/session'
 import { useUndoable } from '@/hooks/useUndoable'
 import { formatDuration, formatYmd } from '@/lib/dates'
+import { t } from '@/lib/i18n'
 import { studiedMs } from '@/store/studyTimerStore'
 
 const HALF_HOUR_MS = 1_800_000
@@ -32,7 +33,7 @@ export function useStudyActions() {
     return {
       edit,
       setDone: (semesterId: string, item: StudySession, done: boolean) => {
-        if (done) finish(semesterId, item, 'Study session done')
+        if (done) finish(semesterId, item, t.study.sessionDone)
         else edit(semesterId, (plan) => reopenSession(plan, item.id))
       },
       start: (semesterId: string, { id, examId, date, hours }: StudySession) =>
@@ -48,7 +49,7 @@ export function useStudyActions() {
         const { timer, clear } = studyTimer.getState()
         if (!timer) return
         clear()
-        finish(timer.semesterId, timer.session, 'Study session done')
+        finish(timer.semesterId, timer.session, t.study.sessionDone)
       },
       /** Counts the full half hours studied; the rest is planned again. */
       stopTimer: () => {
@@ -57,11 +58,7 @@ export function useStudyActions() {
         const hours = Math.floor(studiedMs(timer, Date.now()) / HALF_HOUR_MS) / 2
         clear()
         if (hours > 0) {
-          finish(
-            timer.semesterId,
-            { ...timer.session, hours },
-            `${hoursText(hours)} of study saved`,
-          )
+          finish(timer.semesterId, { ...timer.session, hours }, t.study.saved(hoursText(hours)))
         }
       },
     }

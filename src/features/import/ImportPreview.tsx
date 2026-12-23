@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { semesterLabel } from '@/domain/semester'
 import { useAppState } from '@/hooks/session'
-import { formatDays, formatShortDate, WEEKDAY_NAMES } from '@/lib/dates'
+import { formatShortDate } from '@/lib/dates'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Field'
@@ -8,6 +9,8 @@ import { classLabel } from '@/domain/classType'
 import type { ScheduleSlot } from '@/domain/model'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { cn } from '@/lib/cn'
+import { t } from '@/lib/i18n'
+import { fill } from '@/lib/i18n/fill'
 import {
   applyImports,
   findTargetSemester,
@@ -17,15 +20,8 @@ import {
 } from '@/services/importers/applyImport'
 import type { ImportedSemester } from '@/services/importers/readImport'
 
-const STATUS_LABELS: Readonly<Record<CourseReport['status'], string>> = {
-  new: 'New',
-  updated: 'Changed',
-  unchanged: 'No changes',
-  skipped: 'Not imported',
-}
-
 const formatClassTime = (slot: Pick<ScheduleSlot, 'day' | 'start' | 'end'>) =>
-  `${WEEKDAY_NAMES[slot.day]!.slice(0, 3)} ${slot.start} to ${slot.end}`
+  t.dates.weekdayTime(slot.day, t.dates.range(slot.start, slot.end))
 
 const NEW_SEMESTER = 'new'
 
@@ -37,67 +33,59 @@ export interface ImportDecision {
 
 function questionText(question: ImportQuestion): ReactNode {
   if (question.kind === 'moveExam') {
-    return `Move the Moed ${question.moed} exam from ${formatShortDate(question.from)} to ${formatShortDate(question.to)}`
+    return t.import.moveExam(
+      question.moed,
+      formatShortDate(question.from),
+      formatShortDate(question.to),
+    )
   }
   if (question.kind === 'moveMidterm') {
-    return `Move the midterm (Moed ${question.moed}) from ${formatShortDate(question.from)} to ${formatShortDate(question.to)}`
+    return t.import.moveMidterm(
+      question.moed,
+      formatShortDate(question.from),
+      formatShortDate(question.to),
+    )
   }
   const label = classLabel(question.slot)
-  return (
-    <>
-      Remove {formatClassTime(question.slot)}
-      {label ? (
-        <>
-          {' '}
-          (<bdi>{label}</bdi>)
-        </>
-      ) : null}
-      , which is not in this schedule
-    </>
-  )
+  const time = formatClassTime(question.slot)
+  if (!label) return t.import.removeClass(time)
+  return fill(t.import.removeNamedClass(time), { label: <bdi>{label}</bdi> })
 }
 
+/** Joins what is known, leaving out what is empty. */
+const withDetail = (text: ReactNode, detail: string) => (
+  <>
+    {text}
+    {detail ? (
+      <>
+        {t.common.comma}
+        <bdi>{detail}</bdi>
+      </>
+    ) : null}
+  </>
+)
+
 function changeLines(report: CourseReport): ReactNode[] {
-  const describe = (slot: CourseReport['addedClasses'][number]) => (
-    <>
-      <bdi>{classLabel(slot) || 'Class'}</bdi> {formatClassTime(slot)}
-      {slot.room ? (
-        <>
-          {', '}
-          <bdi>{slot.room}</bdi>
-        </>
-      ) : null}
-    </>
-  )
+  const describe = (slot: CourseReport['addedClasses'][number]) =>
+    withDetail(
+      <>
+        <bdi>{classLabel(slot) || t.import.class}</bdi> {formatClassTime(slot)}
+      </>,
+      slot.room,
+    )
   return [
-    ...report.addedClasses.map((slot) => <>Add {describe(slot)}</>),
-    ...report.changedClasses.map(({ from, to }) => (
-      <>
-        Change {describe(to)} (was {formatClassTime(from)}
-        {from.room ? (
-          <>
-            , <bdi>{from.room}</bdi>
-          </>
-        ) : null}
-        )
-      </>
-    )),
-    ...report.removedClasses.map((slot) => <>Remove {describe(slot)}</>),
-    ...report.addedExams.map(({ moed, date }) => (
-      <>
-        Moed {moed} exam: {formatShortDate(date)}
-      </>
-    )),
-    ...report.addedMidterms.map(({ moed, date, note }) => (
-      <>
-        Midterm (Moed {moed}): {formatShortDate(date)}
-        {note ? (
-          <>
-            , <bdi>{note}</bdi>
-          </>
-        ) : null}
-      </>
-    )),
+    ...report.addedClasses.map((slot) => fill(t.import.add, { class: describe(slot) })),
+    ...report.changedClasses.map(({ from, to }) =>
+      fill(t.import.change, {
+        class: describe(to),
+        before: withDetail(formatClassTime(from), from.room),
+      }),
+    ),
+    ...report.removedClasses.map((slot) => fill(t.import.remove, { class: describe(slot) })),
+    ...report.addedExams.map(({ moed, date }) => t.import.exam(moed, formatShortDate(date))),
+    ...report.addedMidterms.map(({ moed, date, note }) =>
+      withDetail(t.import.midterm(moed, formatShortDate(date)), note),
+    ),
   ]
 }
 
@@ -134,10 +122,10 @@ export function ImportPreview({
   const target = only ? findTargetSemester(data, only) : undefined
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onCancel()} title="Check what was found" wide>
+    <Dialog open onOpenChange={(open) => !open && onCancel()} title={t.import.check} wide>
       <div className="flex flex-col gap-5">
         {only && data.semesters.length > 0 ? (
-          <Field label="Import into">
+          <Field label={t.import.into}>
             {(id) => (
               <Select
                 id={id}
@@ -146,10 +134,14 @@ export function ImportPreview({
                   setTargetId(e.target.value === NEW_SEMESTER ? undefined : e.target.value)
                 }
               >
-                {target ? null : <option value={NEW_SEMESTER}>{only.name} (new)</option>}
+                {target ? null : (
+                  <option value={NEW_SEMESTER}>
+                    {t.import.newSemester(semesterLabel(only.name))}
+                  </option>
+                )}
                 {data.semesters.map((semester) => (
                   <option key={semester.id} value={semester.id}>
-                    {semester.name}
+                    {semesterLabel(semester.name)}
                   </option>
                 ))}
               </Select>
@@ -158,16 +150,19 @@ export function ImportPreview({
         ) : null}
 
         {reports.map((report, i) => (
-          <section key={`${report.name}-${i}`} aria-label={report.name}>
+          <section key={`${report.name}-${i}`} aria-label={semesterLabel(report.name)}>
             <h3 className="mb-1 text-lg font-semibold text-ink">
-              <bdi>{report.name}</bdi>
-              {report.created ? ' (new)' : ''}
+              {fill(report.created ? t.import.newMark : '{name}', {
+                name: <bdi>{semesterLabel(report.name)}</bdi>,
+              })}
             </h3>
             {report.datesChanged && semesters[i]?.dates ? (
               <p className="mb-2 text-body text-ink-muted">
-                Classes run {formatShortDate(semesters[i].dates.startDate) || '?'} to{' '}
-                {formatShortDate(semesters[i].dates.endDate) || '?'}, with{' '}
-                {formatDays(semesters[i].dates.daysOff.length)} off.
+                {t.import.classesRun(
+                  formatShortDate(semesters[i].dates.startDate) || '?',
+                  formatShortDate(semesters[i].dates.endDate) || '?',
+                  semesters[i].dates.daysOff.length,
+                )}
               </p>
             ) : null}
             <ul className="divide-y divide-line">
@@ -187,23 +182,25 @@ export function ImportPreview({
                       <bdi>{course.name}</bdi>
                     </span>
                     <span className="shrink-0 text-sm text-ink-muted">
-                      {STATUS_LABELS[course.status]}
+                      {t.import.status[course.status]}
                     </span>
                   </label>
 
                   {course.status !== 'skipped' && course.candidates.length > 0 ? (
                     <div className="ms-8 mt-2">
-                      <Field label="Several courses have this name. Which one is it?">
+                      <Field label={t.import.whichOne}>
                         {(id) => (
                           <Select
                             id={id}
                             value={choices.numbers[course.key] ?? ''}
                             onChange={(e) => choose('numbers', course.key, e.target.value)}
                           >
-                            <option value="">I don’t know (leaves out its details)</option>
+                            <option value="">{t.import.dontKnow}</option>
                             {course.candidates.map((candidate) => (
                               <option key={candidate.number} value={candidate.number}>
-                                {candidate.number}, {candidate.faculty}
+                                {[candidate.number, candidate.faculty]
+                                  .filter(Boolean)
+                                  .join(t.common.comma)}
                               </option>
                             ))}
                           </Select>
@@ -239,13 +236,13 @@ export function ImportPreview({
 
         <DialogActions>
           <Button variant="ghost" onClick={onCancel}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button
             variant="primary"
             onClick={() => onImport({ choices, ...(targetId === undefined ? {} : { targetId }) })}
           >
-            Import
+            {t.common.import}
           </Button>
         </DialogActions>
       </div>

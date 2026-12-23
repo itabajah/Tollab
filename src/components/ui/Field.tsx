@@ -26,10 +26,10 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
   // caller's className sizes the wrapper (e.g. flex-1); the <select> stays w-full.
   return (
     <div className={cn('relative', className)}>
-      <select {...props} className={cn(controlClasses, 'cursor-pointer appearance-none pr-8')}>
+      <select {...props} className={cn(controlClasses, 'cursor-pointer appearance-none pe-8')}>
         {children}
       </select>
-      <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink-faint" />
+      <ChevronDownIcon className="pointer-events-none absolute top-1/2 end-2.5 size-4 -translate-y-1/2 text-ink-faint" />
     </div>
   )
 }

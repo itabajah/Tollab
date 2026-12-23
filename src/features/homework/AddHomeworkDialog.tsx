@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { VALIDATION_LIMITS, type Course } from '@/domain/model'
 import { parseQuickAdd } from '@/domain/quickAdd'
-import { addDays, formatLongDay, formatYmd, parseYmd } from '@/lib/dates'
+import { addDays, formatYmd, parseYmd } from '@/lib/dates'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
 import { useAppActions } from '@/hooks/session'
@@ -13,6 +13,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Field, Input, TextArea } from '@/components/ui/Field'
 import { MoodleImport } from '@/features/import/MoodleImport'
 import { EmptyNote, TextButton } from '@/components/ui/Section'
+import { t } from '@/lib/i18n'
 
 /** One line of text becomes homework; the buttons below correct what was read from it. */
 export function AddHomeworkDialog({
@@ -39,15 +40,15 @@ export function AddHomeworkDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={moodle ? 'Homework from Moodle' : 'Add homework'}
+      title={moodle ? t.homework.fromMoodle : t.homework.add}
     >
       {moodle ? (
         <MoodleImport onDone={() => onOpenChange(false)} />
       ) : courses.length === 0 ? (
         <>
-          <EmptyNote>Homework belongs to a course. Add the course first.</EmptyNote>
+          <EmptyNote>{t.homework.needsCourse}</EmptyNote>
           <Button variant="primary" className="w-full" onClick={onAddCourse}>
-            Add a course
+            {t.homework.addCourse}
           </Button>
         </>
       ) : (
@@ -66,12 +67,12 @@ export function AddHomeworkDialog({
 function dueChoices(now: Date): Array<{ label: string; date: string }> {
   const untilSunday = 7 - now.getDay()
   return [
-    { label: 'Tomorrow', days: 1 },
-    { label: 'Sunday', days: untilSunday },
-    { label: 'In a week', days: 7 },
-  ]
-    .filter(({ label, days }) => label !== 'Sunday' || (days > 1 && days < 7))
-    .map(({ label, days }) => ({ label, date: formatYmd(addDays(now, days)) }))
+    { label: t.common.tomorrow, days: 1 },
+    ...(untilSunday > 1 && untilSunday < 7
+      ? [{ label: t.dates.weekday(0), days: untilSunday }]
+      : []),
+    { label: t.homework.inAWeek, days: 7 },
+  ].map(({ label, days }) => ({ label, date: formatYmd(addDays(now, days)) }))
 }
 
 function AddHomeworkForm({
@@ -113,14 +114,14 @@ function AddHomeworkForm({
   const title = read.title.trim()
   const due = parseYmd(dueDate)
 
-  const titleError = tried && !title ? 'Write what the homework is' : null
-  const courseError = tried && !course ? 'Pick the course' : null
-  const linkError = link.trim().length > VALIDATION_LIMITS.URL_MAX ? 'This link is too long' : null
+  const titleError = tried && !title ? t.homework.writeTitle : null
+  const courseError = tried && !course ? t.homework.pickCourse : null
+  const linkError = link.trim().length > VALIDATION_LIMITS.URL_MAX ? t.homework.linkTooLong : null
 
   const submit = () => {
     setTried(true)
     if (!title || !course || linkError) return
-    undoable(`Added ${title}`, () => {
+    undoable(t.homework.added(title), () => {
       const id = addHomework(course.id, title, dueDate, dueTime)
       if (id === null) return
       if (notes.trim()) updateHomework(course.id, id, { notes })
@@ -137,7 +138,7 @@ function AddHomeworkForm({
         submit()
       }}
     >
-      <Field label="Type it the way you'd text it" error={titleError}>
+      <Field label={t.homework.typeIt} error={titleError}>
         {(id) => (
           <Input
             id={id}
@@ -147,7 +148,7 @@ function AddHomeworkForm({
             enterKeyHint="done"
             value={text}
             maxLength={VALIDATION_LIMITS.HOMEWORK_TITLE_MAX}
-            placeholder={'גיליון 9 חדו"א יום ראשון 23:59'}
+            placeholder={t.homework.example}
             aria-invalid={titleError ? true : undefined}
             onChange={(e) => setText(e.target.value)}
             className="!py-3 !text-lg"
@@ -164,15 +165,25 @@ function AddHomeworkForm({
         )}
       >
         <p className="text-lg font-bold break-words">
-          {title ? <bdi>{title}</bdi> : 'Nothing written yet'}
+          {title ? <bdi>{title}</bdi> : t.homework.nothingWritten}
         </p>
-        <p>{course ? <bdi>{course.name}</bdi> : unsure ? 'Which course?' : 'No course yet'}</p>
+        <p>
+          {course ? (
+            <bdi>{course.name}</bdi>
+          ) : unsure ? (
+            t.homework.whichCourse
+          ) : (
+            t.homework.noCourse
+          )}
+        </p>
         <p className="font-medium">
-          {due ? `Due ${formatLongDay(due)}${dueTime ? `, ${dueTime}` : ''}` : 'No due date'}
+          {due
+            ? t.homework.dueOn([t.dates.long(due), dueTime].filter(Boolean).join(t.common.comma))
+            : t.homework.noDueDate}
         </p>
       </div>
 
-      <Choices label="Course" error={courseError}>
+      <Choices label={t.homework.course} error={courseError}>
         {courses.map((c) => (
           <Chip key={c.id} selected={c.id === courseId} onClick={() => setPickedCourse(c.id)}>
             <span
@@ -185,7 +196,7 @@ function AddHomeworkForm({
         ))}
       </Choices>
 
-      <Choices label="Due">
+      <Choices label={t.homework.dueLabel}>
         {dueChoices(now).map(({ label, date }) => (
           <Chip
             key={label}
@@ -195,7 +206,7 @@ function AddHomeworkForm({
             {label}
           </Chip>
         ))}
-        <ChipField label="Date">
+        <ChipField label={t.common.date}>
           <input
             type="date"
             value={dueDate}
@@ -203,7 +214,7 @@ function AddHomeworkForm({
             className="bg-transparent outline-none"
           />
         </ChipField>
-        <ChipField label="Time, optional" disabled={!dueDate}>
+        <ChipField label={t.common.timeOptional} disabled={!dueDate}>
           <input
             type="time"
             value={dueTime}
@@ -216,7 +227,7 @@ function AddHomeworkForm({
 
       {more ? (
         <>
-          <Field label="Notes">
+          <Field label={t.common.notes}>
             {(id) => (
               <TextArea
                 id={id}
@@ -227,7 +238,7 @@ function AddHomeworkForm({
               />
             )}
           </Field>
-          <Field label="Link" error={linkError}>
+          <Field label={t.homework.link} error={linkError}>
             {(id) => (
               <Input
                 id={id}
@@ -241,18 +252,18 @@ function AddHomeworkForm({
         </>
       ) : (
         <TextButton className="-my-2 self-start" onClick={() => setMore(true)}>
-          Add notes or a link
+          {t.homework.addNotes}
         </TextButton>
       )}
 
       <TextButton className="-my-2 self-start" onClick={onMoodle}>
-        Import from Moodle
+        {t.homework.importFromMoodle}
       </TextButton>
 
       {/* Stays in reach on a phone, where the choices are taller than the window. */}
       <div className="sticky -bottom-5 z-10 -mx-5 -mb-5 bg-panel px-5 pt-3 pb-5">
         <Button type="submit" variant="primary" size="lg" className="w-full">
-          Add homework
+          {t.homework.add}
         </Button>
       </div>
     </form>

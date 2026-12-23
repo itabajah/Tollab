@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import { collectExams } from '@/domain/examMode'
+import { collectExams, examTitle } from '@/domain/examMode'
 import type { Semester } from '@/domain/model'
 import { semesterStudy } from '@/domain/studyPlan'
 import { formatYmd } from '@/lib/dates'
 import { courseColors } from '@/lib/courseColor'
+import { t } from '@/lib/i18n'
 import { examHref } from '@/lib/route'
 import { useProfilesState, useStudyTimer } from '@/hooks/session'
 import { Button } from '@/components/ui/Button'
@@ -32,18 +33,18 @@ export function StudyToday({ semester, now }: { semester: Semester; now: Date })
   const left = open.reduce((sum, s) => sum + s.hours, 0)
 
   return (
-    <Section title="Study today" note={left > 0 ? `${hoursText(left)} planned` : null}>
+    <Section title={t.study.today} note={left > 0 ? t.study.planned(hoursText(left)) : null}>
       {timer ? <StudyTimerCard timer={timer} exam={exams.get(timer.session.examId)} /> : null}
       <Rows>
         {sessions.map((session) => {
           const exam = exams.get(session.examId)
           if (!exam) return null
-          const name = `${exam.name}${exam.label ? `, ${exam.label}` : ''}`
+          const name = examTitle(exam)
           const href = examHref(exam)
           return (
             <li key={session.id} className="flex min-h-14 items-center gap-3 py-1">
               <Checkbox
-                aria-label={`Studied for ${name}`}
+                aria-label={t.study.studiedFor(name)}
                 checked={session.done}
                 onCheckedChange={(done) => setDone(semester.id, session, done)}
               />
@@ -70,7 +71,8 @@ export function StudyToday({ semester, now }: { semester: Semester; now: Date })
                 <span className="block text-sm text-ink-muted">
                   {exam.label ? (
                     <>
-                      <bdi>{exam.label}</bdi>,{' '}
+                      <bdi>{exam.label}</bdi>
+                      {t.common.comma}
                     </>
                   ) : null}
                   {hoursText(session.hours)}
@@ -78,11 +80,11 @@ export function StudyToday({ semester, now }: { semester: Semester; now: Date })
               </span>
               {session.done || timer ? null : (
                 <Button
-                  aria-label={`Start studying for ${name}`}
+                  aria-label={t.study.startFor(name)}
                   onClick={() => start(semester.id, session)}
                 >
                   <PlayIcon />
-                  Start
+                  {t.study.start}
                 </Button>
               )}
             </li>

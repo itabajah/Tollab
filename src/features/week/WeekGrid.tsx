@@ -9,7 +9,6 @@ import {
   type PositionedSlot,
   type WeekEvent,
 } from '@/domain/calendar'
-import { CLASS_TYPE_NAMES } from '@/domain/classType'
 import { classesHappen } from '@/domain/meetings'
 import type { Semester } from '@/domain/model'
 import { EmptyNote } from '@/components/ui/Section'
@@ -17,14 +16,14 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { isolate } from '@/lib/bidi'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
-import { addDays, daysBetween, weekRangeFor } from '@/lib/dates'
+import { addDays, daysBetween, WEEKDAYS, weekRangeFor } from '@/lib/dates'
+import { t } from '@/lib/i18n'
+import { fill } from '@/lib/i18n/fill'
 import { courseHref, examHref } from '@/lib/route'
-
-const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 /** The semester with only the classes that take place in the week of this Sunday. */
 function inWeek(semester: Semester, sunday: Date): Semester {
-  const happens = DAY_NAMES.map((_, day) => classesHappen(semester, addDays(sunday, day)))
+  const happens = WEEKDAYS.map((day) => classesHappen(semester, addDays(sunday, day)))
   return {
     ...semester,
     courses: semester.courses.map((course) => ({
@@ -92,7 +91,7 @@ export function WeekGrid({
                 isToday ? 'font-bold text-ink' : 'text-ink-muted',
               )}
             >
-              {DAY_NAMES[day]} {addDays(sunday, day).getDate()}
+              {t.dates.weekdayShort(day)} {addDays(sunday, day).getDate()}
             </div>
           )
         })}
@@ -116,7 +115,7 @@ export function WeekGrid({
       ) : null}
 
       {compact && slots.length === 0 ? (
-        <EmptyNote>No classes this week.</EmptyNote>
+        <EmptyNote>{t.week.noClasses}</EmptyNote>
       ) : (
         <div
           className="relative grid"
@@ -176,8 +175,8 @@ function ClassBlock({
   upright: boolean
   lines: number
 }) {
-  const type = slot.type === 'other' ? '' : CLASS_TYPE_NAMES[slot.type]
-  const time = `${slot.start} to ${slot.end}`
+  const type = slot.type === 'other' ? '' : t.classTypes[slot.type]
+  const time = t.dates.range(slot.start, slot.end)
   const outlined = slot.type === 'tutorial'
   const width = 100 / slot.laneCount
   const shared = slot.laneCount > 1
@@ -187,9 +186,9 @@ function ClassBlock({
   return (
     <a
       href={courseHref(slot.courseId)}
-      aria-label={[slot.courseName, type, `${DAY_NAMES[slot.day]} ${time}`, slot.location]
+      aria-label={[slot.courseName, type, t.dates.weekdayTime(slot.day, time), slot.location]
         .filter(Boolean)
-        .join(', ')}
+        .join(t.common.comma)}
       title={[isolate(slot.courseName), type, time, isolate(slot.location)]
         .filter(Boolean)
         .join('\n')}
@@ -245,8 +244,9 @@ function EventChip({ event, narrow }: { event: WeekEvent; narrow: boolean }) {
   const textClass = 'line-clamp-2 min-w-0 flex-1 break-words'
   const text = isExam ? (
     <span className={textClass}>
-      {event.midtermId ? 'Midterm: ' : 'Exam: '}
-      <bdi>{event.courseName}</bdi>
+      {fill(event.midtermId ? t.week.midterm : t.week.exam, {
+        name: <bdi>{event.courseName}</bdi>,
+      })}
     </span>
   ) : (
     // A Hebrew title starts on the right, like the class names below it.

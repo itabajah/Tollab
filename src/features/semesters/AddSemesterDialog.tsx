@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useNow } from '@/hooks/useNow'
-import { generateSemesterOptions } from '@/domain/semester'
+import { generateSemesterOptions, isSemesterCalled, semesterLabel } from '@/domain/semester'
 import { currentSemesterOption } from '@/domain/semesterPhase'
 import { VALIDATION_LIMITS } from '@/domain/model'
 import { Select, Field, Input } from '@/components/ui/Field'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { useToast } from '@/components/ui/Toast'
+import { t } from '@/lib/i18n'
 
 export function AddSemesterDialog({
   open,
@@ -28,28 +29,28 @@ export function AddSemesterDialog({
   const create = () => {
     const name = (choice === 'custom' ? customName : choice).trim()
     if (name.length === 0) {
-      setError('Semester name is required')
+      setError(t.semesters.nameRequired)
       return
     }
     if (name.length > VALIDATION_LIMITS.SEMESTER_NAME_MAX) {
-      setError('Semester name is too long')
+      setError(t.semesters.nameTooLong)
       return
     }
-    if (semesters.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
-      setError('A semester with this name already exists')
+    if (semesters.some((s) => isSemesterCalled(s, name))) {
+      setError(t.semesters.nameExists)
       return
     }
     addSemester(name)
-    toast.success(`Added ${name}`)
+    toast.success(t.semesters.added(semesterLabel(name)))
     setError(null)
     setCustomName('')
     onOpenChange(false)
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Add a semester">
+    <Dialog open={open} onOpenChange={onOpenChange} title={t.semesters.addASemester}>
       <div className="flex flex-col gap-4">
-        <Field label="Semester name" error={error}>
+        <Field label={t.semesters.name} error={error}>
           {(id) => (
             <Select
               id={id}
@@ -61,20 +62,21 @@ export function AddSemesterDialog({
             >
               {options.map((name) => (
                 <option key={name} value={name}>
-                  {name}
+                  {semesterLabel(name)}
                 </option>
               ))}
-              <option value="custom">Custom…</option>
+              <option value="custom">{t.semesters.custom}</option>
             </Select>
           )}
         </Field>
         {choice === 'custom' ? (
-          <Field label="Custom name">
+          <Field label={t.semesters.customName}>
             {(id) => (
               <Input
                 id={id}
+                dir="auto"
                 value={customName}
-                placeholder="e.g. Exchange Semester"
+                placeholder={t.semesters.customExample}
                 onChange={(e) => {
                   setCustomName(e.target.value)
                   setError(null)
@@ -85,10 +87,10 @@ export function AddSemesterDialog({
         ) : null}
         <DialogActions>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onClick={create}>
-            Add semester
+            {t.semesters.add}
           </Button>
         </DialogActions>
       </div>

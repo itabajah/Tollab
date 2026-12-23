@@ -9,16 +9,11 @@ import { Button } from '@/components/ui/Button'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { Field, Input } from '@/components/ui/Field'
 import { Rows } from '@/components/ui/Section'
+import { t } from '@/lib/i18n'
 import { searchCatalog } from '@/services/importers/addFromCatalog'
 import type { CatalogEntry } from '@/services/importers/catalog'
 import { CatalogCourse } from './CatalogCourse'
-import { useCatalog, type CatalogState } from './useCatalog'
-
-const HINTS: Readonly<Record<CatalogState['state'], string>> = {
-  loading: 'Loading the Technion’s course list…',
-  ready: 'Type part of the name, or the course number, to find it in the Technion catalog',
-  missing: 'The Technion’s course list isn’t available for this semester. You can add it by hand.',
-}
+import { useCatalog } from './useCatalog'
 
 /** Finds the course in the Technion catalog, or takes just a name; its page has the rest. */
 export function AddCourseDialog({
@@ -29,7 +24,7 @@ export function AddCourseDialog({
   onOpenChange: (open: boolean) => void
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Add a course">
+    <Dialog open={open} onOpenChange={onOpenChange} title={t.courses.add}>
       <AddCourseForm onDone={() => onOpenChange(false)} />
     </Dialog>
   )
@@ -51,7 +46,7 @@ function AddCourseForm({ onDone }: { onDone: () => void }) {
   )
 
   const add = () => {
-    if (!name.trim()) return setError('Enter the name of the course')
+    if (!name.trim()) return setError(t.courses.enterName)
     const color = nextCourseColor(
       courses.map((c) => c.color),
       settings,
@@ -98,7 +93,7 @@ function AddCourseForm({ onDone }: { onDone: () => void }) {
         add()
       }}
     >
-      <Field label="Course name" hint={HINTS[catalog.state]} error={error}>
+      <Field label={t.courses.name} hint={t.courses.hints[catalog.state]} error={error}>
         {(id) => (
           <Input
             id={id}
@@ -115,7 +110,7 @@ function AddCourseForm({ onDone }: { onDone: () => void }) {
         )}
       </Field>
       {found.length > 0 ? (
-        <section aria-label="From the Technion catalog">
+        <section aria-label={t.courses.fromCatalog}>
           <Rows>
             {found.map((entry) => (
               <li key={entry.number}>
@@ -132,7 +127,7 @@ function AddCourseForm({ onDone }: { onDone: () => void }) {
           </Rows>
         </section>
       ) : null}
-      <Field label="Course number, optional">
+      <Field label={t.courses.numberOptional}>
         {(id) => (
           <Input
             id={id}
@@ -145,10 +140,10 @@ function AddCourseForm({ onDone }: { onDone: () => void }) {
       </Field>
       <DialogActions>
         <Button variant="ghost" onClick={onDone}>
-          Cancel
+          {t.common.cancel}
         </Button>
         <Button type="submit" variant="primary">
-          Add course
+          {t.courses.addCourse}
         </Button>
       </DialogActions>
     </form>

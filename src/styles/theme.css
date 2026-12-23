@@ -165,6 +165,11 @@
   }
 }
 
+/* Which way sideways motion goes: 1 to the right, -1 on a right-to-left page. */
+[dir='rtl'] {
+  --reading: -1;
+}
+
 @layer base {
   body {
     @apply bg-surface text-ink antialiased;
@@ -195,7 +200,7 @@
   height: 8px;
   border-radius: 4px;
   background: linear-gradient(
-    to right,
+    calc(90deg * var(--reading, 1)),
     hsl(0, 45%, 50%),
     hsl(60, 45%, 50%),
     hsl(120, 45%, 50%),
@@ -276,7 +281,7 @@
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateX(100%);
+    transform: translateX(calc(100% * var(--reading, 1)));
   }
   to {
     opacity: 1;
@@ -291,7 +296,7 @@
   }
   to {
     opacity: 0;
-    transform: translateX(60%);
+    transform: translateX(calc(60% * var(--reading, 1)));
   }
 }
 
@@ -347,10 +352,10 @@
    unknown duration is in flight (e.g. a single schedule fetch). */
 @keyframes progress-sweep {
   0% {
-    left: -40%;
+    inset-inline-start: -40%;
   }
   100% {
-    left: 100%;
+    inset-inline-start: 100%;
   }
 }
 

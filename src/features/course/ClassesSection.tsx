@@ -6,15 +6,16 @@ import {
   type Course,
   type ScheduleSlot,
 } from '@/domain/model'
-import { CLASS_TYPE_NAMES, classTypeName } from '@/domain/classType'
+import { classTypeName } from '@/domain/classType'
 import { classRoom, createClass } from '@/domain/course'
-import { WEEKDAY_NAMES } from '@/lib/dates'
+import { WEEKDAYS } from '@/lib/dates'
 import { useAppActions } from '@/hooks/session'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
 import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { AddRow, EmptyNote, Rows, Section } from '@/components/ui/Section'
+import { t } from '@/lib/i18n'
 
 const byTime = (a: ScheduleSlot, b: ScheduleSlot) => a.day - b.day || a.start.localeCompare(b.start)
 
@@ -34,12 +35,12 @@ export function ClassesSection({ course }: { course: Course }) {
   }
 
   return (
-    <Section title="Classes">
-      {course.schedule.length === 0 ? <EmptyNote>No class times yet.</EmptyNote> : null}
+    <Section title={t.course.classes}>
+      {course.schedule.length === 0 ? <EmptyNote>{t.course.noClassTimes}</EmptyNote> : null}
       <Rows>
         {[...course.schedule].sort(byTime).map((slot) => {
           const type = classTypeName(slot)
-          const time = `${WEEKDAY_NAMES[slot.day]!.slice(0, 3)} ${slot.start}`
+          const time = t.dates.weekdayTime(slot.day, slot.start)
           return (
             <li key={slot.id}>
               <FactRow
@@ -48,13 +49,14 @@ export function ClassesSection({ course }: { course: Course }) {
                     {time}
                     {type ? (
                       <>
-                        , <bdi>{slot.type === 'other' ? type : type.toLowerCase()}</bdi>
+                        {t.common.comma}
+                        <bdi>{slot.type === 'other' ? type : type.toLowerCase()}</bdi>
                       </>
                     ) : null}
                   </>
                 }
                 value={classRoom(course, slot)}
-                empty="Add room"
+                empty={t.course.addRoom}
                 open={editing === slot.id}
                 onOpen={() => setEditing(editing === slot.id ? null : slot.id)}
               />
@@ -64,7 +66,7 @@ export function ClassesSection({ course }: { course: Course }) {
                   onSave={save}
                   onClose={() => setEditing(null)}
                   onDelete={() =>
-                    undoable('Class deleted', () =>
+                    undoable(t.course.classDeleted, () =>
                       updateCourse(course.id, (draft) => {
                         draft.schedule = draft.schedule.filter((s) => s.id !== slot.id)
                       }),
@@ -79,7 +81,7 @@ export function ClassesSection({ course }: { course: Course }) {
       {editing === 'new' ? (
         <ClassForm onSave={save} onClose={() => setEditing(null)} />
       ) : (
-        <AddRow onClick={() => setEditing('new')}>Add class</AddRow>
+        <AddRow onClick={() => setEditing('new')}>{t.course.addClass}</AddRow>
       )}
     </Section>
   )
@@ -108,9 +110,9 @@ function ClassForm({
   const overnight = slot !== undefined && slot.end < slot.start
 
   const save = () => {
-    if (!start || !end) return setError('Enter when it starts and ends')
+    if (!start || !end) return setError(t.course.enterTimes)
     if (end === start || (end < start && !overnight)) {
-      return setError('The end has to be after the start')
+      return setError(t.common.endBeforeStart)
     }
     onSave(
       createClass({
@@ -135,41 +137,41 @@ function ClassForm({
       }}
     >
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Type">
+        <Field label={t.course.type}>
           {(id) => (
             <Select id={id} value={type} onChange={(e) => setType(e.target.value as ClassType)}>
               {CLASS_TYPES.map((value) => (
                 <option key={value} value={value}>
-                  {CLASS_TYPE_NAMES[value]}
+                  {t.classTypes[value]}
                 </option>
               ))}
             </Select>
           )}
         </Field>
-        <Field label="Day">
+        <Field label={t.course.day}>
           {(id) => (
             <Select id={id} value={day} onChange={(e) => setDay(Number(e.target.value))}>
-              {WEEKDAY_NAMES.map((name, value) => (
-                <option key={name} value={value}>
-                  {name}
+              {WEEKDAYS.map((value) => (
+                <option key={value} value={value}>
+                  {t.dates.weekday(value)}
                 </option>
               ))}
             </Select>
           )}
         </Field>
-        <Field label="Starts">
+        <Field label={t.course.starts}>
           {(id) => (
             <Input id={id} type="time" value={start} onChange={(e) => setStart(e.target.value)} />
           )}
         </Field>
-        <Field label="Ends">
+        <Field label={t.course.ends}>
           {(id) => (
             <Input id={id} type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
           )}
         </Field>
       </div>
       {type === 'other' ? (
-        <Field label="What it is">
+        <Field label={t.course.whatItIs}>
           {(id) => (
             <Input
               id={id}
@@ -181,7 +183,7 @@ function ClassForm({
           )}
         </Field>
       ) : null}
-      <Field label="Room">
+      <Field label={t.course.room}>
         {(id) => (
           <Input
             id={id}
@@ -192,7 +194,7 @@ function ClassForm({
           />
         )}
       </Field>
-      <Field label="Taught by">
+      <Field label={t.course.taughtBy}>
         {(id) => (
           <Input
             id={id}
@@ -210,14 +212,14 @@ function ClassForm({
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary">
-          {slot ? 'Save' : 'Add class'}
+          {slot ? t.common.save : t.course.addClass}
         </Button>
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {t.common.cancel}
         </Button>
         {onDelete ? (
           <Button variant="danger" className="ms-auto" onClick={onDelete}>
-            Delete
+            {t.common.delete}
           </Button>
         ) : null}
       </div>

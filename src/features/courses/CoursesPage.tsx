@@ -4,8 +4,9 @@ import { classRoom, courseProgress } from '@/domain/course'
 import { isOverdue } from '@/domain/homework'
 import { courseMeeting } from '@/domain/meetings'
 import { unwatched, upcomingExams } from '@/domain/today'
-import { daysBetween, WEEKDAY_NAMES } from '@/lib/dates'
+import { daysBetween } from '@/lib/dates'
 import { courseColors } from '@/lib/courseColor'
+import { t } from '@/lib/i18n'
 import { courseHref, routeHref } from '@/lib/route'
 import { useAppActions } from '@/hooks/session'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
@@ -34,14 +35,14 @@ export function CoursesPage() {
 
   return (
     <Page>
-      <PageHeader title="Courses">
+      <PageHeader title={t.courses.title}>
         {courses.length > 1 ? (
           <Button variant="ghost" aria-pressed={ordering} onClick={() => setOrdering((o) => !o)}>
-            {ordering ? 'Done' : 'Change order'}
+            {ordering ? t.common.done : t.courses.changeOrder}
           </Button>
         ) : null}
         {wide ? null : (
-          <IconButton variant="ghost" aria-label="Settings" onClick={() => openSettings()}>
+          <IconButton variant="ghost" aria-label={t.common.settings} onClick={() => openSettings()}>
             <GearIcon width={22} height={22} />
           </IconButton>
         )}
@@ -59,7 +60,7 @@ export function CoursesPage() {
               <span className="flex flex-col">
                 <IconButton
                   variant="ghost"
-                  aria-label={`Move ${course.name} up`}
+                  aria-label={t.courses.moveUp(course.name)}
                   disabled={i === 0}
                   onClick={() => moveCourse(course.id, -1)}
                 >
@@ -67,7 +68,7 @@ export function CoursesPage() {
                 </IconButton>
                 <IconButton
                   variant="ghost"
-                  aria-label={`Move ${course.name} down`}
+                  aria-label={t.courses.moveDown(course.name)}
                   disabled={i === courses.length - 1}
                   onClick={() => moveCourse(course.id, 1)}
                 >
@@ -81,10 +82,10 @@ export function CoursesPage() {
       {courses.length > 0 ? (
         <div className="mt-2.5 grid grid-cols-2 gap-2.5">
           <button type="button" onClick={openAddCourse} className={addClass}>
-            Add a course
+            {t.courses.add}
           </button>
           <a href={routeHref({ screen: 'import' })} className={addClass}>
-            Import
+            {t.common.import}
           </a>
         </div>
       ) : null}
@@ -104,14 +105,18 @@ function CourseCard({ course, semester, now }: { course: Course; semester: Semes
   const late = open.filter((hw) => isOverdue(hw, now)).length
   const toWatch = unwatched(course)
   const work = [
-    late > 0 ? `${late} late` : '',
-    open.length > late ? `${open.length - late} to do` : '',
-    toWatch > 0 ? `${toWatch} to watch` : '',
+    late > 0 ? t.courses.late(late) : '',
+    open.length > late ? t.courses.toDo(open.length - late) : '',
+    toWatch > 0 ? t.courses.toWatch(toWatch) : '',
   ].filter(Boolean)
   const progress = courseProgress(course)
   const days = next ? daysBetween(now, next.meeting.start) : 0
   const day =
-    days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : WEEKDAY_NAMES[next!.meeting.start.getDay()]
+    days === 0
+      ? t.common.today
+      : days === 1
+        ? t.common.tomorrow
+        : t.dates.weekday(next!.meeting.start.getDay())
   const room = next ? classRoom(course, next.meeting.slot) : ''
 
   return (
@@ -126,11 +131,12 @@ function CourseCard({ course, semester, now }: { course: Course; semester: Semes
       {next ? (
         <span>
           {next.live
-            ? `In class until ${next.meeting.slot.end}`
+            ? t.course.inClassUntil(next.meeting.slot.end)
             : `${day} ${next.meeting.slot.start}`}
           {room ? (
             <>
-              , <bdi>{room}</bdi>
+              {t.common.comma}
+              <bdi>{room}</bdi>
             </>
           ) : null}
         </span>
@@ -145,11 +151,10 @@ function CourseCard({ course, semester, now }: { course: Course; semester: Semes
         </span>
       ) : null}
       <span className="mt-auto flex flex-wrap justify-between gap-x-3">
-        <span className="font-semibold">{work.join(', ') || 'Nothing open'}</span>
+        <span className="font-semibold">{work.join(t.common.comma) || t.courses.nothingOpen}</span>
         {exam ? (
           <span className="shrink-0">
-            {exam.exam.kind === 'midterm' ? 'Midterm' : 'Exam'}{' '}
-            {exam.days === 0 ? 'today' : exam.days === 1 ? 'tomorrow' : `in ${exam.days} days`}
+            {t.exam.inDays(exam.exam.kind === 'midterm' ? 'midterm' : 'exam', exam.days)}
           </span>
         ) : null}
       </span>

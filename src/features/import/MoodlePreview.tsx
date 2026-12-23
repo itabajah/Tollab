@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Homework, Semester } from '@/domain/model'
+import { semesterLabel } from '@/domain/semester'
 import { formatClock, formatDay, formatYmd } from '@/lib/dates'
 import { isolate } from '@/lib/bidi'
 import { cn } from '@/lib/cn'
@@ -9,6 +10,8 @@ import { Checkbox } from '@/components/ui/Checkbox'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Field'
 import { TextButton } from '@/components/ui/Section'
+import { t } from '@/lib/i18n'
+import { fill } from '@/lib/i18n/fill'
 import {
   applyMoodle,
   type MoodleChoices,
@@ -18,37 +21,21 @@ import {
 import type { MoodleCalendar } from '@/services/importers/moodle'
 
 const dueText = ({ dueDate, dueTime }: Pick<Homework, 'dueDate' | 'dueTime'>) =>
-  dueDate ? `${formatDay(dueDate)}${dueTime ? `, ${dueTime}` : ''}` : 'no date'
+  dueDate ? [formatDay(dueDate), dueTime].filter(Boolean).join(t.common.comma) : t.moodle.noDate
 
 function Explanation({ item }: { item: MoodleReportItem }) {
   const { event, status, homework } = item
+  const due = dueText(event)
   if (status === 'moved' && homework) {
-    return (
-      <>
-        Moodle moved it from {dueText(homework)} to {dueText(event)}
-        {item.edited ? '. You had set your own date; tick to replace it' : ''}
-      </>
-    )
+    const before = dueText(homework)
+    return item.edited ? t.moodle.movedOwn(before, due) : t.moodle.movedFrom(before, due)
   }
-  const note =
-    status === 'typed' && homework ? (
-      <>
-        . You already have “<bdi>{homework.title}</bdi>”, due {dueText(homework)}; tick to add this
-        too
-      </>
-    ) : status === 'leftOut' ? (
-      '. Deleted or left out before'
-    ) : item.past ? (
-      '. Already past'
-    ) : event.isDeadline ? null : (
-      '. May not be homework'
-    )
-  return (
-    <>
-      Due {dueText(event)}
-      {note}
-    </>
-  )
+  if (status === 'typed' && homework) {
+    return fill(t.moodle.dueTyped(due, dueText(homework)), { title: <bdi>{homework.title}</bdi> })
+  }
+  if (status === 'leftOut') return t.moodle.dueLeftOut(due)
+  if (item.past) return t.moodle.duePast(due)
+  return event.isDeadline ? t.moodle.due(due) : t.moodle.dueDoubtful(due)
 }
 
 /** Not in Tollab, and nothing says that it is homework. */
@@ -56,8 +43,8 @@ const isDoubtful = ({ event, status }: MoodleReportItem) =>
   !event.isDeadline && (status === 'new' || status === 'leftOut')
 
 const buttonText = ({ added, moved }: MoodleResult) => {
-  if (added > 0) return moved > 0 ? `Add ${added} and move ${moved}` : `Add ${added}`
-  return moved > 0 ? `Move ${moved}` : 'Done'
+  if (added > 0) return moved > 0 ? t.moodle.addAndMove(added, moved) : t.moodle.addN(added)
+  return moved > 0 ? t.moodle.moveN(moved) : t.common.done
 }
 
 /** Shows the homework in a Moodle file, and lets the user pick what to add. */
@@ -88,19 +75,20 @@ export function MoodlePreview({
   )
 
   const { openings, meetings } = calendar
-  const leftOut = [
-    openings > 0 ? (openings === 1 ? '1 opening time' : `${openings} opening times`) : '',
-    meetings > 0 ? `${meetings} repeating meetings` : '',
-  ]
-    .filter(Boolean)
-    .join(' and ')
+  const leftOut =
+    openings > 0 && meetings > 0
+      ? t.moodle.and(t.moodle.openings(openings), t.moodle.meetings(meetings))
+      : openings > 0
+        ? t.moodle.openings(openings)
+        : meetings > 0
+          ? t.moodle.meetings(meetings)
+          : ''
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onCancel()} title="Homework from Moodle" wide>
+    <Dialog open onOpenChange={(open) => !open && onCancel()} title={t.moodle.title} wide>
       <div className="flex flex-col gap-6">
         <p className="text-body text-ink-muted">
-          Pick what goes into <bdi>{semester.name}</bdi>. Homework you already have keeps its ticks,
-          notes and changes.
+          {fill(t.moodle.pick, { semester: <bdi>{semesterLabel(semester.name)}</bdi> })}
         </p>
         {result.groups.map(({ category, courseId, items }) => {
           const same = items.filter((item) => item.status === 'same').length
@@ -137,24 +125,20 @@ export function MoodlePreview({
             </li>
           )
           return (
-            <section key={category} aria-label={course?.name ?? (category || 'Other events')}>
+            <section key={category} aria-label={course?.name ?? (category || t.moodle.otherEvents)}>
               <h3 className="text-lg font-semibold break-words text-ink">
-                <bdi>{course?.name ?? (category || 'Other events')}</bdi>
+                <bdi>{course?.name ?? (category || t.moodle.otherEvents)}</bdi>
               </h3>
               {course && !correcting.includes(category) && !(category in choices.courses) ? (
                 <TextButton
                   className="!min-h-8 text-ink-muted"
                   onClick={() => setCorrecting((c) => [...c, category])}
                 >
-                  Wrong course?
+                  {t.moodle.wrongCourse}
                 </TextButton>
               ) : (
                 <Field
-                  label={
-                    category
-                      ? `Course for ${isolate(category)} in Moodle`
-                      : 'Course for events without one'
-                  }
+                  label={category ? t.moodle.courseFor(isolate(category)) : t.moodle.courseForRest}
                 >
                   {(id) => (
                     <Select
@@ -167,7 +151,7 @@ export function MoodlePreview({
                         }))
                       }
                     >
-                      <option value="">Leave out</option>
+                      <option value="">{t.moodle.leaveOut}</option>
                       {semester.courses.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
@@ -186,21 +170,19 @@ export function MoodlePreview({
                   className="text-ink-muted"
                   onClick={() => setShown((s) => [...s, category])}
                 >
-                  Show {doubtful.length === 1 ? '1 other event' : `${doubtful.length} other events`}
+                  {t.moodle.showOther(doubtful.length)}
                 </TextButton>
               ) : null}
               {same > 0 ? (
-                <p className="mt-2 text-sm text-ink-muted">
-                  {same === 1 ? '1 is' : `${same} are`} already in Tollab, with nothing to change.
-                </p>
+                <p className="mt-2 text-sm text-ink-muted">{t.moodle.same(same)}</p>
               ) : null}
             </section>
           )
         })}
-        {leftOut ? <p className="text-sm text-ink-muted">Not listed: {leftOut}.</p> : null}
+        {leftOut ? <p className="text-sm text-ink-muted">{t.moodle.notListed(leftOut)}</p> : null}
         <DialogActions>
           <Button variant="ghost" onClick={onCancel}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onClick={() => onImport(choices)}>
             {buttonText(result)}

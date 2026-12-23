@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n'
 import { fetchViaProxies } from './corsProxy'
 import { extractPlaylistId, parseYouTubePlaylistHtml } from './youtube'
 import { extractPanoptoInfo, parsePanoptoHtml } from './panopto'
@@ -112,7 +113,7 @@ export async function runYoutubeImport(
 ): Promise<RecordingImportResult> {
   const playlistId = extractPlaylistId(url)
   if (!playlistId) {
-    throw new RecordingImportError('That does not look like a YouTube playlist link.')
+    throw new RecordingImportError(t.recordings.bulk.notYouTube)
   }
   const html = await fetchViaProxies(
     `https://www.youtube.com/playlist?list=${playlistId}`,
@@ -120,7 +121,7 @@ export async function runYoutubeImport(
   )
   const { videos, truncated } = parseYouTubePlaylistHtml(html)
   if (videos.length === 0) {
-    throw new RecordingImportError('No videos found in that playlist.')
+    throw new RecordingImportError(t.recordings.bulk.noVideos)
   }
   return {
     recordings: videos.map((video) => ({ name: video.title, videoLink: video.url })),
@@ -135,15 +136,12 @@ export async function runPanoptoImport(
 ): Promise<RecordingImportResult> {
   const info = extractPanoptoInfo(url)
   if (!info) {
-    throw new RecordingImportError('That does not look like a Panopto link.')
+    throw new RecordingImportError(t.recordings.bulk.notPanopto)
   }
   const html = await fetchViaProxies(url, proxyOptions(options, looksLikePanopto))
   const videos = parsePanoptoHtml(html, info.baseDomain)
   if (videos.length === 0) {
-    throw new RecordingImportError(
-      "No recordings found. Panopto only lists a folder's videos when it's publicly viewable — " +
-        "folders that require signing in can't be imported by link.",
-    )
+    throw new RecordingImportError(t.recordings.bulk.noRecordings)
   }
   return {
     recordings: videos.map((video) => ({ name: video.title, videoLink: video.url })),

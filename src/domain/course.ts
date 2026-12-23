@@ -11,6 +11,8 @@ import {
 } from './model'
 import { newId } from './ids'
 import { courseColorFromHue } from './colors'
+import { tabLabel } from './recordings'
+import { t } from '@/lib/i18n'
 
 /** The editable fields collected by the course form. Exam times and class details may be left out. */
 export interface CourseInput {
@@ -103,13 +105,13 @@ export function courseProgress(course: Pick<Course, 'homework' | 'recordings'>):
   return [
     {
       id: 'homework',
-      name: 'Homework',
+      name: t.homework.title,
       done: course.homework.filter((hw) => hw.completed).length,
       total: course.homework.length,
     },
     ...course.recordings.tabs.map((tab) => ({
       id: `recordings-${tab.id}`,
-      name: tab.name,
+      name: tabLabel(tab),
       done: tab.items.filter((item) => item.watched).length,
       total: tab.items.length,
     })),

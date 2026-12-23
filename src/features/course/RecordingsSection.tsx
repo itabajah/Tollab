@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { VALIDATION_LIMITS, type Course, type RecordingSort } from '@/domain/model'
-import { canDeleteTab, canRenameTab, sortRecordings } from '@/domain/recordings'
+import { canDeleteTab, canRenameTab, sortRecordings, tabLabel } from '@/domain/recordings'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useHighlight } from '@/hooks/useHighlight'
 import { useUndoable } from '@/hooks/useUndoable'
@@ -11,22 +11,23 @@ import { AddRow, EmptyNote, Rows, Section, TextButton } from '@/components/ui/Se
 import { OptionGroup, OptionItem, OptionsMenu } from '@/components/ui/OptionsMenu'
 import { BulkImportDialog } from '@/features/recordings/BulkImportDialog'
 import { cn } from '@/lib/cn'
+import { t } from '@/lib/i18n'
 import { RecordingRow } from './RecordingRow'
 
-const SORTS: ReadonlyArray<{ value: RecordingSort; label: string }> = [
-  { value: 'default', label: 'By number' },
-  { value: 'name_asc', label: 'Name, A to Z' },
-  { value: 'name_desc', label: 'Name, Z to A' },
-  { value: 'unwatched_first', label: 'Not watched first' },
-  { value: 'watched_first', label: 'Watched first' },
-  { value: 'manual', label: 'My own order' },
+const SORTS: readonly RecordingSort[] = [
+  'default',
+  'name_asc',
+  'name_desc',
+  'unwatched_first',
+  'watched_first',
+  'manual',
 ]
 
 const validateGroupName = (name: string) =>
   !name.trim()
-    ? 'Enter a name'
+    ? t.common.enterName
     : name.trim().length > VALIDATION_LIMITS.RECORDING_TAB_NAME_MAX
-      ? `Use up to ${VALIDATION_LIMITS.RECORDING_TAB_NAME_MAX} characters`
+      ? t.recordings.nameTooLong(VALIDATION_LIMITS.RECORDING_TAB_NAME_MAX)
       : null
 
 export function RecordingsSection({ course, focused }: { course: Course; focused: boolean }) {
@@ -41,28 +42,29 @@ export function RecordingsSection({ course, focused }: { course: Course; focused
   useHighlight(ref, focused)
 
   const { tabs } = course.recordings
-  const tab = tabs.find((t) => t.id === selected) ?? tabs[0]
+  const tab = tabs.find(({ id }) => id === selected) ?? tabs[0]
   if (!tab) return null
+  const group = tabLabel(tab)
 
   const sort = course.recordingsSort[tab.id] ?? 'default'
   const sorted = sortRecordings(tab.items, sort)
   const visible = showWatched ? sorted : sorted.filter((item) => !item.watched)
   const watched = tab.items.filter((item) => item.watched).length
-  const toWatch = tabs.reduce((n, t) => n + t.items.filter((i) => !i.watched).length, 0)
+  const toWatch = tabs.reduce((n, { items }) => n + items.filter((i) => !i.watched).length, 0)
 
   const addGroup = async () => {
     const name = await prompt({
-      title: 'Add a group',
-      label: 'Name',
-      saveLabel: 'Add group',
+      title: t.recordings.addGroupTitle,
+      label: t.common.name,
+      saveLabel: t.recordings.addGroup,
       validate: validateGroupName,
     })
     if (name !== null) setSelected(actions.addRecordingTab(course.id, name))
   }
   const renameGroup = async () => {
     const name = await prompt({
-      title: 'Rename group',
-      label: 'Name',
+      title: t.recordings.renameGroup,
+      label: t.common.name,
       initialValue: tab.name,
       validate: validateGroupName,
     })
@@ -72,71 +74,73 @@ export function RecordingsSection({ course, focused }: { course: Course; focused
   return (
     <div ref={ref} className="rounded-control">
       <Section
-        title="Recordings"
-        note={toWatch > 0 ? `${toWatch} to watch` : null}
+        title={t.recordings.title}
+        note={toWatch > 0 ? t.recordings.toWatch(toWatch) : null}
         action={
-          <OptionsMenu label="Recording options">
+          <OptionsMenu label={t.recordings.options}>
             <OptionGroup
-              label="Order"
+              label={t.recordings.order}
               value={sort}
-              options={SORTS}
+              options={SORTS.map((value) => ({ value, label: t.recordings.sorts[value] }))}
               onChange={(next) => actions.setRecordingSort(course.id, tab.id, next)}
             />
-            <OptionItem onSelect={() => setBulkOpen(true)}>Import a playlist or folder</OptionItem>
-            <OptionItem onSelect={() => void addGroup()}>Add a group</OptionItem>
+            <OptionItem onSelect={() => setBulkOpen(true)}>{t.recordings.importList}</OptionItem>
+            <OptionItem onSelect={() => void addGroup()}>{t.recordings.addGroupTitle}</OptionItem>
             {canRenameTab(tab.id) ? (
-              <OptionItem onSelect={() => void renameGroup()}>Rename {tab.name}</OptionItem>
+              <OptionItem onSelect={() => void renameGroup()}>
+                {t.recordings.rename(group)}
+              </OptionItem>
             ) : null}
             <OptionItem
               disabled={tab.items.length === 0}
               onSelect={() =>
-                undoable(`Removed all of ${tab.name}`, () =>
+                undoable(t.recordings.removedAll(group), () =>
                   actions.clearRecordingTab(course.id, tab.id),
                 )
               }
             >
-              Remove all of {tab.name}
+              {t.recordings.removeAll(group)}
             </OptionItem>
             {canDeleteTab(tab.id) ? (
               <OptionItem
                 onSelect={() =>
-                  undoable(`Deleted ${tab.name}`, () =>
+                  undoable(t.common.deleted(group), () =>
                     actions.deleteRecordingTab(course.id, tab.id),
                   )
                 }
               >
-                Delete {tab.name}
+                {t.recordings.delete(group)}
               </OptionItem>
             ) : null}
           </OptionsMenu>
         }
       >
-        <div role="group" aria-label="Recording groups" className="flex flex-wrap gap-2 py-1">
-          {tabs.map((t) => (
+        <div role="group" aria-label={t.recordings.groups} className="flex flex-wrap gap-2 py-1">
+          {tabs.map((each) => (
             <button
-              key={t.id}
+              key={each.id}
               type="button"
-              aria-pressed={t.id === tab.id}
-              onClick={() => setSelected(t.id)}
+              aria-pressed={each.id === tab.id}
+              onClick={() => setSelected(each.id)}
               className={cn(
                 'min-h-10 rounded-full border px-4 text-sm font-medium transition-colors',
-                t.id === tab.id
+                each.id === tab.id
                   ? 'border-accent bg-accent text-on-accent'
                   : 'border-line-strong text-ink hover:bg-inset',
               )}
             >
-              <bdi>{t.name}</bdi>
-              {t.items.length > 0 ? (
-                <span className="ms-1.5 font-normal opacity-75">{t.items.length}</span>
+              <bdi>{tabLabel(each)}</bdi>
+              {each.items.length > 0 ? (
+                <span className="ms-1.5 font-normal opacity-75">{each.items.length}</span>
               ) : null}
             </button>
           ))}
         </div>
 
         {tab.items.length === 0 ? (
-          <EmptyNote>No recordings here yet.</EmptyNote>
+          <EmptyNote>{t.recordings.none}</EmptyNote>
         ) : visible.length === 0 ? (
-          <EmptyNote>You watched them all.</EmptyNote>
+          <EmptyNote>{t.recordings.allWatched}</EmptyNote>
         ) : null}
         <Rows>
           {visible.map((item) => (
@@ -157,7 +161,7 @@ export function RecordingsSection({ course, focused }: { course: Course; focused
           <TextButton
             onClick={() => actions.updateSettings({ showWatchedRecordings: !showWatched })}
           >
-            {showWatched ? 'Hide watched' : `Show ${watched} watched`}
+            {showWatched ? t.recordings.hideWatched : t.recordings.showWatched(watched)}
           </TextButton>
         ) : null}
         {adding ? (
@@ -166,7 +170,7 @@ export function RecordingsSection({ course, focused }: { course: Course; focused
             onClose={() => setAdding(false)}
           />
         ) : (
-          <AddRow onClick={() => setAdding(true)}>Add recording</AddRow>
+          <AddRow onClick={() => setAdding(true)}>{t.recordings.add}</AddRow>
         )}
       </Section>
       <BulkImportDialog
@@ -174,7 +178,7 @@ export function RecordingsSection({ course, focused }: { course: Course; focused
         onOpenChange={setBulkOpen}
         courseId={course.id}
         tabId={tab.id}
-        tabName={tab.name}
+        tabName={group}
       />
     </div>
   )
@@ -200,9 +204,9 @@ function AddRecordingForm({
       }}
     >
       <Field
-        label="Video link"
-        hint="From YouTube, Panopto or anywhere else"
-        error={tooLong ? 'This link is too long to save' : null}
+        label={t.recordings.videoLink}
+        hint={t.recordings.linkHint}
+        error={tooLong ? t.common.linkTooLong : null}
       >
         {(id) => (
           <Input
@@ -217,10 +221,10 @@ function AddRecordingForm({
       </Field>
       <div className="flex gap-2">
         <Button type="submit" variant="primary" disabled={!link.trim()}>
-          Add recording
+          {t.recordings.add}
         </Button>
         <Button variant="ghost" onClick={onClose}>
-          Close
+          {t.common.close}
         </Button>
       </div>
     </form>

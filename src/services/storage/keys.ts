@@ -9,6 +9,8 @@ export const STORAGE_KEYS = {
   STUDY_TIMER: 'tollab:v3:study-timer',
   /** 'small' while the side menu is shrunk (device-local). */
   SIDE_MENU: 'tollab:v3:side-menu',
+  /** The language of the interface (device-local). */
+  LANGUAGE: 'tollab:v3:language',
   /** Safety copies of saved data that couldn't be read (device-local). */
   UNREADABLE: 'tollab:v3:unreadable',
   /** The account the profiles in this browser belong to. */

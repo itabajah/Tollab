@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { showDirection } from '@/features/app/showDirection'
 import '@fontsource/pacifico/index.css'
 import '@fontsource-variable/rubik/index.css'
 import '@/styles/theme.css'
@@ -27,6 +28,7 @@ const problems = createProblemReporter(async (uid, problem) => cloud?.sendProble
 
 const session = createSession({
   storage,
+  deviceLanguages: navigator.languages,
   onDirty: () => syncController?.notifyLocalChange(),
   onSaveError: (error) => {
     console.error('[Tollab] Failed to save data', error)
@@ -80,6 +82,10 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('storage', (event) => {
   if (event.key === null || event.key.startsWith('tollab:v3:')) session.syncFromOtherTab()
 })
+
+// The other languages load on demand. Waiting keeps the page from starting in English.
+await session.language.getState().open()
+showDirection(session.language.getState().language)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { formatClock, formatYmd } from '@/lib/dates'
 import { useNow } from '@/hooks/useNow'
+import { t } from '@/lib/i18n'
 import {
   applyMoodle,
   type MoodleChoices,
@@ -15,14 +16,12 @@ import {
 import type { MoodleCalendar } from '@/services/importers/moodle'
 import { MoodlePreview } from './MoodlePreview'
 
-const howMany = (n: number) => (n === 1 ? '1 piece of homework' : `${n} pieces of homework`)
-
 function summarize({ added, moved }: MoodleResult): string {
   const parts = [
-    added > 0 ? `added ${howMany(added)}` : '',
-    moved > 0 ? `moved ${moved === 1 ? '1 due date' : `${moved} due dates`}` : '',
+    added > 0 ? t.moodle.added(added) : '',
+    moved > 0 ? t.moodle.moved(moved) : '',
   ].filter(Boolean)
-  return parts.length > 0 ? `From Moodle: ${parts.join(', ')}` : ''
+  return parts.length > 0 ? t.moodle.summary(parts.join(t.common.comma)) : ''
 }
 
 /** Opens the calendar file Moodle exports and adds its deadlines as homework. */
@@ -30,11 +29,7 @@ export function MoodleImport({ onDone }: { onDone: () => void }) {
   const semester = useSemester()
   if (!semester) return null
   if (semester.courses.length === 0) {
-    return (
-      <p className="text-sm text-ink-muted">
-        Homework belongs to a course. Add your courses first, then open your Moodle calendar here.
-      </p>
-    )
+    return <p className="text-sm text-ink-muted">{t.moodle.needsCourses}</p>
   }
   return <MoodleFile key={semester.id} semester={semester} onDone={onDone} />
 }
@@ -54,12 +49,10 @@ function MoodleFile({ semester, onDone }: { semester: Semester; onDone: () => vo
       const { readMoodleCalendar } = await import('@/services/importers/moodle')
       const read = readMoodleCalendar(await file.text())
       if (read.events.length > 0) setCalendar(read)
-      else setStatus('There are no deadlines in this file. Nothing was changed.')
+      else setStatus(t.moodle.noDeadlines)
     } catch (e) {
       setStatus(
-        e instanceof Error && e.name === 'ImportReadError'
-          ? e.message
-          : 'Could not read this file.',
+        e instanceof Error && e.name === 'ImportReadError' ? e.message : t.import.fileFailed,
       )
     }
   }
@@ -82,7 +75,7 @@ function MoodleFile({ semester, onDone }: { semester: Semester; onDone: () => vo
     if (summary) undoable(summary, edit)
     else {
       edit()
-      toast.success('No homework was added or moved')
+      toast.success(t.moodle.nothing)
     }
     setCalendar(null)
     onDone()
@@ -90,20 +83,15 @@ function MoodleFile({ semester, onDone }: { semester: Semester; onDone: () => vo
 
   return (
     <div>
-      <p className="mb-2 text-sm text-ink-muted">
-        In Moodle, open Calendar, choose Export calendar, pick all events and the longest time
-        range, and press Export. Then open the downloaded file here. You see what is in it before
-        anything is saved. Moodle leaves out older homework, and you can repeat this whenever Moodle
-        has something new.
-      </p>
+      <p className="mb-2 text-sm text-ink-muted">{t.moodle.howTo}</p>
       <Button variant="secondary" onClick={() => fileInput.current?.click()}>
-        Open Moodle file
+        {t.moodle.open}
       </Button>
       <input
         ref={fileInput}
         type="file"
         accept=".ics,text/calendar"
-        aria-label="Moodle calendar file"
+        aria-label={t.moodle.file}
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0]

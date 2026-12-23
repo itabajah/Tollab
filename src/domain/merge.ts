@@ -1,4 +1,5 @@
 import { clampText, SUPPORTED_DATA_VERSION, VALIDATION_LIMITS, type AppData } from '@/domain/model'
+import { t } from '@/lib/i18n'
 import { restoreDetails } from './restoreDetails'
 import { compareIso, mergeAppData, sameContent } from './merge3'
 
@@ -22,6 +23,10 @@ export interface CloudPayload {
 
 /** The name given to a profile the app creates by itself. */
 export const DEFAULT_PROFILE_NAME = 'Default Profile'
+
+/** What to call a profile on screen. The first one is saved with an English name. */
+export const profileLabel = (name: string) =>
+  name === DEFAULT_PROFILE_NAME ? t.profile.default : name
 
 /**
  * A profile the app created by itself and nobody has used yet. Every fresh

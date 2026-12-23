@@ -9,6 +9,7 @@ import { newId } from '@/domain/ids'
 import { DEFAULT_PROFILE_NAME } from '@/domain/merge'
 import { mergeAppData, sameContent } from '@/domain/merge3'
 import { deepEqual } from '@/lib/deepEqual'
+import { t } from '@/lib/i18n'
 import {
   loadActiveProfileId,
   loadProfileData,
@@ -25,6 +26,8 @@ import {
 } from '@/services/storage/localStore'
 import { loadSyncOwner } from '@/services/storage/accounts'
 import { profileKey } from '@/services/storage/keys'
+import { openingLanguage } from '@/services/storage/language'
+import { createLanguageStore, type LanguageStore } from './languageStore'
 import { createSideMenuStore, type SideMenuStore } from './sideMenuStore'
 import { createStudyTimerStore, type StudyTimerStore } from './studyTimerStore'
 import { loadSelectedSemester, saveSelectedSemester } from '@/services/storage/selectedSemester'
@@ -48,6 +51,8 @@ export interface SessionOptions {
   storage: StorageLike
   now?: () => Date
   saveDebounceMs?: number
+  /** The browser's languages, best first. A first visit opens in one of them. */
+  deviceLanguages?: readonly string[]
   /** Fired synchronously on every local data change (the sync engine listens). */
   onDirty?: () => void
   onSaveError?: (error: unknown) => void
@@ -108,6 +113,8 @@ export interface Session {
   undoable: (edit: () => void) => () => boolean
   /** The study session being timed on this device. */
   studyTimer: StudyTimerStore
+  /** The language of the interface on this device. */
+  language: LanguageStore
   /** Whether the side menu is shrunk on this device. */
   sideMenu: SideMenuStore
   /** Safety copies of saved data that could not be read, for the user to download. */
@@ -136,6 +143,12 @@ export function createSession(options: SessionOptions): Session {
       return undefined
     }
   }
+
+  // Before the first profile is created, which is how a first visit is told apart.
+  const language = createLanguageStore(
+    storage,
+    openingLanguage(storage, options.deviceLanguages ?? []),
+  )
 
   // --- bootstrap ------------------------------------------------------------
   /** Without its base, the next sync restores from the cloud instead of deleting there. */
@@ -311,12 +324,12 @@ export function createSession(options: SessionOptions): Session {
   // --- profile operations ---------------------------------------------------
   const validateProfileName = (name: string, excludeId?: string): string | null => {
     const trimmed = name.trim()
-    if (trimmed.length === 0) return 'Profile name is required'
-    if (trimmed.length > VALIDATION_LIMITS.PROFILE_NAME_MAX) return 'Profile name is too long'
+    if (trimmed.length === 0) return t.profile.nameRequired
+    if (trimmed.length > VALIDATION_LIMITS.PROFILE_NAME_MAX) return t.profile.nameTooLong
     const taken = profilesStore
       .getState()
       .profiles.some((p) => p.id !== excludeId && p.name.toLowerCase() === trimmed.toLowerCase())
-    if (taken) return 'A profile with this name already exists'
+    if (taken) return t.profile.nameTaken
     return null
   }
 
@@ -513,6 +526,7 @@ export function createSession(options: SessionOptions): Session {
       return results
     },
 
+    language,
     sideMenu: createSideMenuStore(storage),
     studyTimer: createStudyTimerStore(storage, () => now().getTime()),
 

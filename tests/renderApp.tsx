@@ -6,6 +6,13 @@ import { semesterSchema, type courseSchema } from '@/domain/model'
 import { Providers } from '@/features/app/Providers'
 import { createMemoryStorage } from '@/services/storage/localStore'
 import { createSession } from '@/store/session'
+import { setMessages } from '@/lib/i18n'
+import { ar } from '@/lib/i18n/ar'
+import { en } from '@/lib/i18n/en'
+import { he } from '@/lib/i18n/he'
+import type { Language } from '@/lib/i18n/languages'
+
+const MESSAGES = { en, he, ar }
 
 type CourseInput = z.input<typeof courseSchema>
 
@@ -68,6 +75,8 @@ export function renderApp({
   wide = false,
   /** Whether the device is set to dark mode. */
   deviceDark = false,
+  /** Of the interface; its texts are loaded before anything is drawn. */
+  language = 'en' as Language,
   semester = winter() as ReturnType<typeof winter> | null,
   /** The network; offline unless a test needs it. */
   fetch = (() => Promise.reject(new Error('offline'))) as typeof globalThis.fetch,
@@ -83,6 +92,7 @@ export function renderApp({
   onTestFinished(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    setMessages(en)
   })
   window.location.hash = address
   const session = createSession({ storage: createMemoryStorage(), now: () => new Date() })
@@ -91,6 +101,8 @@ export function renderApp({
     setData({ ...data, semesters: [semester] })
     selectSemester(semester.id)
   }
+  setMessages(MESSAGES[language])
+  session.language.setState({ language })
   const user = userEvent.setup()
   render(
     <Providers session={session}>

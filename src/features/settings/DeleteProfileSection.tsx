@@ -1,21 +1,22 @@
 import { useState } from 'react'
+import { profileLabel } from '@/domain/merge'
 import { useAppState, useProfilesState, useSession } from '@/hooks/session'
 import { useSyncState } from '@/hooks/syncContext'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { useToast } from '@/components/ui/Toast'
+import { t } from '@/lib/i18n'
+import { fill } from '@/lib/i18n/fill'
 import { exportFileName } from '@/services/storage/exportImport'
 import { downloadJson } from './download'
-
-const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
 
 /** Apart from everything else, because deleting a profile can't be undone. */
 export function DeleteProfileSection() {
   const [open, setOpen] = useState(false)
   return (
-    <section aria-label="Delete profile" className="mt-8 border-t border-line pt-5">
+    <section aria-label={t.profile.deleteSection} className="mt-8 border-t border-line pt-5">
       <Button variant="danger" className="-ms-4" onClick={() => setOpen(true)}>
-        Delete this profile
+        {t.profile.deleteThis}
       </Button>
       {open ? <DeleteProfileDialog onClose={() => setOpen(false)} /> : null}
     </section>
@@ -42,35 +43,33 @@ function DeleteProfileDialog({ onClose }: { onClose: () => void }) {
 
   const remove = () => {
     session.deleteProfile(profile.id)
-    toast.success('Profile deleted')
+    toast.success(t.profile.deleted)
     onClose()
   }
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title="Delete this profile?">
+    <Dialog open onOpenChange={(next) => !next && onClose()} title={t.profile.deleteTitle}>
       <div className="flex flex-col gap-3 text-body text-ink">
         <p>
-          <bdi className="font-medium">{profile.name}</bdi> holds{' '}
-          {plural(semesters.length, 'semester')} and {plural(courses, 'course')}. Deleting it can’t
-          be undone.
+          {fill(t.profile.holds(semesters.length, courses), {
+            name: <bdi className="font-medium">{profileLabel(profile.name)}</bdi>,
+          })}
         </p>
-        {synced ? <p>It is also deleted from your other devices.</p> : null}
-        {isLast ? <p>It is your only profile, so you will start again with an empty one.</p> : null}
+        {synced ? <p>{t.profile.deletedElsewhere}</p> : null}
+        {isLast ? <p>{t.profile.isLast}</p> : null}
         <div className="mb-2 rounded-control bg-inset p-4">
           <p className="mb-3" role="status">
-            {backedUp
-              ? 'The backup is in your downloads. “Open a backup” brings the profile back.'
-              : 'You may want a copy first, in case you need it later.'}
+            {backedUp ? t.profile.backedUp : t.profile.wantCopy}
           </p>
-          <Button onClick={backUp}>{backedUp ? 'Save it again' : 'Save a backup'}</Button>
+          <Button onClick={backUp}>{backedUp ? t.profile.saveAgain : t.profile.saveBackup}</Button>
         </div>
       </div>
       <DialogActions>
         <Button variant="ghost" onClick={onClose} autoFocus>
-          Cancel
+          {t.common.cancel}
         </Button>
         <Button variant="destructive" onClick={remove}>
-          Delete profile
+          {t.profile.deleteSection}
         </Button>
       </DialogActions>
     </Dialog>

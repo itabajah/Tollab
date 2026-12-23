@@ -8,6 +8,7 @@ import { useUndoable } from '@/hooks/useUndoable'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { Field, Input } from '@/components/ui/Field'
+import { t } from '@/lib/i18n'
 import { useExamActions } from './useExamActions'
 
 const DEFAULT_HUE = 210
@@ -55,24 +56,24 @@ export function CustomExamDialog({
     }
     if (exam) {
       updateCustomExam(semesterId, exam.id, { name, label, date, hue })
-      toast.success('Exam updated')
+      toast.success(t.exams.updated)
     } else {
       addCustomExam(semesterId, { name, label, date, hue })
-      toast.success('Exam added')
+      toast.success(t.exams.added)
     }
     onOpenChange(false)
   }
 
   const onDelete = () => {
     if (!exam) return
-    undoable(`Deleted ${exam.name}`, () => removeCustomExam(semesterId, exam.id))
+    undoable(t.common.deleted(exam.name), () => removeCustomExam(semesterId, exam.id))
     onOpenChange(false)
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={exam ? 'Edit exam' : 'Add an exam'}>
+    <Dialog open={open} onOpenChange={onOpenChange} title={exam ? t.exams.edit : t.exams.add}>
       <div className="flex flex-col gap-4">
-        <Field label="Name" error={errors.name ?? null}>
+        <Field label={t.common.name} error={errors.name ?? null}>
           {(id) => (
             <Input
               id={id}
@@ -83,17 +84,17 @@ export function CustomExamDialog({
             />
           )}
         </Field>
-        <Field label="Label" hint="Optional, such as Quiz" error={errors.label ?? null}>
+        <Field label={t.exams.label} hint={t.exams.labelHint} error={errors.label ?? null}>
           {(id) => (
             <Input id={id} dir="auto" value={label} onChange={(e) => setLabel(e.target.value)} />
           )}
         </Field>
-        <Field label="Date" error={errors.date ?? null}>
+        <Field label={t.common.date} error={errors.date ?? null}>
           {(id) => (
             <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           )}
         </Field>
-        <Field label="Color">
+        <Field label={t.common.color}>
           {(id) => (
             <div className="flex items-center gap-3">
               <input
@@ -117,14 +118,14 @@ export function CustomExamDialog({
         <DialogActions>
           {exam ? (
             <Button variant="danger" className="me-auto" onClick={onDelete}>
-              Delete
+              {t.common.delete}
             </Button>
           ) : null}
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onClick={save}>
-            Save
+            {t.common.save}
           </Button>
         </DialogActions>
       </div>

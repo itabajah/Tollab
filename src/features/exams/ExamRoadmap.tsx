@@ -16,17 +16,14 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useUndoable } from '@/hooks/useUndoable'
 import { AddRow, EmptyNote, Section, TextButton } from '@/components/ui/Section'
 import { ProgressBar } from '@/components/ui/ProgressBar'
+import { t } from '@/lib/i18n'
+import { fill } from '@/lib/i18n/fill'
 import { CustomExamDialog } from './CustomExamDialog'
 import { countdown } from './countdown'
 import { RoadmapStop } from './RoadmapStop'
 import { useExamActions } from './useExamActions'
 
-const FILTERS: ReadonlyArray<{ value: MoedFilter; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'A', label: 'Moed A' },
-  { value: 'B', label: 'Moed B' },
-  { value: 'midterm', label: 'Midterms' },
-]
+const FILTERS: readonly MoedFilter[] = ['all', 'A', 'B', 'midterm']
 
 /** As many stops in a row as fit beside each other with their names readable. */
 function useColumns(): number {
@@ -74,11 +71,11 @@ export function ExamRoadmap({ semester, now }: { semester: Semester; now: Date }
 
   const all = collectExams(semester, { includeHidden: true })
   const filters = FILTERS.filter(
-    ({ value }) =>
+    (value) =>
       value === 'all' ||
       all.some((exam) => (value === 'midterm' ? exam.kind === 'midterm' : exam.moed === value)),
   )
-  const filter = filters.some(({ value }) => value === chosen) ? chosen : 'all'
+  const filter = filters.includes(chosen) ? chosen : 'all'
   const exams = annotateExamStates(collectExams(semester, { moedFilter: filter }), now)
   const hidden = collectExams(semester, { moedFilter: filter, includeHidden: true }).filter(
     (exam) => semester.hiddenExamIds.includes(exam.id),
@@ -88,47 +85,42 @@ export function ExamRoadmap({ semester, now }: { semester: Semester; now: Date }
   const passed = exams.filter((exam) => exam.state === 'passed').length
 
   const actions = (exam: AnnotatedExamNode) => ({
-    onHide: () =>
-      undoable(`${exam.name} left out of your plan`, () => hideExam(semester.id, exam.id)),
+    onHide: () => undoable(t.exams.leftOut(exam.name), () => hideExam(semester.id, exam.id)),
     ...(exam.kind === 'custom'
       ? {
           onEdit: () => setEditing(semester.customExams.find((e) => e.id === exam.id)),
           onDelete: () =>
-            undoable(`Deleted ${exam.name}`, () => removeCustomExam(semester.id, exam.id)),
+            undoable(t.common.deleted(exam.name), () => removeCustomExam(semester.id, exam.id)),
         }
       : {}),
   })
 
   return (
-    <Section title="Exam roadmap" className="mt-5">
+    <Section title={t.exams.roadmap} className="mt-5">
       {exams.length > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 text-body text-ink-muted">
           <p>
-            {next ? (
-              <>
-                Next: <bdi className="font-semibold text-ink">{next.name}</bdi>,{' '}
-                {countdown(next.daysUntil).toLowerCase()}
-              </>
-            ) : (
-              'All of them are behind you.'
-            )}
+            {next
+              ? fill(t.exams.next, {
+                  name: <bdi className="font-semibold text-ink">{next.name}</bdi>,
+                  when: countdown(next.daysUntil).toLowerCase(),
+                })
+              : t.exams.allBehind}
           </p>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-x-2.5">
             <ProgressBar
               className="!w-28"
               value={passed}
               max={exams.length}
-              label="Exams behind you"
+              label={t.exams.behind}
             />
-            <span>
-              {passed} of {exams.length} done
-            </span>
+            <span>{t.exams.doneOf(passed, exams.length)}</span>
           </div>
         </div>
       ) : null}
       {filters.length > 2 ? (
-        <div role="group" aria-label="Which exams" className="mt-3 flex flex-wrap gap-2">
-          {filters.map(({ value, label }) => (
+        <div role="group" aria-label={t.exams.which} className="mt-3 flex flex-wrap gap-2">
+          {filters.map((value) => (
             <button
               key={value}
               type="button"
@@ -141,18 +133,16 @@ export function ExamRoadmap({ semester, now }: { semester: Semester; now: Date }
                   : 'border-line-strong text-ink hover:bg-inset',
               )}
             >
-              {label}
+              {t.exams.filters[value]}
             </button>
           ))}
         </div>
       ) : null}
 
       {all.length === 0 ? (
-        <EmptyNote>
-          No exam dates yet. Add them on a course page, or here for any other exam.
-        </EmptyNote>
+        <EmptyNote>{t.exams.none}</EmptyNote>
       ) : exams.length === 0 ? (
-        <EmptyNote>You left all of these out of your plan. Put one back below.</EmptyNote>
+        <EmptyNote>{t.exams.allLeftOut}</EmptyNote>
       ) : (
         <ol
           className="mt-5 mb-6 grid gap-x-22"
@@ -172,11 +162,11 @@ export function ExamRoadmap({ semester, now }: { semester: Semester; now: Date }
         </ol>
       )}
 
-      <AddRow onClick={() => setEditing(null)}>Add another exam</AddRow>
+      <AddRow onClick={() => setEditing(null)}>{t.exams.addAnother}</AddRow>
       {hidden.length > 0 ? (
         <div className="max-w-3xl border-t border-line pt-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-body font-medium text-ink-muted">Not in your plan</h3>
+            <h3 className="text-body font-medium text-ink-muted">{t.exams.notInPlan}</h3>
             {hidden.length > 1 ? (
               <TextButton
                 onClick={() =>
@@ -186,7 +176,7 @@ export function ExamRoadmap({ semester, now }: { semester: Semester; now: Date }
                   )
                 }
               >
-                Put all back
+                {t.exams.putAllBack}
               </TextButton>
             ) : null}
           </div>
@@ -197,16 +187,18 @@ export function ExamRoadmap({ semester, now }: { semester: Semester; now: Date }
                   <bdi>{exam.name}</bdi>
                   {exam.label ? (
                     <>
-                      , <bdi>{exam.label}</bdi>
+                      {t.common.comma}
+                      <bdi>{exam.label}</bdi>
                     </>
                   ) : null}
-                  , {formatDay(exam.date)}
+                  {t.common.comma}
+                  {formatDay(exam.date)}
                 </span>
                 <TextButton
-                  aria-label={`Put ${exam.name} ${exam.label} back`}
+                  aria-label={t.exams.putNamedBack(`${exam.name} ${exam.label}`.trim())}
                   onClick={() => restoreExams(semester.id, [exam.id])}
                 >
-                  Put back
+                  {t.exams.putBack}
                 </TextButton>
               </li>
             ))}

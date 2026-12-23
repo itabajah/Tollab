@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { profileLabel } from '@/domain/merge'
 import { useProfilesState, useSession } from '@/hooks/session'
 import { navigate } from '@/hooks/useRoute'
 import { useToast } from '@/components/ui/Toast'
-import { sortSemesters } from '@/domain/semester'
+import { semesterLabel, sortSemesters } from '@/domain/semester'
 import { isolate } from '@/lib/bidi'
+import { t } from '@/lib/i18n'
 import { applyImports, type SemesterReport } from '@/services/importers/applyImport'
 import type { ImportedRange, RangeProgress } from '@/services/importers/readImport'
 import type { ImportDecision } from './ImportPreview'
@@ -21,12 +23,13 @@ interface PendingImport extends ImportedRange {
 /** "Imported Spring 2026: 3 new and 1 changed courses." */
 function summarize(reports: SemesterReport[]): string {
   const parts = reports.flatMap(({ name, courses, datesChanged }) => {
+    const semester = isolate(semesterLabel(name))
     const count = (status: string) => courses.filter((c) => c.status === status).length
     const [added, updated] = [count('new'), count('updated')]
-    if (added + updated === 0) return datesChanged ? [`${isolate(name)}: semester dates`] : []
-    return [`${isolate(name)}: ${added} new and ${updated} changed courses`]
+    if (added + updated === 0) return datesChanged ? [t.import.semesterDates(semester)] : []
+    return [t.import.courseCounts(semester, added, updated)]
   })
-  return parts.length > 0 ? `Imported ${parts.join(', ')}.` : 'Everything was up to date.'
+  return parts.length > 0 ? t.import.imported(parts.join(t.common.comma)) : t.import.upToDate
 }
 
 /** Reads courses from somewhere, keeps them for the preview, and saves what was chosen. */
@@ -55,16 +58,16 @@ export function useScheduleImport() {
     try {
       const result = await load(await import('@/services/importers/readImport'), setProgress)
       if (result.semesters.length === 0) {
-        setStatus('No courses found.')
+        setStatus(t.import.noCourses)
         return
       }
       const { activeProfileId: active, profiles } = session.profilesStore.getState()
       const profile = profiles.find((p) => p.id === profileId)
       setPending(profile ? { ...result, profileId } : null)
       if (!profile) {
-        setStatus('Nothing was imported: the profile it was for is no longer available.')
+        setStatus(t.import.profileGone)
       } else if (active !== profileId) {
-        setStatus(`Go back to the profile ${isolate(profile.name)} to finish the import.`)
+        setStatus(t.import.goBackTo(isolate(profileLabel(profile.name))))
       } else {
         setStatus(null)
       }
@@ -87,16 +90,18 @@ export function useScheduleImport() {
     })
     setPending(null)
     if (!saved) {
-      setStatus('Nothing was imported: the profile it was for is no longer available.')
+      setStatus(t.import.profileGone)
       return
     }
     const newest = sortSemesters(reports)[0]
     if (newest) session.appStore.getState().selectSemester(newest.semesterId)
-    const skipped = pending.skipped.length ? ` Skipped: ${pending.skipped.join(', ')}.` : ''
-    const summary = `${summarize(reports)}${skipped}`
+    const skipped = pending.skipped.map(semesterLabel).join(t.common.comma)
+    const summary = [summarize(reports), skipped ? t.import.skipped(skipped) : '']
+      .filter(Boolean)
+      .join(' ')
     if (isFirst) {
       // The app was empty until now, so show what it became.
-      toast.success('Import finished', { description: summary })
+      toast.success(t.import.finished, { description: summary })
       navigate({ screen: 'today' })
     } else {
       setStatus(summary)
@@ -105,7 +110,7 @@ export function useScheduleImport() {
 
   const cancel = () => {
     setPending(null)
-    setStatus('Import cancelled. Nothing was changed.')
+    setStatus(t.import.cancelled)
   }
 
   return {

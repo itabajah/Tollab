@@ -1,10 +1,12 @@
+import { t } from '@/lib/i18n'
 import { semesterSchema, type Semester } from './model'
 
 /**
  * Semester naming follows the Technion academic year:
  * Winter spans two calendar years ("Winter 2024-2025"); Spring and Summer sit
  * in a single year. Sorting is newest-first by year, then by season within the
- * academic year (Winter > Summer > Spring). Hebrew names are recognized too.
+ * academic year (Winter > Summer > Spring). Hebrew and Arabic names
+ * are recognized too.
  */
 
 export function extractYear(name: string): number {
@@ -14,9 +16,9 @@ export function extractYear(name: string): number {
 
 export function seasonOf(name: string): Season | null {
   const lower = name.toLowerCase()
-  if (lower.includes('spring') || lower.includes('אביב')) return 'Spring'
-  if (lower.includes('summer') || lower.includes('קיץ')) return 'Summer'
-  if (lower.includes('winter') || lower.includes('חורף')) return 'Winter'
+  if (lower.includes('spring') || lower.includes('אביב') || lower.includes('ربيع')) return 'Spring'
+  if (lower.includes('summer') || lower.includes('קיץ') || lower.includes('صيف')) return 'Summer'
+  if (lower.includes('winter') || lower.includes('חורף') || lower.includes('شتا')) return 'Winter'
   return null
 }
 
@@ -42,6 +44,21 @@ export type Season = 'Winter' | 'Spring' | 'Summer'
 export function semesterName(season: Season, year: number): string {
   return season === 'Winter' ? `Winter ${year}-${year + 1}` : `${season} ${year}`
 }
+
+/**
+ * What to call a semester on screen. Names from `semesterName` are saved in
+ * English and shown in the current language; other names are the user's own.
+ */
+export function semesterLabel(name: string): string {
+  const match = /^(Winter|Spring|Summer) (\d{4}(?:-\d{4})?)$/.exec(name)
+  return match ? t.semesterName(match[1] as Season, match[2]!) : name
+}
+
+/** Whether it has this name, in the language it is saved in or the one on screen. */
+export const isSemesterCalled = (semester: Pick<Semester, 'name'>, name: string) =>
+  [semester.name, semesterLabel(semester.name)].some(
+    (own) => own.toLowerCase() === name.toLowerCase(),
+  )
 
 /** The generated choices for the "new semester" picker: 3 seasons × 3 years. */
 export function generateSemesterOptions(now: Date): string[] {

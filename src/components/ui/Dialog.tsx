@@ -1,6 +1,7 @@
 import * as RadixDialog from '@radix-ui/react-dialog'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { t } from '@/lib/i18n'
 import { IconButton } from './IconButton'
 import { CloseIcon } from './icons'
 
@@ -44,7 +45,7 @@ export function Dialog({
           <div className="flex items-center justify-between px-5 pt-4 pb-2">
             <RadixDialog.Title className="text-xl font-bold text-ink">{title}</RadixDialog.Title>
             <RadixDialog.Close asChild>
-              <IconButton aria-label="Close" variant="ghost" className="-me-2">
+              <IconButton aria-label={t.common.close} variant="ghost" className="-me-2">
                 <CloseIcon />
               </IconButton>
             </RadixDialog.Close>

@@ -2,7 +2,8 @@ import { useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from
 
 interface Tip {
   text: string
-  x: number
+  /** Distance from the edge of the window that the menu is at. */
+  start: number
   y: number
 }
 
@@ -17,7 +18,9 @@ export function useMenuTip(enabled: boolean) {
     const item = target instanceof Element ? target.closest<HTMLElement>('[data-tip]') : null
     if (!item) return hide()
     const box = item.getBoundingClientRect()
-    setTip({ text: item.dataset.tip!, x: box.right + 16, y: box.top + box.height / 2 })
+    const rtl = document.documentElement.dir === 'rtl'
+    const inner = rtl ? document.documentElement.clientWidth - box.left : box.right
+    setTip({ text: item.dataset.tip!, start: inner + 16, y: box.top + box.height / 2 })
   }
   const handlers = enabled
     ? {
@@ -36,7 +39,7 @@ export function useMenuTip(enabled: boolean) {
       <span
         aria-hidden="true"
         className="pointer-events-none fixed z-50 max-w-72 -translate-y-1/2 rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-on-accent shadow-md"
-        style={{ left: tip.x, top: tip.y }}
+        style={{ insetInlineStart: tip.start, top: tip.y }}
       >
         <bdi>{tip.text}</bdi>
       </span>

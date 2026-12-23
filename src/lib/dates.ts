@@ -4,6 +4,8 @@
  * matching the legacy app.
  */
 
+import { t } from '@/lib/i18n'
+
 const YMD = /^(\d{4})-(\d{2})-(\d{2})$/
 
 /** Parses a ymd string to a local-midnight Date; null when invalid. */
@@ -77,50 +79,20 @@ export function weekRangeFor(date: Date): { start: Date; end: Date } {
   return { start, end }
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-/** "Feb 1" style short date for chips and roadmap nodes. */
+/** "Feb 1" style short date for chips and roadmap nodes, in the current language. */
 export function formatShortDate(ymd: string): string {
   const date = parseYmd(ymd)
-  if (!date) return ''
-  return `${MONTHS[date.getMonth()]} ${date.getDate()}`
+  return date ? t.dates.short(date) : ''
 }
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-export const WEEKDAY_NAMES = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-] as const
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
-
-/** "Sun 7 Feb"; '' when there is no date. */
+/** "Sun 7 Feb" in the current language; '' when there is no date. */
 export function formatDay(ymd: string): string {
   const date = parseYmd(ymd)
-  return date ? `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}` : ''
+  return date ? t.dates.day(date) : ''
 }
 
-/** "Sunday 7 February" */
-export function formatLongDay(date: Date): string {
-  return `${WEEKDAY_NAMES[date.getDay()]} ${date.getDate()} ${MONTH_NAMES[date.getMonth()]}`
-}
+/** Sunday first, as `Date.getDay` counts them. */
+export const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const
 
 export function addDays(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
@@ -136,9 +108,6 @@ export function formatDuration(minutes: number): string {
   const total = Math.max(0, Math.round(minutes))
   const hours = Math.floor(total / 60)
   const mins = total % 60
-  if (hours === 0) return `${mins} min`
-  return mins === 0 ? `${hours} h` : `${hours} h ${mins} min`
+  if (hours === 0) return t.dates.minutes(mins)
+  return mins === 0 ? t.dates.hours(hours) : t.dates.hoursAndMinutes(hours, mins)
 }
-
-/** "1 day" or "3 days". */
-export const formatDays = (days: number) => (days === 1 ? '1 day' : `${days} days`)

@@ -21,6 +21,7 @@ import {
   WeekIcon,
 } from '@/components/ui/icons'
 import { cn } from '@/lib/cn'
+import { t } from '@/lib/i18n'
 import { useMenuTip } from './MenuTip'
 import { ThemeButton } from './ThemeButton'
 import { courseColors } from '@/lib/courseColor'
@@ -29,17 +30,16 @@ import { shortName } from '@/lib/shortName'
 
 interface PlaceLink {
   place: Place
-  label: string
   Icon: ComponentType<{ size?: number; strokeWidth?: number }>
 }
 
-const EXAMS: PlaceLink = { place: 'exams', label: 'Exams', Icon: ExamsIcon }
+const EXAMS: PlaceLink = { place: 'exams', Icon: ExamsIcon }
 const PLACES: readonly PlaceLink[] = [
-  { place: 'today', label: 'Today', Icon: TodayIcon },
-  { place: 'week', label: 'Week', Icon: WeekIcon },
-  { place: 'semester', label: 'Semester', Icon: SemesterIcon },
+  { place: 'today', Icon: TodayIcon },
+  { place: 'week', Icon: WeekIcon },
+  { place: 'semester', Icon: SemesterIcon },
   EXAMS,
-  { place: 'courses', label: 'Courses', Icon: CoursesIcon },
+  { place: 'courses', Icon: CoursesIcon },
 ]
 
 /** Tabs along the bottom on a phone, a sidebar that also lists the courses from 1024px. */
@@ -106,7 +106,7 @@ function TabBar() {
   const tabs = useTabs(route.screen)
   const add = useAddHomework()
   const active = route.screen === 'course' || route.screen === 'import' ? 'courses' : route.screen
-  const tab = ({ place, label, Icon }: PlaceLink) => (
+  const tab = ({ place, Icon }: PlaceLink) => (
     <a
       key={place}
       href={routeHref({ screen: place })}
@@ -117,18 +117,18 @@ function TabBar() {
       )}
     >
       <Icon size={23} strokeWidth={place === active ? 2.3 : 1.7} />
-      {label}
+      {t.menu[place]}
     </a>
   )
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.menu.main}
       className="fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col items-center border-t border-line bg-surface px-1 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
     >
       {tabs.slice(0, 2).map(tab)}
       <button
         type="button"
-        aria-label="Add homework"
+        aria-label={t.menu.addHomework}
         onClick={add}
         className="flex size-[min(3.25rem,17vw)] items-center justify-center justify-self-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-hover"
       >
@@ -153,7 +153,7 @@ function Sidebar() {
   const tip = (text: string) => (small ? { 'data-tip': text } : {})
   const link = cn(sideLink, small && 'justify-center !px-0')
   const text = small ? 'sr-only' : undefined
-  const toggleName = small ? 'Expand menu' : 'Minimize menu'
+  const toggleName = small ? t.menu.expand : t.menu.minimize
   return (
     <aside
       {...handlers}
@@ -185,31 +185,31 @@ function Sidebar() {
       <button
         type="button"
         onClick={add}
-        {...tip('Add homework')}
+        {...tip(t.menu.addHomework)}
         className={cn(
           'mb-2 flex min-h-11 shrink-0 items-center gap-2.5 rounded-control bg-accent text-body font-medium text-on-accent transition-colors hover:bg-accent-hover',
           small ? 'justify-center' : 'px-3',
         )}
       >
         <PlusIcon width={20} height={20} strokeWidth={2.2} />
-        <span className={text}>Add homework</span>
+        <span className={text}>{t.menu.addHomework}</span>
       </button>
-      <nav aria-label="Main" className="flex flex-col gap-0.5">
-        {PLACES.map(({ place, label, Icon }) => (
+      <nav aria-label={t.menu.main} className="flex flex-col gap-0.5">
+        {PLACES.map(({ place, Icon }) => (
           <a
             key={place}
             href={routeHref({ screen: place })}
             aria-current={route.screen === place ? 'page' : undefined}
-            {...tip(label)}
+            {...tip(t.menu[place])}
             className={link}
           >
             <Icon size={20} />
-            <span className={text}>{label}</span>
+            <span className={text}>{t.menu[place]}</span>
           </a>
         ))}
       </nav>
       {courses.length > 0 ? (
-        <nav aria-label="Courses" className="mt-4 flex flex-col gap-0.5">
+        <nav aria-label={t.menu.courses} className="mt-4 flex flex-col gap-0.5">
           {courses.map((course) => (
             <a
               key={course.id}
@@ -247,21 +247,21 @@ function Sidebar() {
         <a
           href={routeHref({ screen: 'import' })}
           aria-current={route.screen === 'import' ? 'page' : undefined}
-          {...tip('Import')}
+          {...tip(t.common.import)}
           className={link}
         >
           <ImportIcon size={small ? 20 : 18} />
-          <span className={text}>Import</span>
+          <span className={text}>{t.common.import}</span>
         </a>
         <div className={cn('flex gap-1', small ? 'flex-col items-center' : 'items-center')}>
           <button
             type="button"
             onClick={() => openSettings()}
-            {...tip('Settings')}
+            {...tip(t.common.settings)}
             className={cn(link, 'relative min-w-0', small ? 'w-full' : 'flex-1')}
           >
             <GearIcon {...(small ? { width: 20, height: 20 } : {})} />
-            <span className={small ? 'sr-only' : 'flex-1 text-start'}>Settings</span>
+            <span className={small ? 'sr-only' : 'flex-1 text-start'}>{t.common.settings}</span>
             <span className={cn('flex', small && 'absolute end-1.5 top-1.5')}>
               <CloudHeaderStatus small={small} />
             </span>

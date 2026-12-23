@@ -1,20 +1,20 @@
 import { useRoute } from '@/hooks/useRoute'
+import { t } from '@/lib/i18n'
 import { routeHref } from '@/lib/route'
-
-const VIEWS = [
-  { place: 'semester', label: 'Weeks' },
-  { place: 'exams', label: 'Exam roadmap' },
-] as const
 
 /** Switches between the two screens that share a tab on a phone. */
 export function SemesterViews() {
   const { screen } = useRoute()
+  const views = [
+    { place: 'semester', label: t.menu.weeks },
+    { place: 'exams', label: t.menu.examRoadmap },
+  ] as const
   return (
     <nav
-      aria-label="Semester views"
+      aria-label={t.menu.semesterViews}
       className="mt-3 grid grid-cols-2 gap-1 rounded-control bg-inset p-1"
     >
-      {VIEWS.map(({ place, label }) => (
+      {views.map(({ place, label }) => (
         <a
           key={place}
           href={routeHref({ screen: place })}

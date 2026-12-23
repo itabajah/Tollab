@@ -5,6 +5,7 @@
  * name, times are in UTC, and what an event is can only be told from its name.
  */
 
+import { t } from '@/lib/i18n'
 import { collectEvents, isMoodleCalendar, unfoldIcsLines } from './ics'
 import { ImportReadError } from './readImport'
 
@@ -75,9 +76,9 @@ function parseTime(value: string): string | null {
 }
 
 export function readMoodleCalendar(text: string): MoodleCalendar {
-  if (!text.includes('BEGIN:VCALENDAR')) throw new ImportReadError('This is not a calendar file.')
+  if (!text.includes('BEGIN:VCALENDAR')) throw new ImportReadError(t.import.errors.notCalendar)
   if (!isMoodleCalendar(text)) {
-    throw new ImportReadError('This calendar file is not from Moodle.')
+    throw new ImportReadError(t.import.errors.notMoodle)
   }
   const events = new Map<string, MoodleEvent>()
   const series = new Map<string, string[]>()

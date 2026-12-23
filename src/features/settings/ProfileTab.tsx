@@ -1,3 +1,4 @@
+import { profileLabel } from '@/domain/merge'
 import { useProfilesState, useSession } from '@/hooks/session'
 import { Button } from '@/components/ui/Button'
 import { Field, Select } from '@/components/ui/Field'
@@ -5,6 +6,7 @@ import { usePrompt } from '@/components/ui/ConfirmProvider'
 import { useToast } from '@/components/ui/Toast'
 import { useSyncState } from '@/hooks/syncContext'
 import { CloudStatus } from '@/features/sync/CloudStatus'
+import { t } from '@/lib/i18n'
 import { BackupSection } from './BackupSection'
 import { DeleteProfileSection } from './DeleteProfileSection'
 import { SectionTitle } from './SectionTitle'
@@ -21,37 +23,37 @@ export function ProfileTab() {
 
   const addProfile = async () => {
     const name = await prompt({
-      title: 'New profile',
-      label: 'Profile name',
-      saveLabel: 'Create',
-      validate: (v) => (v.trim() ? null : 'Profile name is required'),
+      title: t.profile.new,
+      label: t.profile.name,
+      saveLabel: t.profile.create,
+      validate: (v) => (v.trim() ? null : t.profile.nameRequired),
     })
     if (name === null) return
     const result = session.createProfile(name)
-    if (result.ok) toast.success(`Created profile ${name.trim()}`)
+    if (result.ok) toast.success(t.profile.created(name.trim()))
     else toast.error(result.error)
   }
 
   const renameActive = async () => {
     if (!active) return
     const name = await prompt({
-      title: 'Rename profile',
-      label: 'Profile name',
-      initialValue: active.name,
-      validate: (v) => (v.trim() ? null : 'Profile name is required'),
+      title: t.profile.renameProfile,
+      label: t.profile.name,
+      initialValue: profileLabel(active.name),
+      validate: (v) => (v.trim() ? null : t.profile.nameRequired),
     })
-    if (name === null) return
+    if (name === null || name.trim() === profileLabel(active.name)) return
     const result = session.renameProfile(active.id, name)
-    if (result.ok) toast.success('Profile renamed')
+    if (result.ok) toast.success(t.profile.renamed)
     else toast.error(result.error)
   }
 
   return (
     <div>
-      <SectionTitle>Profiles</SectionTitle>
+      <SectionTitle>{t.profile.title}</SectionTitle>
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-[min(14rem,100%)] flex-1">
-          <Field label="Active profile">
+          <Field label={t.profile.active}>
             {(id) => (
               <Select
                 id={id}
@@ -60,31 +62,26 @@ export function ProfileTab() {
               >
                 {profiles.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {profileLabel(p.name)}
                   </option>
                 ))}
               </Select>
             )}
           </Field>
         </div>
-        <Button onClick={() => void renameActive()} aria-label="Rename profile">
-          Rename
+        <Button onClick={() => void renameActive()} aria-label={t.profile.renameProfile}>
+          {t.profile.rename}
         </Button>
-        <Button onClick={() => void addProfile()} aria-label="Add profile">
-          Add
+        <Button onClick={() => void addProfile()} aria-label={t.profile.addProfile}>
+          {t.profile.add}
         </Button>
       </div>
 
-      <SectionTitle>Cloud sync</SectionTitle>
+      <SectionTitle>{t.profile.cloudSync}</SectionTitle>
       <CloudStatus />
-      {hasCloud ? (
-        <p className="mt-3 text-xs text-ink-faint">
-          If saving or syncing breaks while you are signed in, Tollab sends its maintainer an error
-          code and your account’s ID. Never your courses, grades or homework.
-        </p>
-      ) : null}
+      {hasCloud ? <p className="mt-3 text-xs text-ink-faint">{t.profile.errorReports}</p> : null}
 
-      <SectionTitle>Backup</SectionTitle>
+      <SectionTitle>{t.profile.backup}</SectionTitle>
       <BackupSection />
 
       <DeleteProfileSection />

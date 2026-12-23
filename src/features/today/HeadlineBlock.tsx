@@ -2,9 +2,11 @@ import type { ReactNode } from 'react'
 import { classTypeName } from '@/domain/classType'
 import { classRoom } from '@/domain/course'
 import { headlineQuip, type Headline, type TodoItem } from '@/domain/today'
-import { formatDay, formatDuration, formatLongDay, parseYmd } from '@/lib/dates'
+import { formatDay, formatDuration, parseYmd } from '@/lib/dates'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
+import { t } from '@/lib/i18n'
+import { fill } from '@/lib/i18n/fill'
 import { courseHref, routeHref } from '@/lib/route'
 
 interface Facts {
@@ -24,67 +26,65 @@ function facts(head: Headline): Facts {
     case 'class':
     case 'nextClass': {
       const { course, slot } = head.meeting
-      const type = classTypeName(slot) || 'Class'
+      const type = classTypeName(slot) || t.today.class
       const live = head.kind === 'class'
       return {
         color: course.color,
-        line: (
-          <>
-            <bdi>{type}</bdi> {live ? `until ${slot.end}` : `at ${slot.start}`}
-          </>
-        ),
+        line: fill(live ? t.today.classUntil(slot.end) : t.today.classAt(slot.start), {
+          type: <bdi>{type}</bdi>,
+        }),
         title: course.name,
         href: courseHref(course.id),
         start: <bdi>{classRoom(course, slot)}</bdi>,
         end: live
-          ? `${formatDuration(head.minutesLeft)} left`
-          : `in ${formatDuration(head.minutes)}`,
+          ? t.today.timeLeft(formatDuration(head.minutesLeft))
+          : t.today.timeUntil(formatDuration(head.minutes)),
         ...(live ? { elapsed: head.elapsed } : {}),
       }
     }
     case 'exam': {
       const { exam, days } = head
-      const time = exam.start ? `, ${exam.start}` : ''
       return {
         color: exam.color,
         line: (
           <>
-            {days === 0 ? 'Exam today' : 'Next exam'}
+            {days === 0 ? t.today.examToday : t.today.nextExam}
             {exam.label ? (
               <>
-                , <bdi>{exam.label}</bdi>
+                {t.common.comma}
+                <bdi>{exam.label}</bdi>
               </>
             ) : null}
           </>
         ),
         title: exam.name,
         ...(exam.courseId ? { href: courseHref(exam.courseId) } : {}),
-        start: `${formatDay(exam.date)}${time}`,
-        end: days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days} days left`,
+        start: [formatDay(exam.date), exam.start].filter(Boolean).join(t.common.comma),
+        end: days === 0 ? t.common.today : days === 1 ? t.common.tomorrow : t.today.daysLeft(days),
       }
     }
     case 'noMoreClasses':
-      return { line: 'Classes', title: 'Done for today' }
+      return { line: t.today.classes, title: t.today.doneForToday }
     case 'noClassesToday':
-      return { line: 'Classes', title: 'None today' }
+      return { line: t.today.classes, title: t.today.noneToday }
     case 'noClassTimes':
       return {
-        line: 'Classes',
-        title: 'No class times yet',
+        line: t.today.classes,
+        title: t.today.noClassTimes,
         href: routeHref({ screen: 'courses' }),
-        start: 'Open a course to add them',
+        start: t.today.openCourse,
       }
     case 'before': {
       const start = parseYmd(head.startDate)
       return {
-        line: 'Classes start',
-        title: start ? formatLongDay(start) : 'Not yet',
+        line: t.today.classesStart,
+        title: start ? t.dates.long(start) : t.today.notYet,
       }
     }
     case 'noMoreExams':
-      return { line: 'Exam period', title: 'No more exams in your plan' }
+      return { line: t.today.examPeriod, title: t.today.noMoreExams }
     case 'over':
-      return { line: 'This semester', title: 'Finished' }
+      return { line: t.today.thisSemester, title: t.today.finished }
   }
 }
 

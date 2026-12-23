@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import { TIGHT_GAP_DAYS, type AnnotatedExamNode, type RoadmapStop as Stop } from '@/domain/examMode'
-import { formatDay, formatDays } from '@/lib/dates'
+import { formatDay } from '@/lib/dates'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
+import { t } from '@/lib/i18n'
 import { examHref } from '@/lib/route'
 import { OptionItem, OptionsMenu } from '@/components/ui/OptionsMenu'
 import { CheckIcon } from '@/components/ui/icons'
@@ -56,7 +57,7 @@ export function RoadmapStop({
               stop.clash ? 'text-warning-text' : 'text-ink-muted',
             )}
           >
-            {exams.length} exams on one day{stop.clash ? ', at the same time' : ''}
+            {stop.clash ? t.exams.clash(exams.length) : t.exams.sameDay(exams.length)}
           </p>
           {cards}
         </div>
@@ -110,8 +111,8 @@ function Road({
               : 'border-line-strong text-ink',
         )}
       >
-        {formatDays(days)}
-        <span className="sr-only"> until the next exam</span>
+        {t.dates.days(days)}
+        <span className="sr-only"> {t.exams.untilNext}</span>
       </span>
       {line}
       <svg
@@ -186,17 +187,20 @@ function ExamCard({
             isNext && '[&_button]:!text-white [&_button:hover]:!bg-white/15',
           )}
         >
-          <OptionsMenu label={`Options for ${exam.name} ${exam.label}`.trim()}>
-            <OptionItem onSelect={actions.onHide}>Leave out of my plan</OptionItem>
-            {actions.onEdit ? <OptionItem onSelect={actions.onEdit}>Edit</OptionItem> : null}
-            {actions.onDelete ? <OptionItem onSelect={actions.onDelete}>Delete</OptionItem> : null}
+          <OptionsMenu label={t.exams.options(`${exam.name} ${exam.label}`.trim())}>
+            <OptionItem onSelect={actions.onHide}>{t.exams.leaveOut}</OptionItem>
+            {actions.onEdit ? (
+              <OptionItem onSelect={actions.onEdit}>{t.common.edit}</OptionItem>
+            ) : null}
+            {actions.onDelete ? (
+              <OptionItem onSelect={actions.onDelete}>{t.common.delete}</OptionItem>
+            ) : null}
           </OptionsMenu>
         </span>
       </div>
       {exam.label ? <bdi className="block">{exam.label}</bdi> : null}
       <p className={cn('mt-1.5', muted)}>
-        {formatDay(exam.date)}
-        {exam.start ? `, ${exam.start}` : ''}
+        {[formatDay(exam.date), exam.start].filter(Boolean).join(t.common.comma)}
       </p>
       <p className="mt-0.5 flex items-center gap-1 font-semibold">
         {passed ? <CheckIcon width={15} height={15} /> : null}
@@ -225,14 +229,10 @@ function Prepare({ studied, hours, toWatch }: Preparation): ReactNode {
               style={{ width: `${Math.min(100, (studied / hours) * 100)}%` }}
             />
           </span>
-          <span>
-            {studied > 0 ? hoursText(studied) : 0} of {hoursText(hours)} studied
-          </span>
+          <span>{t.exams.studied(studied > 0 ? hoursText(studied) : '0', hoursText(hours))}</span>
         </>
       ) : null}
-      {toWatch > 0 ? (
-        <span>{toWatch === 1 ? '1 recording to watch' : `${toWatch} recordings to watch`}</span>
-      ) : null}
+      {toWatch > 0 ? <span>{t.common.toWatch(toWatch)}</span> : null}
     </div>
   )
 }

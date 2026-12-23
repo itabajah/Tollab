@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ExamNode } from '@/domain/examMode'
+import { t } from '@/lib/i18n'
+import { fill } from '@/lib/i18n/fill'
 import type { StudyTimer } from '@/services/storage/studyTimer'
 import { remainingMs } from '@/store/studyTimerStore'
 import { courseColors } from '@/lib/courseColor'
@@ -46,26 +48,31 @@ export function StudyTimerCard({ timer, exam }: { timer: StudyTimer; exam: ExamN
       />
       <div className="relative flex flex-col gap-1 p-4">
         <p className="text-body">
-          Studying for <bdi className="font-semibold">{exam?.name ?? 'an exam'}</bdi>
+          {fill(t.study.studyingFor, {
+            exam: <bdi className="font-semibold">{exam?.name ?? t.study.anExam}</bdi>,
+          })}
           {exam?.label ? (
             <>
-              , <bdi>{exam.label}</bdi>
+              {t.common.comma}
+              <bdi>{exam.label}</bdi>
             </>
           ) : null}
         </p>
         <p role="timer" className="text-3xl font-bold tabular-nums">
           {countdownText(left)}{' '}
-          <span className="ms-1 text-base font-medium">{running ? 'left' : 'left, paused'}</span>
+          <span className="ms-1 text-base font-medium">
+            {running ? t.study.left : t.study.leftPaused}
+          </span>
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" className={buttonClass} onClick={running ? pause : resume}>
-            {running ? 'Pause' : 'Resume'}
+            {running ? t.study.pause : t.study.resume}
           </button>
           <button type="button" className={buttonClass} onClick={finishTimer}>
-            Done
+            {t.common.done}
           </button>
           <button type="button" className={buttonClass} onClick={stopTimer}>
-            Stop early
+            {t.study.stopEarly}
           </button>
         </div>
       </div>

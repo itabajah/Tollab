@@ -1,5 +1,8 @@
 import * as Tabs from '@radix-ui/react-tabs'
 import { Dialog } from '@/components/ui/Dialog'
+import { useLanguage } from '@/hooks/session'
+import { t } from '@/lib/i18n'
+import { directionOf } from '@/lib/i18n/languages'
 import { ProfileTab } from './ProfileTab'
 import { AppearanceTab } from './AppearanceTab'
 import { WeekTab } from './WeekTab'
@@ -20,20 +23,20 @@ export function SettingsDialog({
   initialTab?: SettingsTab
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Settings" wide>
-      <Tabs.Root defaultValue={initialTab}>
+    <Dialog open={open} onOpenChange={onOpenChange} title={t.common.settings} wide>
+      <Tabs.Root defaultValue={initialTab} dir={directionOf(useLanguage())}>
         <Tabs.List
           className="mb-4 flex flex-wrap gap-1 border-b border-line pb-2"
-          aria-label="Settings sections"
+          aria-label={t.settings.sections}
         >
           <Tabs.Trigger value="profile" className={tabTrigger}>
-            Profile
+            {t.settings.tabs.profile}
           </Tabs.Trigger>
           <Tabs.Trigger value="appearance" className={tabTrigger}>
-            Appearance
+            {t.settings.tabs.appearance}
           </Tabs.Trigger>
           <Tabs.Trigger value="week" className={tabTrigger}>
-            Week
+            {t.settings.tabs.week}
           </Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="profile" className="min-h-[22rem] focus-visible:outline-none">

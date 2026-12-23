@@ -5,6 +5,7 @@ import { minutesBetween } from '@/domain/meetings'
 import { formatClock, formatDuration } from '@/lib/dates'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
+import { t } from '@/lib/i18n'
 import { courseHref } from '@/lib/route'
 
 const FREE_TIME_MIN_MINUTES = 45
@@ -21,7 +22,7 @@ export function MeetingList({ meetings, from }: { meetings: Meeting[]; from?: Da
             {before && free >= FREE_TIME_MIN_MINUTES ? (
               <p className="grid grid-cols-[3rem_minmax(0,1fr)] gap-3 text-sm text-ink-muted">
                 <span>{formatClock(before)}</span>
-                <span className="px-3.5">{formatDuration(free)} free</span>
+                <span className="px-3.5">{t.today.free(formatDuration(free))}</span>
               </p>
             ) : null}
             <MeetingCard meeting={meeting} />

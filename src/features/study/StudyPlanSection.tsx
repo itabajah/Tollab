@@ -1,20 +1,20 @@
 import { useMemo, useState } from 'react'
-import type { ExamNode } from '@/domain/examMode'
+import { examTitle, type ExamNode } from '@/domain/examMode'
 import type { Semester, StudyPlanData } from '@/domain/model'
 import { semesterStudy } from '@/domain/studyPlan'
-import { formatDay, formatYmd, WEEKDAY_NAMES } from '@/lib/dates'
+import { formatDay, formatYmd, WEEKDAYS } from '@/lib/dates'
 import { courseColors } from '@/lib/courseColor'
 import { Button } from '@/components/ui/Button'
 import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input } from '@/components/ui/Field'
 import { EmptyNote, Rows, Section, TextButton } from '@/components/ui/Section'
 import { CloseIcon } from '@/components/ui/icons'
+import { t } from '@/lib/i18n'
+import { fill } from '@/lib/i18n/fill'
 import { hoursText, useStudyActions } from './useStudyActions'
 
 /** Days that show before "Show all". */
 const DAY_LIMIT = 7
-
-const examName = (exam: ExamNode) => `${exam.name}${exam.label ? `, ${exam.label}` : ''}`
 
 /** A number of hours from 0 to `max`; null when it is anything else. */
 function readHours(text: string, max: number): number | null {
@@ -25,7 +25,9 @@ function readHours(text: string, max: number): number | null {
 /** "4 h a day", or the range when the days differ. */
 function weekText(hours: readonly number[]): string {
   const [min, max] = [Math.min(...hours), Math.max(...hours)]
-  return min === max ? `${hoursText(max)} a day` : `${hoursText(min)} to ${hoursText(max)} a day`
+  return min === max
+    ? t.study.perDay(hoursText(max))
+    : t.study.perDayRange(hoursText(min), hoursText(max))
 }
 
 /** Hours per exam and per weekday go in; study sessions up to each exam come out. */
@@ -49,14 +51,11 @@ export function StudyPlanSection({ semester, now }: { semester: Semester; now: D
 
   return (
     <Section
-      title="Study plan"
+      title={t.study.plan}
       className="mt-8 max-w-3xl"
-      note={total > 0 ? `${hoursText(total)} to go` : null}
+      note={total > 0 ? t.study.toGo(hoursText(total)) : null}
     >
-      <p className="py-1 text-body text-ink-muted">
-        Say how many hours each exam needs. Tollab spreads them over the days before it, and moves
-        what you miss.
-      </p>
+      <p className="py-1 text-body text-ink-muted">{t.study.intro}</p>
       <Rows>
         {exams.map((exam) => (
           <ExamHours
@@ -69,7 +68,7 @@ export function StudyPlanSection({ semester, now }: { semester: Semester; now: D
         ))}
         <li>
           <FactRow
-            label="Time to study"
+            label={t.study.time}
             value={weekText(plan.hoursByWeekday)}
             open={editingTime}
             onOpen={() => setEditingTime((open) => !open)}
@@ -94,26 +93,33 @@ export function StudyPlanSection({ semester, now }: { semester: Semester; now: D
               const exam = byId.get(examId)!
               return (
                 <li key={examId}>
-                  {hoursText(hours)} {hours === 1 ? 'doesn’t' : 'don’t'} fit before{' '}
-                  <bdi>{exam.name}</bdi>
-                  {exam.label ? (
-                    <>
-                      , <bdi>{exam.label}</bdi>
-                    </>
-                  ) : null}
-                  .
+                  {fill(t.study.shortfall(hoursText(hours), hours), {
+                    exam: (
+                      <>
+                        <bdi>{exam.name}</bdi>
+                        {exam.label ? (
+                          <>
+                            {t.common.comma}
+                            <bdi>{exam.label}</bdi>
+                          </>
+                        ) : null}
+                      </>
+                    ),
+                  })}
                 </li>
               )
             })}
           </ul>
-          <p>Add study time, start earlier, or lower the hours.</p>
+          <p>{t.study.shortfallHelp}</p>
         </div>
       ) : null}
       {days.length > 0 ? (
         <ol className="mt-4 flex flex-col gap-2">
           {(all ? days : days.slice(0, DAY_LIMIT)).map((date) => (
             <li key={date} className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3 text-body">
-              <span className="text-ink-muted">{date === today ? 'Today' : formatDay(date)}</span>
+              <span className="text-ink-muted">
+                {date === today ? t.common.today : formatDay(date)}
+              </span>
               <ul className="flex flex-col gap-1">
                 {ahead
                   .filter((s) => s.date === date)
@@ -138,11 +144,11 @@ export function StudyPlanSection({ semester, now }: { semester: Semester; now: D
           ))}
         </ol>
       ) : (
-        <EmptyNote>No study sessions planned yet.</EmptyNote>
+        <EmptyNote>{t.study.none}</EmptyNote>
       )}
       {days.length > DAY_LIMIT ? (
         <TextButton onClick={() => setAll((shown) => !shown)}>
-          {all ? 'Show less' : `Show all ${days.length} days`}
+          {all ? t.study.showLess : t.study.showAll(days.length)}
         </TextButton>
       ) : null}
     </Section>
@@ -182,16 +188,17 @@ function ExamHours({
         <span className="block text-sm text-ink-muted">
           {exam.label ? (
             <>
-              <bdi>{exam.label}</bdi>,{' '}
+              <bdi>{exam.label}</bdi>
+              {t.common.comma}
             </>
           ) : null}
           {formatDay(exam.date)}
-          {studied > 0 ? `, ${hoursText(studied)} studied` : ''}
+          {studied > 0 ? t.common.comma + t.study.studied(hoursText(studied)) : ''}
         </span>
       </span>
       <label className="flex shrink-0 items-center gap-2 text-body text-ink-muted">
         <Input
-          aria-label={`Hours for ${examName(exam)}`}
+          aria-label={t.study.hoursFor(examTitle(exam))}
           inputMode="decimal"
           className="!w-18 text-end"
           placeholder="0"
@@ -203,7 +210,7 @@ function ExamHours({
             if (e.key === 'Enter') save()
           }}
         />
-        h
+        {t.study.hoursUnit}
       </label>
     </li>
   )
@@ -229,7 +236,7 @@ function TimeForm({
 
   const save = () => {
     const parsed = hours.map((text) => readHours(text, 24))
-    if (parsed.includes(null)) return setError('Enter hours from 0 to 24')
+    if (parsed.includes(null)) return setError(t.study.enterHours)
     edit(semesterId, (current) => ({
       ...current,
       hoursByWeekday: parsed.map((value) => value ?? 0),
@@ -250,13 +257,13 @@ function TimeForm({
       }}
     >
       <fieldset>
-        <legend className="label-caps mb-1.5 text-ink-muted">Hours on each day</legend>
+        <legend className="label-caps mb-1.5 text-ink-muted">{t.study.hoursPerDay}</legend>
         <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
-          {WEEKDAY_NAMES.map((name, day) => (
-            <label key={name} className="flex flex-col gap-1 text-sm text-ink-muted">
-              {name.slice(0, 3)}
+          {WEEKDAYS.map((day) => (
+            <label key={day} className="flex flex-col gap-1 text-sm text-ink-muted">
+              {t.dates.weekdayShort(day)}
               <Input
-                aria-label={`Hours on ${name}`}
+                aria-label={t.study.hoursOn(t.dates.weekday(day))}
                 inputMode="decimal"
                 value={hours[day]}
                 onChange={(e) =>
@@ -267,15 +274,12 @@ function TimeForm({
           ))}
         </div>
       </fieldset>
-      <Field
-        label="Start studying for final exams"
-        hint="Midterms and other exams during classes are planned from today"
-      >
+      <Field label={t.study.startFinals} hint={t.study.startFinalsHint}>
         {(id) => (
           <Input id={id} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         )}
       </Field>
-      <Field label="Days without studying">
+      <Field label={t.study.daysOff}>
         {(id) => (
           <div className="flex gap-2">
             <Input
@@ -291,7 +295,7 @@ function TimeForm({
                 setNewDayOff('')
               }}
             >
-              Add day
+              {t.common.addDay}
             </Button>
           </div>
         )}
@@ -306,7 +310,7 @@ function TimeForm({
               {formatDay(day)}
               <button
                 type="button"
-                aria-label={`Remove ${formatDay(day)}`}
+                aria-label={t.common.remove(formatDay(day))}
                 className="flex size-9 items-center justify-center rounded-control text-ink-muted hover:text-ink"
                 onClick={() => setDaysOff(daysOff.filter((d) => d !== day))}
               >
@@ -323,10 +327,10 @@ function TimeForm({
       ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="primary">
-          Save
+          {t.common.save}
         </Button>
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {t.common.cancel}
         </Button>
       </div>
     </form>

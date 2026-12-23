@@ -1,9 +1,9 @@
 /**
  * Bidirectional-text helpers.
  *
- * Tollab's chrome is LTR English (`<html lang="en">`, no `dir`), but course
- * names, locations and assignment titles come from the Technion catalog and are
- * usually Hebrew (RTL). When such a value is interpolated into app text, the
+ * Tollab's own texts are English, Hebrew or Arabic, while course names, locations
+ * and assignment titles keep the language they were written in, usually Hebrew.
+ * When such a value is interpolated into a text of the other direction, the
  * Unicode Bidirectional Algorithm resolves the whole line as ONE paragraph and
  * reorders across the boundary — so the app's own string gets torn apart
  * (`[heb]` below stands in for a Hebrew course name):

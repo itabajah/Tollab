@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input, Select, TextArea } from '@/components/ui/Field'
 import { Rows, Section } from '@/components/ui/Section'
+import { t } from '@/lib/i18n'
 
 type DetailKey =
   | 'name'
@@ -22,8 +23,6 @@ type DetailKey =
 
 interface Detail {
   key: DetailKey
-  label: string
-  empty: string
   max: number
   long?: boolean
   check?: (value: string) => string | null
@@ -34,38 +33,28 @@ const isNumber = (v: string) => /^\d+(\.\d+)?$/.test(v)
 const DETAILS: readonly Detail[] = [
   {
     key: 'name',
-    label: 'Name',
-    empty: 'Add name',
     max: MAX.COURSE_NAME_MAX,
-    check: (v) => (v ? null : 'A course needs a name'),
+    check: (v) => (v ? null : t.course.needsName),
   },
-  { key: 'lecturer', label: 'Lecturer', empty: 'Add lecturer', max: MAX.COURSE_DETAIL_MAX },
+  { key: 'lecturer', max: MAX.COURSE_DETAIL_MAX },
   {
     key: 'points',
-    label: 'Points',
-    empty: 'Add points',
     max: MAX.COURSE_POINTS_MAX,
-    check: (v) => (!v || isNumber(v) ? null : 'Enter a number, such as 5 or 3.5'),
+    check: (v) => (!v || isNumber(v) ? null : t.course.enterNumber),
   },
   {
     key: 'grade',
-    label: 'Final grade',
-    empty: 'Add grade',
     max: MAX.COURSE_GRADE_MAX,
-    check: (v) => (!v || (isNumber(v) && Number(v) <= 100) ? null : 'Enter a grade from 0 to 100'),
+    check: (v) => (!v || (isNumber(v) && Number(v) <= 100) ? null : t.course.enterGrade),
   },
-  { key: 'number', label: 'Course number', empty: 'Add number', max: MAX.COURSE_NUMBER_MAX },
-  { key: 'faculty', label: 'Faculty', empty: 'Add faculty', max: MAX.COURSE_DETAIL_MAX },
-  { key: 'location', label: 'Usual room', empty: 'Add room', max: MAX.COURSE_DETAIL_MAX },
-  { key: 'notes', label: 'Notes', empty: 'Write a note', max: MAX.NOTES_MAX, long: true },
-  { key: 'syllabus', label: 'Syllabus', empty: 'Add syllabus', max: MAX.NOTES_MAX, long: true },
+  { key: 'number', max: MAX.COURSE_NUMBER_MAX },
+  { key: 'faculty', max: MAX.COURSE_DETAIL_MAX },
+  { key: 'location', max: MAX.COURSE_DETAIL_MAX },
+  { key: 'notes', max: MAX.NOTES_MAX, long: true },
+  { key: 'syllabus', max: MAX.NOTES_MAX, long: true },
 ]
 
-const GRADE_TYPES: ReadonlyArray<{ value: GradeType; label: string }> = [
-  { value: 'numeric', label: 'Yes' },
-  { value: 'passFail', label: 'No, pass or fail' },
-  { value: 'excluded', label: 'No, leave it out' },
-]
+const GRADE_TYPES: readonly GradeType[] = ['numeric', 'passFail', 'excluded']
 
 export function DetailsSection({ course }: { course: Course }) {
   const { removeCourse } = useAppActions()
@@ -74,7 +63,7 @@ export function DetailsSection({ course }: { course: Course }) {
   const [editing, setEditing] = useState<DetailKey | 'gradeType' | null>(null)
 
   return (
-    <Section title="Details">
+    <Section title={t.course.details}>
       <Rows>
         {DETAILS.flatMap((detail) => [
           <li key={detail.key}>
@@ -82,9 +71,9 @@ export function DetailsSection({ course }: { course: Course }) {
               <DetailForm course={course} detail={detail} onClose={() => setEditing(null)} />
             ) : (
               <FactRow
-                label={detail.label}
+                label={t.course.fields[detail.key].label}
                 value={course[detail.key]}
-                empty={detail.empty}
+                empty={t.course.fields[detail.key].empty}
                 open={false}
                 onOpen={() => setEditing(detail.key)}
               />
@@ -96,8 +85,8 @@ export function DetailsSection({ course }: { course: Course }) {
                 <GradeTypeForm course={course} onClose={() => setEditing(null)} />
               ) : (
                 <FactRow
-                  label="In the average"
-                  value={GRADE_TYPES.find((t) => t.value === course.gradeType)!.label}
+                  label={t.course.inAverage}
+                  value={t.course.gradeTypes[course.gradeType]}
                   open={false}
                   onOpen={() => setEditing('gradeType')}
                 />
@@ -115,11 +104,11 @@ export function DetailsSection({ course }: { course: Course }) {
         variant="danger"
         className="-ms-4 mt-4"
         onClick={() => {
-          undoable(`Deleted ${course.name}`, () => removeCourse(course.id))
+          undoable(t.common.deleted(course.name), () => removeCourse(course.id))
           navigate({ screen: 'courses' })
         }}
       >
-        Delete course
+        {t.course.delete}
       </Button>
     </Section>
   )
@@ -142,7 +131,7 @@ function GradeTypeForm({ course, onClose }: { course: Course; onClose: () => voi
         onClose()
       }}
     >
-      <Field label="In the average">
+      <Field label={t.course.inAverage}>
         {(id) => (
           <Select
             id={id}
@@ -151,8 +140,8 @@ function GradeTypeForm({ course, onClose }: { course: Course; onClose: () => voi
             onChange={(e) => setValue(e.target.value as GradeType)}
           >
             {GRADE_TYPES.map((type) => (
-              <option key={type.value} value={type.value}>
-                {type.label}
+              <option key={type} value={type}>
+                {t.course.gradeTypes[type]}
               </option>
             ))}
           </Select>
@@ -160,10 +149,10 @@ function GradeTypeForm({ course, onClose }: { course: Course; onClose: () => voi
       </Field>
       <div className="flex gap-2">
         <Button type="submit" variant="primary">
-          Save
+          {t.common.save}
         </Button>
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {t.common.cancel}
         </Button>
       </div>
     </form>
@@ -201,7 +190,7 @@ function DetailForm({
         onClose()
       }}
     >
-      <Field label={detail.label} error={error}>
+      <Field label={t.course.fields[detail.key].label} error={error}>
         {(id) => (
           <Control
             id={id}
@@ -219,10 +208,10 @@ function DetailForm({
       </Field>
       <div className="flex gap-2">
         <Button type="submit" variant="primary">
-          Save
+          {t.common.save}
         </Button>
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {t.common.cancel}
         </Button>
       </div>
     </form>
@@ -232,7 +221,7 @@ function DetailForm({
 function ColorSlider({ course }: { course: Course }) {
   const { updateCourse } = useAppActions()
   return (
-    <Field label="Color">
+    <Field label={t.common.color}>
       {(id) => (
         <input
           id={id}

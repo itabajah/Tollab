@@ -2,9 +2,10 @@ import type { ReactNode } from 'react'
 import type { Course, Semester } from '@/domain/model'
 import type { MapCell, MapHomework, MapWeek } from '@/domain/semesterMap'
 import type { ExamNode } from '@/domain/examMode'
-import { formatDay, formatShortDate, formatYmd } from '@/lib/dates'
+import { formatDay } from '@/lib/dates'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
+import { t } from '@/lib/i18n'
 import { courseHref, examHref } from '@/lib/route'
 
 /** Weeks down the side on a phone, along the top where there is room. */
@@ -40,7 +41,7 @@ export function SemesterMap({
         </span>
       )}
       <span className="whitespace-nowrap">
-        {week.isNow ? 'now' : formatShortDate(formatYmd(week.start))}
+        {week.isNow ? t.semester.now : t.dates.short(week.start)}
       </span>
     </>
   )
@@ -65,7 +66,7 @@ export function SemesterMap({
         </bdi>
       </a>
     ) : (
-      'Other'
+      t.semester.other
     )
 
   return (
@@ -175,8 +176,6 @@ function Cell({
 const targetClass =
   'course-colors flex max-w-14 min-w-6 flex-1 items-center justify-center rounded-xs'
 
-const STATE_TEXT = { done: 'done', open: 'open', late: 'late' } as const
-
 function HomeworkMark({
   item,
   course,
@@ -187,7 +186,9 @@ function HomeworkMark({
   target: string
 }) {
   const { homework, state } = item
-  const label = `${homework.title}, ${formatDay(homework.dueDate)}, ${STATE_TEXT[state]}`
+  const label = [homework.title, formatDay(homework.dueDate), t.semester.states[state]].join(
+    t.common.comma,
+  )
   return (
     <a
       href={courseHref(course.id, { kind: 'homework', id: homework.id })}
@@ -228,8 +229,13 @@ function Mark({ state, neutral = false }: { state: MapHomework['state']; neutral
 
 function ExamMark({ exam, target }: { exam: ExamNode; target: string }) {
   const day = Number(exam.date.slice(8))
-  const kind = exam.kind === 'midterm' ? '' : 'Exam: '
-  const label = `${kind}${exam.name}${exam.label ? `, ${exam.label}` : ''}, ${formatDay(exam.date)}`
+  const label = [
+    exam.kind === 'midterm' ? exam.name : t.semester.exam(exam.name),
+    exam.label,
+    formatDay(exam.date),
+  ]
+    .filter(Boolean)
+    .join(t.common.comma)
   const href = examHref(exam)
   const props = {
     ...courseColors(exam.color),
@@ -274,14 +280,17 @@ function Legend({ midterms }: { midterms: boolean }) {
   )
   return (
     <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-ink-muted">
-      {item(<Mark state="done" neutral />, 'Homework done')}
-      {item(<Mark state="open" neutral />, 'Open')}
-      {item(<Mark state="late" neutral />, 'Late')}
+      {item(<Mark state="done" neutral />, t.semester.legend.done)}
+      {item(<Mark state="open" neutral />, t.semester.legend.open)}
+      {item(<Mark state="late" neutral />, t.semester.legend.late)}
       {midterms
-        ? item(<span className="block h-4.5 w-6 rounded-[5px] bg-line-strong/50" />, 'Midterm')
+        ? item(<span className="block h-4.5 w-6 rounded-[5px] bg-line-strong/50" />, t.exam.midterm)
         : null}
-      {item(<span className="block h-4.5 w-6 rounded-[5px] bg-ink-faint" />, 'Moed A')}
-      {item(<span className="block h-4.5 w-6 rounded-[5px] border-2 border-ink-faint" />, 'Moed B')}
+      {item(<span className="block h-4.5 w-6 rounded-[5px] bg-ink-faint" />, t.exam.moed('A'))}
+      {item(
+        <span className="block h-4.5 w-6 rounded-[5px] border-2 border-ink-faint" />,
+        t.exam.moed('B'),
+      )}
     </p>
   )
 }

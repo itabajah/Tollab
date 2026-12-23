@@ -1,6 +1,7 @@
 import { examNodeId, midtermNodeId, type Moed } from '@/domain/ids'
 import { VALIDATION_LIMITS, type Semester } from '@/domain/model'
 import { daysBetween, daysUntil as ymdDaysUntil, formatYmd, parseYmd } from '@/lib/dates'
+import { t } from '@/lib/i18n'
 
 // ---------------------------------------------------------------------------
 // Exam collection & sort
@@ -14,7 +15,7 @@ export interface ExamNode {
   kind: 'course' | 'midterm' | 'custom'
   courseId: string | null
   name: string
-  /** 'Moed A', 'Midterm', 'Midterm, Moed B'; the user's label (may be '') for custom. */
+  /** 'Moed A', 'Midterm' or 'Midterm, Moed B' in the current language; the user's label (may be '') for custom. */
   label: string
   /** Valid YYYY-MM-DD (invalid dates never produce nodes). */
   date: string
@@ -27,6 +28,10 @@ export interface ExamNode {
   start: string
   end: string
 }
+
+/** Its name with its label, as plain text. */
+export const examTitle = ({ name, label }: Pick<ExamNode, 'name' | 'label'>) =>
+  [name, label].filter(Boolean).join(t.common.comma)
 
 export interface CollectExamsOptions {
   moedFilter?: MoedFilter
@@ -75,7 +80,7 @@ export function collectExams(semester: Semester, opts: CollectExamsOptions = {})
         kind: 'course',
         courseId: course.id,
         name: course.name,
-        label: `Moed ${moed}`,
+        label: t.exam.moed(moed),
         date,
         color: course.color,
         moed,
@@ -93,7 +98,7 @@ export function collectExams(semester: Semester, opts: CollectExamsOptions = {})
         kind: 'midterm',
         courseId: course.id,
         name: course.name,
-        label: midterm.moed === 'A' ? 'Midterm' : `Midterm, Moed ${midterm.moed}`,
+        label: midterm.moed === 'A' ? t.exam.midterm : t.exam.midtermMoed(midterm.moed),
         date: midterm.date,
         color: course.color,
         moed: null,
@@ -321,15 +326,15 @@ export function validateCustomExam(input: CustomExamInput): {
   const errors: CustomExamErrors = {}
   const name = input.name.trim()
   if (!name) {
-    errors.name = 'Exam name is required'
+    errors.name = t.exam.errors.name
   } else if (name.length > VALIDATION_LIMITS.COURSE_NAME_MAX) {
-    errors.name = `Exam name is too long (max ${VALIDATION_LIMITS.COURSE_NAME_MAX} characters)`
+    errors.name = t.exam.errors.nameTooLong(VALIDATION_LIMITS.COURSE_NAME_MAX)
   }
   if (input.label.trim().length > VALIDATION_LIMITS.CUSTOM_EXAM_LABEL_MAX) {
-    errors.label = `Label is too long (max ${VALIDATION_LIMITS.CUSTOM_EXAM_LABEL_MAX} characters)`
+    errors.label = t.exam.errors.labelTooLong(VALIDATION_LIMITS.CUSTOM_EXAM_LABEL_MAX)
   }
   if (!parseYmd(input.date.trim())) {
-    errors.date = 'A valid date (YYYY-MM-DD) is required'
+    errors.date = t.exam.errors.date
   }
   return { valid: Object.keys(errors).length === 0, errors }
 }

@@ -1,6 +1,7 @@
 import type { Semester } from '@/domain/model'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { Button } from '@/components/ui/Button'
+import { t } from '@/lib/i18n'
 import { ImportStatus } from './ImportStatus'
 import type { ScheduleImport } from './useScheduleImport'
 
@@ -15,25 +16,19 @@ export function CatalogImport({
   const { openAddCourse } = useAppDialogs()
 
   const update = () =>
-    void read(
-      'catalog',
-      'Fetching course data from the Technion catalog…',
-      'Could not fetch course data.',
-      async (importers) => ({ semesters: [await importers.readCatalogFor(semester)], skipped: [] }),
-    )
+    void read('catalog', t.import.fetchingCatalog, t.import.catalogFailed, async (importers) => ({
+      semesters: [await importers.readCatalogFor(semester)],
+      skipped: [],
+    }))
 
   return (
     <div>
-      <p className="mb-3 text-body text-ink-muted">
-        Check again when the Technion publishes exam dates. It fills in missing points, lecturers,
-        exams and semester dates, and shows exams that moved. You can also find a course there and
-        add it with its classes.
-      </p>
+      <p className="mb-3 text-body text-ink-muted">{t.import.catalogText}</p>
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy || semester.courses.length === 0} onClick={update}>
-          Look for updates
+          {t.import.lookForUpdates}
         </Button>
-        <Button onClick={openAddCourse}>Find a course</Button>
+        <Button onClick={openAddCourse}>{t.import.findCourse}</Button>
       </div>
       <ImportStatus {...statusOf('catalog')} />
     </div>
