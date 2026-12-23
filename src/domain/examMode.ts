@@ -127,22 +127,64 @@ export function collectExams(semester: Semester, opts: CollectExamsOptions = {})
 // View-mode decision
 // ---------------------------------------------------------------------------
 
-/** Returns the min/max exam dates, or null when there are no exams. */
+/** Course exams further apart than this belong to different exam periods. */
+const PERIOD_GAP_DAYS = 35
+
+/**
+ * First and last day of the exam period, or null when there are no exams.
+ *
+ * Not every exam is part of it: midterms the user added, and exams of courses
+ * that last half a semester, are taken while classes go on. The period is the
+ * last run of course exams, where Moed A and B of one course always go together.
+ * An exam added by hand counts when it is close to that run, or when there are
+ * no course exams at all.
+ */
 export function getExamWindow(nodes: readonly ExamNode[]): { first: string; last: string } | null {
-  const head = nodes[0]
-  if (!head) return null
-  let first = head.date
-  let last = head.date
-  for (const node of nodes) {
-    if (node.date < first) first = node.date
-    if (node.date > last) last = node.date
+  const courseNodes = nodes.filter((node) => node.kind === 'course')
+  const customNodes = nodes.filter((node) => node.kind === 'custom')
+
+  // Walks back from the last exam for as long as the next one is close enough.
+  const lastRun = (run: readonly ExamNode[], gap: number) => {
+    const sorted = [...run].sort((a, b) => (a.date < b.date ? 1 : -1))
+    if (!sorted[0]) return null
+    const window = { first: sorted[0].date, last: sorted[0].date }
+    const inWindow = new Set<string | null>()
+    for (const node of sorted) {
+      const sameCourse = node.courseId !== null && inWindow.has(node.courseId)
+      if (!sameCourse && daysApart(node.date, window.first) > gap) continue
+      window.first = node.date
+      inWindow.add(node.courseId)
+    }
+    return window
   }
-  return { first, last }
+
+  const window = lastRun(courseNodes, PERIOD_GAP_DAYS)
+  if (!window) return lastRun(customNodes, EXAM_MODE_LEAD_DAYS)
+  // Nearest first on both sides, so close exams can chain.
+  const customDates = customNodes.map((node) => node.date).sort()
+  for (const date of [...customDates].reverse()) {
+    if (date < window.first && daysApart(date, window.first) <= EXAM_MODE_LEAD_DAYS) {
+      window.first = date
+    }
+  }
+  for (const date of customDates) {
+    if (date > window.last && daysApart(window.last, date) <= EXAM_MODE_LEAD_DAYS) {
+      window.last = date
+    }
+  }
+  return window
+}
+
+/** Calendar days from one ymd to a later one. */
+function daysApart(from: string, to: string): number {
+  const [a, b] = [parseYmd(from), parseYmd(to)]
+  return a && b ? daysBetween(a, b) : 0
 }
 
 /**
  * Whether Exam Mode should auto-activate: true when
- * firstExam - leadDays <= today <= lastExam (inclusive, calendar-day math).
+ * firstExam - leadDays <= today <= lastExam (inclusive, calendar-day math) of
+ * the exam period.
  */
 export function isExamModeActiveByDate(
   nodes: readonly ExamNode[],

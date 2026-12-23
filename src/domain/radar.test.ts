@@ -648,6 +648,16 @@ describe('buildRadar — the exam period (issue #144)', () => {
     expect(live(build(withExams('2026-03-01'), MON(11)), 'class_now')).toBeDefined()
   })
 
+  it('keeps announcing classes after a midterm the user added', () => {
+    const semester = semesterSchema.parse({
+      ...withExams('2026-07-10', '2026-08-10'),
+      customExams: [
+        { id: 'x1', name: 'Algebra', label: 'Midterm', date: '2026-02-20', color: '#ff0000' },
+      ],
+    })
+    expect(live(build(semester, MON(11)), 'class_now')).toBeDefined()
+  })
+
   it('drops the schedule nudges that describe a teaching week', () => {
     const running = build(withExams('2026-03-01', '2026-03-10'), MON(11))
     expect(calm(running, 'done_today')).toBeUndefined()
