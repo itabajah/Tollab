@@ -34,6 +34,9 @@ function inWeek(semester: Semester, sunday: Date): Semester {
   }
 }
 
+/** The longest word that fits across one day on a phone. */
+const PHONE_WORD_MAX = 10
+
 /** One week: classes by the hour, with exams and homework above their day. */
 export function WeekGrid({
   semester: whole,
@@ -66,7 +69,12 @@ export function WeekGrid({
   const indicator = isThisWeek ? nowIndicator(now, cfg) : null
   const rows = gridRowCount(cfg)
   const hour = compact ? 40 : narrow ? 58 : 60
-  const columns = `${narrow ? '1.5rem' : '3rem'} repeat(${cfg.visibleDays.length}, minmax(0, 1fr))`
+  // On a phone, a day with classes at the same time gets more room than the others.
+  const shared = new Set(slots.filter((slot) => slot.laneCount > 1).map((slot) => slot.day))
+  const columns = [
+    narrow ? '1.5rem' : '3rem',
+    ...cfg.visibleDays.map((day) => `minmax(0, ${narrow && shared.has(day) ? 1.15 : 1}fr)`),
+  ].join(' ')
 
   return (
     <div className={cn(narrow && '-mx-2.5')}>
@@ -165,7 +173,12 @@ function ClassBlock({
 }) {
   const type = slot.type === 'other' ? '' : CLASS_TYPE_NAMES[slot.type]
   const time = `${slot.start} to ${slot.end}`
+  const outlined = slot.type === 'tutorial'
   const width = 100 / slot.laneCount
+  const shared = slot.laneCount > 1
+  const longWord = slot.courseName.split(/\s+/).some((word) => word.length > PHONE_WORD_MAX)
+  // Too narrow for whole words across, so the name runs along the block instead.
+  const upright = narrow && (shared || (longWord && lines > 3))
   return (
     <a
       href={courseHref(slot.courseId)}
@@ -177,12 +190,9 @@ function ClassBlock({
         .join('\n')}
       className={cn(
         'course-colors m-px flex min-h-6 min-w-0 flex-col overflow-hidden rounded-[8px] border-2 text-start leading-tight text-course-deep hover:brightness-95 dark:hover:brightness-110',
-        narrow
-          ? 'px-0.5 py-0.5 text-xs'
-          : small
-            ? 'px-1.5 py-0.5 text-note'
-            : 'px-2 py-1 text-body',
-        slot.type === 'tutorial' ? 'border-course bg-surface' : 'border-course-tint bg-course-tint',
+        upright && 'items-center',
+        narrow ? 'py-0.5 text-xs' : small ? 'px-1.5 py-0.5 text-note' : 'px-2 py-1 text-body',
+        outlined ? 'border-course bg-surface' : 'border-course-tint bg-course-tint',
       )}
       style={{
         ...courseColors(slot.color).style,
@@ -193,13 +203,26 @@ function ClassBlock({
       }}
     >
       <bdi
-        className="overflow-hidden font-semibold break-words"
-        style={{ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines }}
+        className={cn(
+          // Above the line that marks the time now.
+          'relative z-20 font-semibold',
+          upright
+            ? 'max-h-full max-w-[3.3em] min-h-0 flex-1 overflow-hidden leading-[1.1] [writing-mode:vertical-rl]'
+            : 'overflow-hidden break-words',
+        )}
+        style={
+          upright
+            ? undefined
+            : { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines }
+        }
       >
-        {slot.courseName}
+        {/* Its own background, so that line doesn't cross out the words. */}
+        <span className={outlined ? 'bg-surface' : 'bg-course-tint'}>{slot.courseName}</span>
       </bdi>
-      {slot.location ? (
-        <bdi className={cn('truncate', small ? 'text-xs' : 'text-sm')}>{slot.location}</bdi>
+      {slot.location && !(upright && shared) ? (
+        <bdi className={cn('relative z-20 truncate', small ? 'text-xs' : 'text-sm')}>
+          {slot.location}
+        </bdi>
       ) : null}
     </a>
   )
