@@ -63,9 +63,21 @@ describe('App', () => {
     const { user, session } = renderApp()
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     await user.click(await screen.findByRole('tab', { name: 'Appearance' }))
-    await user.selectOptions(screen.getByLabelText('Theme'), 'dark')
+    await user.click(screen.getByRole('radio', { name: 'Dark' }))
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(session.appStore.getState().data.settings.theme).toBe('dark')
+  })
+
+  it('follows the device until a theme is picked', async () => {
+    const { user } = renderApp({ deviceDark: true })
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(await screen.findByRole('tab', { name: 'Appearance' }))
+    expect(screen.getByRole('radio', { name: 'Same as device' })).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: 'Light' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+    await user.click(screen.getByRole('radio', { name: 'Same as device' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
   })
 
   it('edits the dates of the semester, and deletes it with an undo', async () => {

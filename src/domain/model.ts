@@ -13,7 +13,7 @@ import { parseYmd } from '@/lib/dates'
  * that meets a higher number must not write, because it would strip the fields
  * it doesn't know. A missing `dataVersion` means 3.
  */
-export const SUPPORTED_DATA_VERSION = 5
+export const SUPPORTED_DATA_VERSION = 6
 
 /** True when a stored, cloud or exported record was written by a newer build. */
 export function isFromNewerVersion(record: unknown): boolean {
@@ -333,6 +333,12 @@ export type Semester = z.infer<typeof semesterSchema>
 
 export const settingsSchema = z.object({
   theme: z.enum(['light', 'dark']).default('light').catch('light'),
+  /**
+   * Shows the device's light or dark mode instead of `theme`. A field of its own
+   * and not a third `theme`, which older versions would read as light and save.
+   * Off in data saved before it existed, so nobody's screen changes by itself.
+   */
+  themeFromDevice: z.boolean().default(false).catch(false),
   colorTheme: z.enum(['colorful', 'single', 'mono']).default('colorful').catch('colorful'),
   baseColorHue: z.number().min(0).max(360).default(200),
   // Global display filters (homework sidebar / recordings): both hide the
@@ -364,6 +370,7 @@ export const profileMetaSchema = z.object({
 })
 export type ProfileMeta = z.infer<typeof profileMetaSchema>
 
+/** A new profile. It follows the device's light or dark mode until one is picked. */
 export function createEmptyAppData(lastModified: string): AppData {
-  return appDataSchema.parse({ semesters: [], settings: {}, lastModified })
+  return appDataSchema.parse({ semesters: [], settings: { themeFromDevice: true }, lastModified })
 }

@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
-import { SessionProvider, useAppState } from '@/hooks/session'
+import { SessionProvider } from '@/hooks/session'
 import { SyncProvider } from '@/hooks/syncContext'
+import { useShownTheme } from '@/hooks/useShownTheme'
 import { NowProvider } from '@/hooks/useNow'
 import { ToastProvider } from '@/components/ui/Toast'
 import { ConfirmProvider } from '@/components/ui/ConfirmProvider'
@@ -10,9 +11,9 @@ import { SaveErrorWatcher } from './SaveErrorWatcher'
 import type { Session } from '@/store/session'
 import type { SyncController } from '@/store/syncController'
 
-/** Keeps the document theme attribute in sync with the active profile's settings. */
+/** Keeps the document theme in sync with the active profile's settings and the device. */
 function ThemeSync() {
-  const theme = useAppState((s) => s.data.settings.theme)
+  const theme = useShownTheme()
   useEffect(() => {
     document.documentElement.dataset.theme = theme
   }, [theme])

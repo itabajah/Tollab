@@ -53,6 +53,16 @@ describe('restoreDetails', () => {
 
   it('changes nothing written by this version', () => {
     const current = data({})
-    expect(restoreDetails(current, known, 5)).toBe(current)
+    expect(restoreDetails(current, known, 6)).toBe(current)
+  })
+
+  it('keeps following the device, unless a theme was picked in the older app', () => {
+    const device = data({}, {}, { settings: { themeFromDevice: true } })
+    expect(restoreDetails(data({}), device, 5).settings.themeFromDevice).toBe(true)
+    const dark = data({}, {}, { settings: { theme: 'dark' } })
+    expect(restoreDetails(dark, device, 5).settings).toMatchObject({
+      theme: 'dark',
+      themeFromDevice: false,
+    })
   })
 })

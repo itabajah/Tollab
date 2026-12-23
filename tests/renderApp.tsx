@@ -66,13 +66,15 @@ export function renderApp({
   now = '2026-12-23T11:00',
   address = '',
   wide = false,
+  /** Whether the device is set to dark mode. */
+  deviceDark = false,
   semester = winter() as ReturnType<typeof winter> | null,
   /** The network; offline unless a test needs it. */
   fetch = (() => Promise.reject(new Error('offline'))) as typeof globalThis.fetch,
 } = {}) {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide === query.includes('min-width'),
+    matches: query.includes('color-scheme') ? deviceDark : wide === query.includes('min-width'),
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},

@@ -116,6 +116,7 @@ describe('createSyncController', () => {
             semesters: [semesterSchema.parse({ id: 'rs', name: 'Cloud Semester' })],
             settings: {
               theme: 'light',
+              themeFromDevice: false,
               colorTheme: 'colorful',
               baseColorHue: 200,
               showCompleted: true,

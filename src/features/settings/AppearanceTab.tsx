@@ -2,13 +2,18 @@ import { useState } from 'react'
 import type { Settings } from '@/domain/model'
 import { courseColorFromHue, generateCourseColor } from '@/domain/colors'
 import { useAppActions, useAppState, useSession } from '@/hooks/session'
-import { Field, Select } from '@/components/ui/Field'
 import { TextButton } from '@/components/ui/Section'
 import { courseColors } from '@/lib/courseColor'
 import { cn } from '@/lib/cn'
 import { ChoiceCards } from './ChoiceCards'
 
 type ColorTheme = Settings['colorTheme']
+
+const THEMES: ReadonlyArray<{ value: Settings['theme'] | 'device'; label: string }> = [
+  { value: 'device', label: 'Same as device' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
 
 const COLOR_THEMES: ReadonlyArray<{ value: ColorTheme; label: string }> = [
   { value: 'colorful', label: 'Different colors' },
@@ -77,18 +82,16 @@ export function AppearanceTab() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Field label="Theme">
-        {(id) => (
-          <Select
-            id={id}
-            value={settings.theme}
-            onChange={(e) => updateSettings({ theme: e.target.value as typeof settings.theme })}
-          >
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </Select>
-        )}
-      </Field>
+      <ChoiceCards
+        legend="Light or dark"
+        value={settings.themeFromDevice ? 'device' : settings.theme}
+        onChange={(theme) =>
+          updateSettings(
+            theme === 'device' ? { themeFromDevice: true } : { theme, themeFromDevice: false },
+          )
+        }
+        choices={THEMES}
+      />
 
       <ChoiceCards
         legend="Course colors"

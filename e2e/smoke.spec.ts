@@ -8,7 +8,7 @@ test('loads without errors, and keeps the dark theme after a reload', async ({ p
 
   await page.getByRole('button', { name: 'Open saved data' }).click()
   await page.getByRole('tab', { name: 'Appearance' }).click()
-  await page.getByLabel('Theme').selectOption('dark')
+  await page.getByText('Dark', { exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
