@@ -87,7 +87,7 @@ export function WeekGrid({
               key={day}
               aria-current={isToday ? 'date' : undefined}
               className={cn(
-                'text-center text-sm',
+                'text-center text-[min(0.875rem,4.4vw)]',
                 isToday ? 'font-bold text-ink' : 'text-ink-muted',
               )}
             >
