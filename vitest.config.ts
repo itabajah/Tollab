@@ -24,6 +24,7 @@ export default defineConfig({
         'src/services/firebase/app.ts',
         'src/services/firebase/cloud.ts',
         'src/services/firebase/auth.ts',
+        'src/services/firebase/problems.ts',
         'src/services/sync/firebaseBackend.ts',
         'src/**/*.d.ts',
       ],

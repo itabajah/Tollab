@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 
 interface Props {
   children: ReactNode
+  onError?: (error: Error) => void
 }
 
 interface State {
@@ -23,6 +24,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('[Tollab] Unhandled render error', error, info.componentStack)
+    this.props.onError?.(error)
   }
 
   render(): ReactNode {

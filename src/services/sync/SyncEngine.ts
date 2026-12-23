@@ -14,6 +14,8 @@ export interface SyncEngineOptions {
   clientId: string
   debounceMs?: number
   onStatus?: (status: SyncStatus) => void
+  /** Something the maintainer should know of, not a connection that comes and goes. */
+  onProblem?: (kind: 'sync-failed' | 'sync-unreadable', error?: unknown) => void
   now?: () => Date
   /** Attempts for the initial load before giving up (default 3). */
   loadAttempts?: number
@@ -40,6 +42,8 @@ export interface SyncEngine {
 /** Pause before trying again after a failure; doubles up to the maximum. */
 const RETRY_MS = 5_000
 const RETRY_MAX_MS = 60_000
+/** Failures in a row that make a problem. By then at least 15 seconds have passed. */
+const PROBLEM_AFTER = 3
 
 const EMPTY: CloudPayload = { activeProfileId: null, profiles: [] }
 
@@ -74,6 +78,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   let pushTimer: ReturnType<typeof setTimeout> | null = null
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let retryMs = RETRY_MS
+  let failures = 0
   let applyingRemote = false
   let stopped = false
   // Nothing may be written until the cloud copy has been read and understood.
@@ -93,8 +98,16 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     retryMs = Math.min(retryMs * 2, RETRY_MAX_MS)
   }
 
+  const fail = (error: unknown) => {
+    setStatus(statusForError())
+    if (isOffline()) return
+    failures += 1
+    if (failures === PROBLEM_AFTER) options.onProblem?.('sync-failed', error)
+  }
+
   const pause = (status: 'newer' | 'damaged') => {
     mayWrite = false
+    if (status === 'damaged') options.onProblem?.('sync-unreadable')
     setStatus(status === 'newer' ? 'outdated' : 'unreadable')
   }
 
@@ -208,9 +221,10 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
           await pushOnce()
         } while (pushAgain && mayWrite && !stopped)
         retryMs = RETRY_MS
-      } catch {
+        failures = 0
+      } catch (error) {
         if (stopped) return
-        setStatus(statusForError())
+        fail(error)
         retryLater(async () => {
           if (mayWrite) await push()
         })
@@ -252,19 +266,22 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       else mayWrite = true
       const unpushed = read.status === 'ok' ? absorbRecord(read.record) : read.status === 'empty'
       // Listen even while paused: another device may store something readable.
-      unsubscribe ??= backend.subscribe(handleRemote, () => {
+      unsubscribe ??= backend.subscribe(handleRemote, (error) => {
         // The live listener was cancelled (permission/connection loss); reflect
         // that sync is no longer live rather than falsely holding 'synced'.
-        if (!stopped) setStatus(statusForError())
+        if (stopped) return
+        setStatus(statusForError())
+        // Firebase reconnects by itself, so a cancelled listener is not a lost connection.
+        options.onProblem?.('sync-failed', error)
       })
       if (!mayWrite) return
       if (unpushed) await push()
       else setStatus('synced')
-    } catch {
+    } catch (error) {
       // load() still failed after retries (network/permission) — surface it
       // instead of hanging on 'connecting', and never let it escape unhandled.
       if (stopped) return
-      setStatus(statusForError())
+      fail(error)
       retryLater(connect)
     }
   }

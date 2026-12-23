@@ -3,11 +3,12 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource/pacifico/index.css'
 import '@fontsource-variable/rubik/index.css'
 import '@/styles/theme.css'
-import { createSession } from '@/store/session'
+import { createSession, UnreadableDataError } from '@/store/session'
+import { createProblemReporter } from '@/store/problemReporter'
 import { createSyncController, type SyncController } from '@/store/syncController'
 import { ensureClientId } from '@/services/storage/localStore'
 import { firebaseConfigFromEnv } from '@/services/firebase/config'
-import { createLazyCloud } from '@/services/firebase/lazyCloud'
+import { createLazyCloud, type CloudSdk } from '@/services/firebase/lazyCloud'
 import { Providers } from '@/features/app/Providers'
 import { notifySaveError } from '@/features/app/saveError'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -19,6 +20,10 @@ const storage = localStorage
 // The sync controller is created after the session (it needs it), so the
 // session's onDirty forwards through a mutable reference.
 let syncController: SyncController | null = null
+let cloud: CloudSdk | null = null
+
+// Only for signed-in users of a build with cloud sync: there is nowhere else to send it.
+const problems = createProblemReporter(async (uid, problem) => cloud?.sendProblem(uid, problem))
 
 const session = createSession({
   storage,
@@ -26,13 +31,16 @@ const session = createSession({
   onSaveError: (error) => {
     console.error('[Tollab] Failed to save data', error)
     notifySaveError(error)
+    if (!(error instanceof UnreadableDataError)) problems.report('save-failed', error)
+    // Data of a newer version is not a fault: this tab only has to be reloaded.
+    else if (error.reason === 'damaged') problems.report('save-unreadable')
   },
 })
 
 // Cloud sync is optional: only wired when a Firebase config was built in.
 const firebaseConfig = firebaseConfigFromEnv()
 if (firebaseConfig) {
-  const cloud = createLazyCloud({
+  cloud = createLazyCloud({
     storage,
     load: async () => (await import('@/services/firebase/cloud')).openCloud(firebaseConfig),
     whenIdle: (run) => {
@@ -47,7 +55,9 @@ if (firebaseConfig) {
     clientId: ensureClientId(storage),
     auth: cloud.auth,
     createBackend: cloud.createBackend,
+    onProblem: problems.report,
   })
+  cloud.auth.onChange((user) => problems.setUser(user?.uid ?? null))
 }
 
 // Apply the persisted theme before first paint to avoid a flash of wrong theme.
@@ -73,7 +83,7 @@ window.addEventListener('storage', (event) => {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ErrorBoundary>
+    <ErrorBoundary onError={(error) => problems.report('crash', error)}>
       <Providers session={session} syncController={syncController}>
         <App />
       </Providers>

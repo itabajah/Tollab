@@ -1,4 +1,5 @@
 import type { CloudBackend } from '@/services/sync/backend'
+import type { Problem } from '@/services/problems/problem'
 import type { StorageLike } from '@/services/storage/localStore'
 import { STORAGE_KEYS } from '@/services/storage/keys'
 import type { AuthService, AuthUser } from './auth'
@@ -7,6 +8,7 @@ import type { AuthService, AuthUser } from './auth'
 export interface CloudSdk {
   auth: AuthService
   createBackend: (uid: string) => CloudBackend
+  sendProblem: (uid: string, problem: Problem) => Promise<void>
 }
 
 export interface LazyCloudOptions {
@@ -92,5 +94,6 @@ export function createLazyCloud(options: LazyCloudOptions): CloudSdk {
       if (!sdk) throw new Error('The cloud is not loaded yet') // only signed-in users get here
       return sdk.createBackend(uid)
     },
+    sendProblem: async (uid, problem) => sdk?.sendProblem(uid, problem),
   }
 }

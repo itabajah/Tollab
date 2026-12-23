@@ -417,4 +417,50 @@ describe('createSyncEngine', () => {
     engine.stop()
     expect(statuses[statuses.length - 1]).toBe('idle')
   })
+
+  describe('onProblem', () => {
+    const start = (backend: ReturnType<typeof createFakeBackend>) => {
+      const onProblem = vi.fn()
+      const { host } = makeHost(payloadWith('a', 'Alpha'))
+      const engine = createSyncEngine({
+        backend,
+        host,
+        clientId: 'me',
+        now: () => NOW,
+        loadAttempts: 1,
+        onProblem,
+      })
+      return { engine, onProblem }
+    }
+
+    it('reports a sync that keeps failing once, but not one that recovers', async () => {
+      vi.useFakeTimers()
+      const recovering = createFakeBackend()
+      recovering.failNextLoads(2)
+      const good = start(recovering)
+      const failing = createFakeBackend()
+      failing.failNextLoads(6)
+      const bad = start(failing)
+      await Promise.all([good.engine.start(), bad.engine.start()])
+      await vi.advanceTimersByTimeAsync(200_000)
+      expect(good.onProblem).not.toHaveBeenCalled()
+      expect(bad.onProblem).toHaveBeenCalledTimes(1)
+      expect(bad.onProblem).toHaveBeenCalledWith('sync-failed', expect.any(Error))
+    })
+
+    it('reports a cancelled listener and unreadable cloud data', async () => {
+      const cancelled = createFakeBackend()
+      const first = start(cancelled)
+      await first.engine.start()
+      const error = new Error('permission_denied')
+      cancelled.emitError(error)
+      expect(first.onProblem).toHaveBeenCalledWith('sync-failed', error)
+
+      const damaged = createFakeBackend()
+      damaged.setStored({ v: 3, payload: 'junk' })
+      const second = start(damaged)
+      await second.engine.start()
+      expect(second.onProblem).toHaveBeenCalledWith('sync-unreadable')
+    })
+  })
 })

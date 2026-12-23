@@ -20,6 +20,20 @@
 
           "$other": { ".validate": false }
         }
+      },
+
+      "problems": {
+        "$uid": {
+          "$kind": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists()",
+            ".validate": "$kind.matches(/^(crash|save-failed|save-unreadable|sync-failed|sync-unreadable)$/) && newData.hasChildren(['at', 'build', 'code', 'where'])",
+            "at": { ".validate": "newData.val() === now" },
+            "build": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "code": { ".validate": "newData.isString() && newData.val().length <= 60" },
+            "where": { ".validate": "newData.isString() && newData.val().length <= 110" },
+            "$other": { ".validate": false }
+          }
+        }
       }
     }
   }
