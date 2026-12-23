@@ -34,6 +34,13 @@ describe('contentSecurityPolicy', () => {
     expect(directive({}, 'connect-src')).toEqual(expect.arrayContaining(used))
   })
 
+  it('allows the assistant’s address only when there is one', () => {
+    const env = { VITE_ASSISTANT_URL: 'https://a.kotama.run/api/v1/prod/agents/x' }
+    expect(directive(env, 'connect-src')).toContain('https://a.kotama.run')
+    const own = directive({ VITE_ASSISTANT_URL: '/__assistant' }, 'connect-src')
+    expect(own).toEqual(directive({}, 'connect-src'))
+  })
+
   it('accepts a proxy on the site itself, as in the Windows copy', () => {
     expect(directive({ VITE_CORS_PROXY: '/__cors?url={url}' }, 'connect-src')).toEqual([
       "'self'",

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useSemester } from '@/hooks/useSemester'
 import { useRoute } from '@/hooks/useRoute'
 import { AppShell } from '@/features/layout/AppShell'
+import { AssistantPage } from '@/features/assistant/AssistantPage'
 import { CoursePage } from '@/features/course/CoursePage'
 import { CoursesPage } from '@/features/courses/CoursesPage'
 import { ExamsPage } from '@/features/exams/ExamsPage'
@@ -36,6 +37,8 @@ function SemesterScreen({ route }: { route: Exclude<Route, { screen: 'import' }>
       return <CoursesPage />
     case 'statistics':
       return <StatisticsPage />
+    case 'assistant':
+      return <AssistantPage />
     case 'course':
       return <CoursePage key={route.courseId} courseId={route.courseId} focus={route.focus} />
   }

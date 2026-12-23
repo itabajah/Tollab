@@ -9,6 +9,8 @@ export const STORAGE_KEYS = {
   STUDY_TIMER: 'tollab:v3:study-timer',
   /** 'small' while the side menu is shrunk (device-local). */
   SIDE_MENU: 'tollab:v3:side-menu',
+  /** The chat with the assistant, and whether it is on (device-local). */
+  ASSISTANT: 'tollab:v3:assistant',
   /** The language of the interface (device-local). */
   LANGUAGE: 'tollab:v3:language',
   /**

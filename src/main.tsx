@@ -6,6 +6,9 @@ import '@fontsource-variable/rubik/index.css'
 import '@/styles/theme.css'
 import { createSession, UnreadableDataError } from '@/store/session'
 import { createProblemReporter } from '@/store/problemReporter'
+import { createAssistantController, type AssistantController } from '@/store/assistantController'
+import { createAssistantClient } from '@/services/assistant/client'
+import { readFile } from '@/services/assistant/readFile'
 import { createSyncController, type SyncController } from '@/store/syncController'
 import { ensureClientId } from '@/services/storage/localStore'
 import { firebaseConfigFromEnv } from '@/services/firebase/config'
@@ -62,6 +65,25 @@ if (firebaseConfig) {
   cloud.auth.onChange((user) => problems.setUser(user?.uid ?? null))
 }
 
+// The assistant is optional too. An address on another site is asked with the
+// student's Google sign-in, so without cloud sync there is no way to use it.
+let assistant: AssistantController | null = null
+if (import.meta.env.VITE_ASSISTANT_URL) {
+  const url: string = import.meta.env.VITE_ASSISTANT_URL
+  const auth = cloud?.auth
+  if (url.startsWith('/') || auth) {
+    assistant = createAssistantController({
+      session,
+      storage,
+      client: createAssistantClient({
+        url,
+        ...(url.startsWith('/') ? {} : { token: async () => (await auth?.idToken?.()) ?? null }),
+      }),
+      readFile,
+    })
+  }
+}
+
 // Apply the persisted theme before first paint to avoid a flash of wrong theme.
 document.documentElement.dataset.theme = shownTheme(
   session.appStore.getState().data.settings,
@@ -90,7 +112,7 @@ showDirection(session.language.getState().language)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary onError={(error) => problems.report('crash', error)}>
-      <Providers session={session} syncController={syncController}>
+      <Providers session={session} syncController={syncController} assistant={assistant}>
         <App />
       </Providers>
     </ErrorBoundary>

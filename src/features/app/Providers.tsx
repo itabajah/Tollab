@@ -5,11 +5,14 @@ import { useShownTheme } from '@/hooks/useShownTheme'
 import { NowProvider } from '@/hooks/useNow'
 import { ToastProvider } from '@/components/ui/Toast'
 import { ConfirmProvider } from '@/components/ui/ConfirmProvider'
+import { AssistantProvider } from '@/hooks/assistantContext'
+import { AssistantDailyCheck } from '@/features/assistant/AssistantDailyCheck'
 import { StudyTimerWatcher } from '@/features/study/StudyTimerWatcher'
 import { AppDialogs } from './AppDialogs'
 import { SaveErrorWatcher } from './SaveErrorWatcher'
 import { showDirection } from './showDirection'
 import type { Session } from '@/store/session'
+import type { AssistantController } from '@/store/assistantController'
 import type { SyncController } from '@/store/syncController'
 
 /** Keeps the document theme in sync with the active profile's settings and the device. */
@@ -46,18 +49,23 @@ function InLanguage({ children }: { children: ReactNode }) {
 export function Providers({
   session,
   syncController = null,
+  assistant = null,
   children,
 }: {
   session: Session
   syncController?: SyncController | null
+  assistant?: AssistantController | null
   children: ReactNode
 }) {
   return (
     <SessionProvider session={session}>
       <SyncProvider controller={syncController}>
-        <NowProvider>
-          <InLanguage>{children}</InLanguage>
-        </NowProvider>
+        <AssistantProvider controller={assistant}>
+          <NowProvider>
+            <AssistantDailyCheck />
+            <InLanguage>{children}</InLanguage>
+          </NowProvider>
+        </AssistantProvider>
       </SyncProvider>
     </SessionProvider>
   )

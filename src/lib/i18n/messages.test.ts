@@ -39,7 +39,7 @@ const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort()
 
 /** Names that are written the same in every language. */
 const NAMES =
-  /Cheesefork|Tollab|Moodle|YouTube|Panopto|Google|Technion|calendar\.google\.com|\.ics|list=|Ctrl\+V|\{\w+\}/g
+  /Cheesefork|Tollab|Kotama|Moodle|YouTube|Panopto|Google|Technion|calendar\.google\.com|\.ics|list=|Ctrl\+V|\{\w+\}/g
 
 const english = texts(en)
 

@@ -248,6 +248,21 @@ export const CoursesIcon = (props: LineIconProps) => (
   </LineIcon>
 )
 
+/** Speech, for the assistant. */
+export const AssistantIcon = (props: LineIconProps) => (
+  <LineIcon {...props}>
+    <path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5l1.4-4.2A7.5 7.5 0 1 1 20 11.5z" />
+    <path d="M9 10.2h7M9 13.4h4.5" />
+  </LineIcon>
+)
+
+export const FileIcon = (props: LineIconProps) => (
+  <LineIcon {...props}>
+    <path d="M13.5 4H7a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 7 20h10a1.5 1.5 0 0 0 1.5-1.5V9z" />
+    <path d="M13.5 4v5h5" />
+  </LineIcon>
+)
+
 export const ImportIcon = (props: LineIconProps) => (
   <LineIcon {...props}>
     <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15" />

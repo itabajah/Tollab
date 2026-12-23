@@ -21,6 +21,8 @@ export interface AuthService {
   prepare?(): void
   signIn(): Promise<void>
   signOut(): Promise<void>
+  /** Proves who is signed in to another service. Null when no one is. */
+  idToken?(): Promise<string | null>
 }
 
 function toAuthUser(user: { uid: string; email: string | null } | null): AuthUser | null {
@@ -40,5 +42,6 @@ export function createFirebaseAuth(app: FirebaseApp): AuthService {
     signOut: async () => {
       await signOut(auth)
     },
+    idToken: async () => (await auth.currentUser?.getIdToken()) ?? null,
   }
 }

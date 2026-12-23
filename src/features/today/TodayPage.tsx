@@ -22,6 +22,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useNow } from '@/hooks/useNow'
 import { useSemester } from '@/hooks/useSemester'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
+import { AssistantButton, AssistantNote } from '@/features/assistant/TodayLinks'
 import { NoCourses } from '@/features/courses/NoCourses'
 import { GradesSection } from '@/features/grades/GradesSection'
 import { HomeworkRow } from '@/features/homework/HomeworkRow'
@@ -54,6 +55,7 @@ export function TodayPage() {
     <div className="mb-2 flex items-center justify-between gap-2">
       <h1 className="font-medium">{week ? t.today.dateAndWeek(date, week.number) : date}</h1>
       <div className="-my-2 -me-3 flex">
+        <AssistantButton />
         <ThemeButton className="hover:bg-white/15" />
         <button
           type="button"
@@ -91,6 +93,7 @@ export function TodayPage() {
           <div>
             <HeadlineBlock head={head} now={now} todo={todo} top={top} />
             <div className="flex flex-col gap-6 px-5 pt-5 lg:px-0">
+              <AssistantNote />
               <DayPlan semester={semester} head={head} now={now} todo={todo} />
             </div>
           </div>

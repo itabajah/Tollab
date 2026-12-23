@@ -45,6 +45,10 @@ export function contentSecurityPolicy(env: Env): string {
     'https://*.technion.ac.il',
   ]
 
+  // On the site's own address it needs no entry.
+  const assistant = hostOf(env.VITE_ASSISTANT_URL)
+  if (assistant) connect.push(`https://${assistant}`)
+
   const database = hostOf(env.VITE_FIREBASE_DATABASE_URL)
   if (database && env.VITE_FIREBASE_AUTH_DOMAIN) {
     // Firebase moves a connection to another server of the same region.
@@ -70,6 +74,8 @@ export function contentSecurityPolicy(env: Env): string {
     "img-src 'self' data:",
     "font-src 'self' data:",
     `connect-src ${connect.join(' ')}`,
+    // Draws the pages of a PDF for the assistant.
+    "worker-src 'self'",
     `frame-src ${frame.join(' ')}`,
     "base-uri 'none'",
     "form-action 'none'",

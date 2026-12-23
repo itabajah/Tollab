@@ -9,7 +9,8 @@ export type CourseFocus =
   | { kind: 'exam'; moed: 'A' | 'B' }
   | { kind: 'recordings' }
 
-export type Place = 'today' | 'week' | 'semester' | 'exams' | 'courses' | 'statistics' | 'import'
+export type Place =
+  'today' | 'week' | 'semester' | 'exams' | 'courses' | 'statistics' | 'assistant' | 'import'
 export type Route =
   { screen: Place } | { screen: 'course'; courseId: string; focus?: CourseFocus | undefined }
 
@@ -20,6 +21,7 @@ const PLACES: readonly Place[] = [
   'exams',
   'courses',
   'statistics',
+  'assistant',
   'import',
 ]
 

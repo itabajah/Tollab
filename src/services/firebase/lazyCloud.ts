@@ -89,6 +89,7 @@ export function createLazyCloud(options: LazyCloudOptions): CloudSdk {
       prepare: () => void ensure().catch(() => {}),
       signIn: async () => (sdk ?? (await ensure())).auth.signIn(),
       signOut: async () => (sdk ?? (await ensure())).auth.signOut(),
+      idToken: async () => (await sdk?.auth.idToken?.()) ?? null,
     },
     createBackend: (uid) => {
       if (!sdk) throw new Error('The cloud is not loaded yet') // only signed-in users get here

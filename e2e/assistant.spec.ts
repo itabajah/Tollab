@@ -1,0 +1,104 @@
+import { expect, test, type Page } from '@playwright/test'
+import { seedProfile } from './seed'
+
+const semester = {
+  id: 's1',
+  name: 'Winter 2026-2027',
+  startDate: '2026-10-25',
+  endDate: '2027-01-28',
+  courses: [
+    {
+      id: 'algo',
+      name: 'אלגוריתמים 1',
+      color: 'hsl(210, 45%, 50%)',
+      grade: '93',
+      homework: [{ id: 'h3', title: 'תרגיל 3', dueDate: '2026-12-24' }],
+      exams: { moedA: '2027-02-14' },
+    },
+  ],
+}
+
+interface Question {
+  user_prompt: string
+  user_context: string
+  files_input?: { type: string; mime_type: string; data: string }[]
+}
+
+/** Answers in place of the agent, and keeps what it was asked. */
+async function fakeAgent(page: Page, answer: (question: Question) => unknown) {
+  const questions: Question[] = []
+  await page.route('**/__assistant/run', async (route) => {
+    const question = route.request().postDataJSON() as Question
+    questions.push(question)
+    await route.fulfill({ json: { status: 'completed', output: answer(question) } })
+  })
+  return questions
+}
+
+const homework = (title: string, due_date: string) => ({
+  type: 'add_homework',
+  course: 'algo',
+  title,
+  due_date,
+  due_time: '23:59',
+})
+
+test.beforeEach(async ({ page }) => {
+  await seedProfile(page, [semester])
+  await page.clock.install({ time: new Date(2026, 11, 23, 11, 0) })
+})
+
+for (const file of ['syllabus.pdf', 'syllabus.jpg']) {
+  test(`${file} is read, and added only once the student agrees`, async ({ page }) => {
+    const errors: string[] = []
+    page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
+    const questions = await fakeAgent(page, ({ user_prompt }) =>
+      user_prompt === 'FILE'
+        ? {
+            reply: 'Found these.',
+            changes: [homework('HW 4', '2026-12-27'), homework('HW 5', '2027-01-17')],
+          }
+        : { reply: '' },
+    )
+    await page.goto('/#/assistant')
+    await page.getByRole('button', { name: 'Turn on the assistant' }).click()
+    await page.getByTestId('assistant-file').setInputFiles(`e2e/fixtures/${file}`)
+    await expect(page.getByText(file)).toBeVisible()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(page.getByText('Found these.')).toBeVisible()
+
+    const { files_input, user_context } = questions.at(-1)!
+    expect(files_input).toHaveLength(1)
+    expect(files_input![0]).toMatchObject({ type: 'image', mime_type: 'image/jpeg' })
+    // A page with writing on it. A blank one is far smaller.
+    expect(files_input![0]!.data.length).toBeGreaterThan(30_000)
+    expect(user_context).toContain('אלגוריתמים 1')
+    expect(user_context).not.toContain('93')
+
+    const saved = () => page.evaluate(() => localStorage.getItem('tollab:v3:profile:p1'))
+    expect(await saved()).not.toContain('HW 4')
+    await page.getByRole('button', { name: 'Accept all 2' }).click()
+    await expect(page.getByText('Homework added')).toHaveCount(2)
+    await expect.poll(saved).toContain('HW 5')
+    expect(errors).toEqual([])
+  })
+}
+
+test('the daily check suggests on Today, and the chat survives a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const questions = await fakeAgent(page, () => ({
+    reply: 'Free Friday?',
+    changes: [{ type: 'day_off', date: '2026-12-25', off: true }],
+  }))
+  await page.goto('/#/today')
+  await page.getByRole('link', { name: 'Assistant' }).click()
+  await page.getByRole('button', { name: 'Turn on the assistant' }).click()
+  await page.getByRole('button', { name: 'Accept' }).click()
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Free Friday?')).toBeVisible()
+  expect(questions.map(({ user_prompt }) => user_prompt)).toEqual(['DAILY_CHECK'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+})

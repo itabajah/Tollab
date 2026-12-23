@@ -6,10 +6,12 @@ import { isExamSeason } from '@/domain/examMode'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useRoute } from '@/hooks/useRoute'
 import { useSession } from '@/hooks/session'
+import { useAssistant, useAssistantState } from '@/hooks/assistantContext'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { SemesterMenu } from '@/features/semesters/SemesterMenu'
 import { CloudHeaderStatus } from '@/features/sync/CloudStatus'
 import {
+  AssistantIcon,
   CoursesIcon,
   ExamsIcon,
   GearIcon,
@@ -41,6 +43,7 @@ const PLACES: readonly PlaceLink[] = [
   EXAMS,
   { place: 'courses', Icon: CoursesIcon },
 ]
+const ASSISTANT: PlaceLink = { place: 'assistant', Icon: AssistantIcon }
 
 /** Tabs along the bottom on a phone, a sidebar that also lists the courses from 1024px. */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -107,7 +110,9 @@ function TabBar() {
   const add = useAddHomework()
   const active = ['course', 'import', 'statistics'].includes(route.screen)
     ? 'courses'
-    : route.screen
+    : route.screen === 'assistant'
+      ? 'today'
+      : route.screen
   const tab = ({ place, Icon }: PlaceLink) => (
     <a
       key={place}
@@ -141,6 +146,15 @@ function TabBar() {
   )
 }
 
+function UnreadDot({ small }: { small: boolean }) {
+  return (
+    <span className={small ? 'absolute end-2 top-2' : 'ms-auto'}>
+      <span aria-hidden="true" className="block size-2 rounded-full bg-focus" />
+      <span className="sr-only">{t.assistant.suggestions}</span>
+    </span>
+  )
+}
+
 const sideLink =
   'flex min-h-10 items-center gap-2.5 rounded-control px-3 text-body text-ink transition-colors hover:bg-line/70 aria-[current=page]:bg-line aria-[current=page]:font-semibold'
 
@@ -150,6 +164,8 @@ function Sidebar() {
   const courses = useCourses()
   const { openSettings } = useAppDialogs()
   const add = useAddHomework()
+  const places = useAssistant() ? [...PLACES, ASSISTANT] : PLACES
+  const unread = useAssistantState((state) => state.on && state.unread)
   const { small, toggle } = useStore(useSession().sideMenu)
   const { handlers, label: tipLabel } = useMenuTip(small)
   const tip = (text: string) => (small ? { 'data-tip': text } : {})
@@ -197,7 +213,7 @@ function Sidebar() {
         <span className={text}>{t.menu.addHomework}</span>
       </button>
       <nav aria-label={t.menu.main} className="flex flex-col gap-0.5">
-        {PLACES.map(({ place, Icon }) => (
+        {places.map(({ place, Icon }) => (
           <a
             key={place}
             href={routeHref({ screen: place })}
@@ -207,10 +223,11 @@ function Sidebar() {
                 : undefined
             }
             {...tip(t.menu[place])}
-            className={link}
+            className={cn(link, 'relative')}
           >
             <Icon size={20} />
             <span className={text}>{t.menu[place]}</span>
+            {place === 'assistant' && unread ? <UnreadDot small={small} /> : null}
           </a>
         ))}
       </nav>

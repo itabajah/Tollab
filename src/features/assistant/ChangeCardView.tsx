@@ -1,0 +1,172 @@
+import type { ReactNode } from 'react'
+import type { ChangeEffect, StudyShift } from '@/domain/assistant'
+import { Button } from '@/components/ui/Button'
+import { CheckIcon } from '@/components/ui/icons'
+import { useAssistant } from '@/hooks/assistantContext'
+import { cn } from '@/lib/cn'
+import { formatDay, formatDuration } from '@/lib/dates'
+import { t } from '@/lib/i18n'
+import type { ChangeCard } from '@/store/assistantController'
+
+type TitleKey = keyof typeof t.assistant.did
+
+function titleKey(effect: ChangeEffect): TitleKey {
+  switch (effect.kind) {
+    case 'homework':
+      return effect.action
+    case 'examDate':
+      return 'examDate'
+    case 'dayOff':
+      return effect.off ? 'dayOff' : 'dayOn'
+    case 'examHours':
+    case 'weekdayHours':
+      return 'hours'
+  }
+}
+
+const duration = (hours: number) => formatDuration(hours * 60)
+
+/** More days than this say little, and the plan itself shows them. */
+const SHIFT_DAYS_MAX = 3
+
+function Shift({ shift }: { shift: StudyShift }) {
+  const days = shift.days.length <= SHIFT_DAYS_MAX ? shift.days : []
+  return (
+    <>
+      {days.map(({ date, hours }) => (
+        <span key={date} className="block">
+          {formatDay(date)}
+          {': '}
+          {hours > 0 ? t.assistant.more(duration(hours)) : t.assistant.less(duration(-hours))}
+        </span>
+      ))}
+      {shift.missing > 0 ? (
+        <span className="block text-warning-text">
+          {t.assistant.missing(duration(shift.missing))}
+        </span>
+      ) : null}
+    </>
+  )
+}
+
+function Detail({ effect }: { effect: ChangeEffect }): ReactNode {
+  switch (effect.kind) {
+    case 'homework':
+      return (
+        <>
+          <bdi>{effect.title}</bdi>
+          {t.common.comma}
+          <bdi>{effect.course}</bdi>
+          {effect.dueDate ? (
+            <span className="block">
+              {formatDay(effect.dueDate)}
+              {effect.dueTime ? (
+                <>
+                  {t.common.comma}
+                  <bdi>{effect.dueTime}</bdi>
+                </>
+              ) : null}
+            </span>
+          ) : null}
+        </>
+      )
+    case 'examDate':
+      return (
+        <>
+          <bdi>{effect.course}</bdi>
+          {t.common.comma}
+          {effect.exam === 'midterm' ? t.exam.midterm : t.exam.moed(effect.exam)}
+          <span className="block">
+            {formatDay(effect.date)}
+            {effect.start ? (
+              <>
+                {t.common.comma}
+                <bdi>{effect.start}</bdi>
+              </>
+            ) : null}
+          </span>
+        </>
+      )
+    case 'dayOff':
+      return (
+        <>
+          {formatDay(effect.date)}
+          <Shift shift={effect.shift} />
+        </>
+      )
+    case 'examHours':
+      return (
+        <>
+          <bdi>{effect.exam}</bdi>
+          {': '}
+          {duration(effect.hours)}
+          <Shift shift={effect.shift} />
+        </>
+      )
+    case 'weekdayHours':
+      return (
+        <>
+          {t.dates.weekday(effect.weekday)}
+          {': '}
+          {duration(effect.hours)}
+          <Shift shift={effect.shift} />
+        </>
+      )
+  }
+}
+
+/** One change of the assistant: what it is, and the buttons to undo or to decide. */
+export function ChangeCardView({ messageId, card }: { messageId: string; card: ChangeCard }) {
+  const assistant = useAssistant()
+  if (!assistant) return null
+  const { id, effect, state } = card
+  const key = titleKey(effect)
+  const deletes = card.change.type === 'delete_homework'
+  const done = state === 'done'
+  const ended = {
+    undone: t.assistant.undone,
+    skipped: t.assistant.skipped,
+    impossible: t.assistant.impossible,
+  }
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control border border-line bg-panel px-3.5 py-2.5">
+      {done ? (
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-success-bg text-success-text">
+          <CheckIcon />
+        </span>
+      ) : null}
+      <span
+        className={cn('min-w-40 flex-1 break-words', !done && state !== 'waiting' && 'opacity-60')}
+      >
+        <span className="block text-body font-semibold text-ink">
+          {done ? t.assistant.did[key] : t.assistant.would[key]}
+        </span>
+        <span className="block text-sm text-ink-muted">
+          <Detail effect={effect} />
+        </span>
+      </span>
+      {state === 'waiting' ? (
+        <span className="flex gap-1">
+          <Button
+            size="sm"
+            variant={deletes ? 'danger' : 'secondary'}
+            onClick={() => assistant.accept(messageId, id)}
+          >
+            {deletes ? t.common.delete : t.assistant.accept}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => assistant.skip(messageId, id)}>
+            {deletes ? t.assistant.keep : t.assistant.skip}
+          </Button>
+        </span>
+      ) : done ? (
+        assistant.canUndo(id) ? (
+          <Button size="sm" onClick={() => assistant.undo(messageId, id)}>
+            {t.common.undo}
+          </Button>
+        ) : null
+      ) : (
+        <span className="text-sm text-ink-muted">{ended[state]}</span>
+      )}
+    </li>
+  )
+}
