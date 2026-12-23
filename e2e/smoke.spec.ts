@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { seedProfile } from './seed'
 
 test('loads without errors, and keeps the dark theme after a reload', async ({ page }) => {
   const errors: string[] = []
@@ -13,4 +14,23 @@ test('loads without errors, and keeps the dark theme after a reload', async ({ p
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   expect(errors).toEqual([])
+})
+
+test('the side menu stays small after a reload', async ({ page }) => {
+  await seedProfile(page, [
+    {
+      id: 's1',
+      name: 'Exchange',
+      courses: [{ id: 'c1', name: 'Logic', color: 'hsl(120, 45%, 50%)' }],
+    },
+  ])
+  await page.goto('/')
+  const width = async () => (await page.getByRole('complementary').boundingBox())!.width
+  const full = await width()
+  await page.getByRole('button', { name: 'Minimize menu' }).click()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Expand menu' })).toBeVisible()
+  expect(await width()).toBeLessThan(full / 2)
+  await page.getByRole('link', { name: 'Logic' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Logic' })).toBeVisible()
 })

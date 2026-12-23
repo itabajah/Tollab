@@ -267,6 +267,21 @@ export const ForwardIcon = ({ className, ...props }: LineIconProps) => (
   </LineIcon>
 )
 
+/** A window with a menu at its side. */
+export const SideMenuIcon = ({ className, ...props }: LineIconProps) => (
+  <LineIcon {...props} className={cn('rtl:-scale-x-100', className)}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M9.5 4.5v15" />
+  </LineIcon>
+)
+
+export const CalendarIcon = (props: LineIconProps) => (
+  <LineIcon {...props}>
+    <rect x="3.5" y="5" width="17" height="15" rx="2" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </LineIcon>
+)
+
 export const MoreIcon = (props: LineIconProps) => (
   <LineIcon {...props} fill="currentColor" stroke="none">
     <circle cx="5" cy="12" r="1.8" />

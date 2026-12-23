@@ -7,6 +7,8 @@ export const STORAGE_KEYS = {
   SELECTED_SEMESTER: 'tollab:v3:selected-semester',
   /** The study session being timed (device-local). */
   STUDY_TIMER: 'tollab:v3:study-timer',
+  /** 'small' while the side menu is shrunk (device-local). */
+  SIDE_MENU: 'tollab:v3:side-menu',
   /** Safety copies of saved data that couldn't be read (device-local). */
   UNREADABLE: 'tollab:v3:unreadable',
   /** The account the profiles in this browser belong to. */
