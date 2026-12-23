@@ -1,10 +1,11 @@
 import { useProfilesState, useSession } from '@/hooks/session'
 import { Button } from '@/components/ui/Button'
 import { Field, Select } from '@/components/ui/Field'
-import { useConfirm, usePrompt } from '@/components/ui/ConfirmProvider'
+import { usePrompt } from '@/components/ui/ConfirmProvider'
 import { useToast } from '@/components/ui/Toast'
 import { CloudStatus } from '@/features/sync/CloudStatus'
 import { BackupSection } from './BackupSection'
+import { DeleteProfileSection } from './DeleteProfileSection'
 import { SectionTitle } from './SectionTitle'
 
 export function ProfileTab() {
@@ -12,7 +13,6 @@ export function ProfileTab() {
   const profiles = useProfilesState((s) => s.profiles)
   const activeProfileId = useProfilesState((s) => s.activeProfileId)
   const prompt = usePrompt()
-  const confirm = useConfirm()
   const toast = useToast()
 
   const active = profiles.find((p) => p.id === activeProfileId)
@@ -42,19 +42,6 @@ export function ProfileTab() {
     const result = session.renameProfile(active.id, name)
     if (result.ok) toast.success('Profile renamed')
     else toast.error(result.error)
-  }
-
-  const deleteActive = async () => {
-    if (!active) return
-    const ok = await confirm({
-      title: 'Delete profile?',
-      message: `Delete "${active.name}" and all of its data? This cannot be undone.`,
-      confirmLabel: 'Delete',
-      dangerous: true,
-    })
-    if (!ok) return
-    session.deleteProfile(active.id)
-    toast.success('Profile deleted')
   }
 
   return (
@@ -92,11 +79,7 @@ export function ProfileTab() {
       <SectionTitle>Backup</SectionTitle>
       <BackupSection />
 
-      <div className="mt-4 border-t border-line pt-4">
-        <Button variant="danger" onClick={() => void deleteActive()} aria-label="Delete profile">
-          Delete profile
-        </Button>
-      </div>
+      <DeleteProfileSection />
     </div>
   )
 }

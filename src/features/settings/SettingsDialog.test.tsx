@@ -43,16 +43,6 @@ describe('SettingsDialog — Profile tab', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(session.profilesStore.getState().profiles[0]!.name).toBe('Main')
   })
-
-  it('deletes the profile after a dangerous confirm', async () => {
-    const user = userEvent.setup()
-    const { session } = setup()
-    const originalId = session.profilesStore.getState().activeProfileId
-    await user.click(screen.getByRole('button', { name: 'Delete profile' }))
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
-    // last profile deleted -> a fresh Default Profile is recreated
-    expect(session.profilesStore.getState().activeProfileId).not.toBe(originalId)
-  })
 })
 
 describe('SettingsDialog — Backup', () => {
@@ -84,6 +74,21 @@ describe('SettingsDialog — Backup', () => {
     expect(session.profilesStore.getState().profiles).toHaveLength(2)
     await user.upload(screen.getByLabelText('Backup file'), lastFile())
     expect(await screen.findByText(/Nothing to restore.*Already here/)).toBeInTheDocument()
+  })
+
+  it('offers a backup before a profile is deleted, which brings it back', async () => {
+    const user = userEvent.setup()
+    const { session } = setup((s) => s.appStore.getState().addSemester('Spring 2026'))
+    await user.click(screen.getByRole('button', { name: 'Delete this profile' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete this profile?' })
+    expect(dialog).toHaveTextContent('1 semester and 0 courses')
+    await user.click(within(dialog).getByRole('button', { name: 'Save a backup' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
+    expect(session.appStore.getState().data.semesters).toEqual([])
+
+    await user.upload(screen.getByLabelText('Backup file'), lastFile())
+    await screen.findByText(/Restored/)
+    expect(session.appStore.getState().data.semesters[0]?.name).toBe('Spring 2026')
   })
 
   it('still opens a file with one profile', async () => {
