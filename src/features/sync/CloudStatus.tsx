@@ -7,6 +7,8 @@ import { cn } from '@/lib/cn'
 interface StatusMeta {
   label: string
   dot: string
+  /** Shown in Settings when the user can do something about it. */
+  help?: string
   pulse?: boolean
 }
 
@@ -18,6 +20,16 @@ const STATUS_META: Record<string, StatusMeta> = {
   synced: { label: 'Synced', dot: 'bg-status-success' },
   offline: { label: 'Offline', dot: 'bg-ink-faint' },
   error: { label: 'Sync error', dot: 'bg-status-error' },
+  outdated: {
+    label: 'Sync paused',
+    dot: 'bg-status-error',
+    help: 'Your cloud data was saved by a newer version of Tollab. Reload this page to continue syncing.',
+  },
+  unreadable: {
+    label: 'Sync paused',
+    dot: 'bg-status-error',
+    help: 'Your cloud data can’t be read, so Tollab won’t overwrite it. Changes are still saved on this device.',
+  },
 }
 
 const metaFor = (status: string): StatusMeta => STATUS_META[status] ?? STATUS_META.idle!
@@ -117,6 +129,7 @@ export function CloudStatus() {
           meta.label
         )}
       </p>
+      {signedIn && meta.help ? <p className="text-xs text-ink-muted">{meta.help}</p> : null}
       {signedIn ? (
         <Button variant="secondary" loading={pending} onClick={() => void disconnect()}>
           Disconnect

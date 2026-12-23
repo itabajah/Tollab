@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CloudStatus } from './CloudStatus'
 import { SyncProvider } from '@/hooks/syncContext'
@@ -114,5 +114,14 @@ describe('CloudStatus', () => {
     await user.click(screen.getByRole('button', { name: /sign in with google/i }))
     await user.click(await screen.findByRole('button', { name: 'Disconnect' }))
     expect(await screen.findByText(/couldn.t sign out/i)).toBeInTheDocument()
+  })
+
+  it('explains why sync is paused and what to do', async () => {
+    const user = userEvent.setup()
+    const controller = makeController()
+    renderWithController(controller)
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    act(() => controller.store.getState().setStatus('outdated'))
+    expect(screen.getByText(/reload this page/i)).toBeInTheDocument()
   })
 })

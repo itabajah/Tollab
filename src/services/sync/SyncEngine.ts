@@ -1,7 +1,7 @@
 import { mergePayloads, type CloudPayload } from '@/domain/merge'
 import { newId } from '@/domain/ids'
 import type { CloudBackend, SyncHost, SyncStatus } from './backend'
-import { buildCloudRecord, normalizeCloudRecord } from './protocol'
+import { buildCloudRecord, readCloudRecord, type NormalizedRecord } from './protocol'
 
 export interface SyncEngineOptions {
   backend: CloudBackend
@@ -26,6 +26,9 @@ export interface SyncEngine {
 }
 
 const WRITE_RING_SIZE = 20
+/** Pause before trying a failed first load again; doubles up to the maximum. */
+const RECONNECT_MS = 5_000
+const RECONNECT_MAX_MS = 60_000
 
 /**
  * A stable fingerprint of a payload's profile data — id + lastModified + whether
@@ -67,10 +70,27 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   let applyingRemote = false
   let stopped = false
   let lastAppliedPayload: string | null = null
+  // Nothing may be written until the cloud copy has been read and understood.
+  // Writing earlier would replace data this device has never seen.
+  let mayWrite = false
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  let reconnectMs = RECONNECT_MS
 
   const rememberWriteId = (writeId: string) => {
     recentWriteIds.push(writeId)
     if (recentWriteIds.length > WRITE_RING_SIZE) recentWriteIds.shift()
+  }
+
+  /** The record to work with, or null after pausing sync because it can't be read. */
+  const readOrPause = (raw: unknown): NormalizedRecord | 'empty' | null => {
+    const read = readCloudRecord(raw)
+    if (read.status === 'newer' || read.status === 'damaged') {
+      mayWrite = false
+      setStatus(read.status === 'newer' ? 'outdated' : 'unreadable')
+      return null
+    }
+    mayWrite = true
+    return read.status === 'ok' ? read.record : 'empty'
   }
 
   const pushPayload = async (payload: CloudPayload): Promise<boolean> => {
@@ -120,8 +140,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   }
 
   const handleRemote = (raw: unknown) => {
-    const normalized = normalizeCloudRecord(raw)
-    if (!normalized) return
+    const normalized = readOrPause(raw)
+    if (normalized === null || normalized === 'empty') return
     // Echo suppression: ignore our own writes.
     if (normalized.clientId === clientId) return
     if (normalized.writeId && recentWriteIds.includes(normalized.writeId)) return
@@ -147,40 +167,53 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       clearTimeout(pendingTimer)
       pendingTimer = null
     }
-    await pushPayload(host.getLocalPayload())
+    if (mayWrite) await pushPayload(host.getLocalPayload())
+  }
+
+  const listen = () => {
+    unsubscribe = backend.subscribe(handleRemote, () => {
+      // The live listener was cancelled (permission/connection loss); reflect
+      // that sync is no longer live rather than falsely holding 'synced'.
+      if (!stopped) setStatus(statusForError())
+    })
+  }
+
+  const connect = async (): Promise<void> => {
+    setStatus('connecting')
+    try {
+      const raw = await loadWithRetry()
+      if (stopped) return // torn down during the load round-trip
+      const normalized = readOrPause(raw)
+      if (normalized === null) {
+        listen() // resume if another device replaces it with something readable
+        return
+      }
+      const cloudPayload: CloudPayload =
+        normalized === 'empty' ? { activeProfileId: null, profiles: [] } : normalized.payload
+      const merged = mergePayloads(host.getLocalPayload(), cloudPayload, now())
+      if (stopped) return // don't apply/push/subscribe after teardown (e.g. sign-out)
+      applyRemote(merged)
+      const ok = await pushPayload(merged)
+      if (stopped) return
+      listen()
+      if (ok) setStatus('synced')
+    } catch {
+      // load() still failed after retries (network/permission) — surface it
+      // instead of hanging on 'connecting', and never let it escape unhandled.
+      if (stopped) return
+      setStatus(statusForError())
+      reconnectTimer = setTimeout(() => void connect(), reconnectMs)
+      reconnectMs = Math.min(reconnectMs * 2, RECONNECT_MAX_MS)
+    }
   }
 
   return {
-    async start() {
-      setStatus('connecting')
-      try {
-        const raw = await loadWithRetry()
-        if (stopped) return // torn down during the load round-trip
-        const normalized = raw !== null ? normalizeCloudRecord(raw) : null
-        const cloudPayload: CloudPayload = normalized?.payload ?? {
-          activeProfileId: null,
-          profiles: [],
-        }
-        const merged = mergePayloads(host.getLocalPayload(), cloudPayload, now())
-        if (stopped) return // don't apply/push/subscribe after teardown (e.g. sign-out)
-        applyRemote(merged)
-        const ok = await pushPayload(merged)
-        if (stopped) return
-        unsubscribe = backend.subscribe(handleRemote, () => {
-          // The live listener was cancelled (permission/connection loss); reflect
-          // that sync is no longer live rather than falsely holding 'synced'.
-          if (!stopped) setStatus(statusForError())
-        })
-        if (ok) setStatus('synced')
-      } catch {
-        // load() still failed after retries (network/permission) — surface it
-        // instead of hanging on 'connecting', and never let it escape unhandled.
-        if (!stopped) setStatus(statusForError())
-      }
-    },
+    start: connect,
 
     stop() {
       stopped = true
+      mayWrite = false
+      if (reconnectTimer !== null) clearTimeout(reconnectTimer)
       if (unsubscribe) {
         unsubscribe()
         unsubscribe = null
@@ -193,11 +226,11 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     },
 
     notifyLocalChange() {
-      if (applyingRemote) return
+      if (applyingRemote || !mayWrite) return
       if (pendingTimer !== null) clearTimeout(pendingTimer)
       pendingTimer = setTimeout(() => {
         pendingTimer = null
-        void pushPayload(host.getLocalPayload())
+        if (mayWrite) void pushPayload(host.getLocalPayload())
       }, debounceMs)
     },
 

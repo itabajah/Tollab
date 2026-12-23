@@ -14,7 +14,17 @@ export interface CloudBackend {
   subscribe(onValue: (raw: unknown) => void, onError?: (error: unknown) => void): () => void
 }
 
-export type SyncStatus = 'idle' | 'connecting' | 'syncing' | 'synced' | 'offline' | 'error'
+export type SyncStatus =
+  | 'idle'
+  | 'connecting'
+  | 'syncing'
+  | 'synced'
+  | 'offline'
+  | 'error'
+  /** Paused: the cloud holds data from a newer version of the app. */
+  | 'outdated'
+  /** Paused: the cloud holds data that can't be read. */
+  | 'unreadable'
 
 /** The bridge between the sync engine and the app's local state. */
 export interface SyncHost {

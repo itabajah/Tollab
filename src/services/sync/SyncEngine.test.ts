@@ -246,6 +246,100 @@ describe('createSyncEngine', () => {
     expect(backend.saved).toHaveLength(1) // debounce was cancelled by flush
   })
 
+  describe('never overwrites a cloud copy it has not read', () => {
+    const start = (stored: unknown, options: { loadAttempts?: number } = {}) => {
+      const backend = createFakeBackend()
+      backend.setStored(stored)
+      const statuses: string[] = []
+      const { host, applied } = makeHost(payloadWith('a', 'Alpha'))
+      const engine = createSyncEngine({
+        backend,
+        host,
+        clientId: 'me',
+        now: () => NOW,
+        loadAttempts: options.loadAttempts ?? 1,
+        delayFn: async () => {},
+        onStatus: (s) => statuses.push(s),
+      })
+      return { backend, engine, statuses, applied }
+    }
+    const remote = buildCloudRecord(payloadWith('b', 'Remote'), 'other', 'w0', NOW)
+
+    it('ignores a flush while still connecting', async () => {
+      const { backend, engine } = start(remote)
+      const starting = engine.start()
+      await engine.flush() // tab closed during "Connecting…"
+      expect(backend.saved).toHaveLength(0)
+      await starting
+    })
+
+    it('holds edits back after a failed load, then connects again by itself', async () => {
+      vi.useFakeTimers()
+      const { backend, engine, statuses } = start(remote)
+      backend.failNextLoads(1)
+      await engine.start()
+      engine.notifyLocalChange()
+      await vi.advanceTimersByTimeAsync(1000)
+      await engine.flush()
+      expect(backend.saved).toHaveLength(0)
+      expect(statuses.at(-1)).toBe('error')
+
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(statuses.at(-1)).toBe('synced')
+      expect(
+        backend.saved
+          .at(-1)!
+          .payload.profiles.map((p) => p.id)
+          .sort(),
+      ).toEqual(['a', 'b'])
+    })
+
+    it('stops trying to reconnect once stopped', async () => {
+      vi.useFakeTimers()
+      const { backend, engine, statuses } = start(remote)
+      backend.failNextLoads(1)
+      await engine.start()
+      engine.stop()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(statuses.at(-1)).toBe('idle')
+      expect(backend.saved).toHaveLength(0)
+    })
+
+    it.each([
+      ['newer', { ...remote, dataVersion: 99 }, 'outdated'],
+      ['damaged', { v: 3, payload: 'junk' }, 'unreadable'],
+    ])('pauses on %s cloud data and resumes when it is readable', async (_, raw, status) => {
+      vi.useFakeTimers()
+      const { backend, engine, statuses, applied } = start(raw)
+      await engine.start()
+      engine.notifyLocalChange()
+      await vi.advanceTimersByTimeAsync(1000)
+      await engine.flush()
+      expect(backend.saved).toHaveLength(0)
+      expect(statuses.at(-1)).toBe(status)
+
+      backend.emitRemote(remote)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(
+        applied
+          .at(-1)!
+          .profiles.map((p) => p.id)
+          .sort(),
+      ).toEqual(['a', 'b'])
+      expect(statuses.at(-1)).toBe('synced')
+    })
+
+    it('pauses when unreadable data arrives while already synced', async () => {
+      const { backend, engine, statuses } = start(null)
+      await engine.start()
+      backend.saved.length = 0
+      backend.emitRemote({ ...remote, dataVersion: 99 })
+      await engine.flush()
+      expect(backend.saved).toHaveLength(0)
+      expect(statuses.at(-1)).toBe('outdated')
+    })
+  })
+
   it('reports status transitions', async () => {
     const backend = createFakeBackend()
     const { host } = makeHost(payloadWith('a', 'Alpha'))

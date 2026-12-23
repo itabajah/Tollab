@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { appDataSchema } from '@/domain/model'
+import { appDataSchema, isFromNewerVersion } from '@/domain/model'
 import type { CloudPayload } from '@/domain/merge'
 
 /**
@@ -56,16 +56,23 @@ export interface NormalizedRecord {
   writeId: string | null
 }
 
+export type CloudRead =
+  | { status: 'empty' }
+  | { status: 'ok'; record: NormalizedRecord }
+  /** Written by a newer build. */
+  | { status: 'newer' }
+  /** Not a record this build can parse. */
+  | { status: 'damaged' }
+
 /**
- * Parses a cloud record into a normalized payload plus its echo-suppression
- * fields. Returns null for anything that isn't a valid v3 record.
+ * Reads a raw cloud value. Anything present but unreadable is reported as such
+ * and never as empty: treating it as empty would overwrite it.
  */
-export function normalizeCloudRecord(raw: unknown): NormalizedRecord | null {
+export function readCloudRecord(raw: unknown): CloudRead {
+  if (raw === null || raw === undefined) return { status: 'empty' }
+  if (isFromNewerVersion(raw)) return { status: 'newer' }
   const result = cloudRecordSchema.safeParse(raw)
-  if (!result.success) return null
-  return {
-    payload: result.data.payload,
-    clientId: result.data.clientId,
-    writeId: result.data.writeId,
-  }
+  if (!result.success) return { status: 'damaged' }
+  const { payload, clientId, writeId } = result.data
+  return { status: 'ok', record: { payload, clientId, writeId } }
 }
