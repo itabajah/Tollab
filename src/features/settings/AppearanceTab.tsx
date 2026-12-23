@@ -42,14 +42,14 @@ const PREVIEW_COURSES = 5
 /** The colors courses would get, drawn as on the other screens. */
 function Preview({ colorTheme, hue }: { colorTheme: ColorTheme; hue: number }) {
   return (
-    <span aria-hidden="true" className="flex gap-1">
+    <span aria-hidden="true" className="flex gap-0.5 sm:gap-1">
       {Array.from({ length: PREVIEW_COURSES }, (_, i) => (
         <span
           key={i}
           {...courseColors(
             generateCourseColor(i, PREVIEW_COURSES, { colorTheme, baseColorHue: hue }),
           )}
-          className="course-colors size-4 rounded-full bg-course"
+          className="course-colors size-3 sm:size-4 rounded-full bg-course"
         />
       ))}
     </span>

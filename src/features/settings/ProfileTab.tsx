@@ -47,8 +47,8 @@ export function ProfileTab() {
   return (
     <div>
       <SectionTitle>Profiles</SectionTitle>
-      <div className="flex items-end gap-2">
-        <div className="flex-1">
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-56 flex-1">
           <Field label="Active profile">
             {(id) => (
               <Select

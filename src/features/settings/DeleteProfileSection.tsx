@@ -56,7 +56,7 @@ function DeleteProfileDialog({ onClose }: { onClose: () => void }) {
         </p>
         {synced ? <p>It is also deleted from your other devices.</p> : null}
         {isLast ? <p>It is your only profile, so you will start again with an empty one.</p> : null}
-        <div className="rounded-control bg-inset p-4">
+        <div className="mb-2 rounded-control bg-inset p-4">
           <p className="mb-3" role="status">
             {backedUp
               ? 'The backup is in your downloads. “Open a backup” brings the profile back.'
