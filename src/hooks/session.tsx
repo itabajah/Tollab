@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react'
 import { useStore } from 'zustand'
 import type { Session } from '@/store/session'
 import type { AppStoreState } from '@/store/appStore'
+import type { StudyTimerState } from '@/store/studyTimerStore'
 import type { ProfilesState } from '@/store/profilesStore'
 
 /** The action functions of the app store, without the reactive state fields. */
@@ -35,6 +36,10 @@ export function useAppState<T>(selector: (state: AppStoreState) => T): T {
 export function useAppActions(): AppActions {
   const store = useSession().appStore
   return store.getState()
+}
+
+export function useStudyTimer<T>(selector: (state: StudyTimerState) => T): T {
+  return useStore(useSession().studyTimer, selector)
 }
 
 export function useProfilesState<T>(selector: (state: ProfilesState) => T): T {

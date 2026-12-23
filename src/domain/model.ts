@@ -298,6 +298,8 @@ export const studyPlanSchema = z.object({
     .default(() => Array<number>(7).fill(4))
     .catch(() => Array<number>(7).fill(4)),
   daysOff: ymdListSchema,
+  /** First day to study for the exams after classes; '' = the day after the last class. */
+  finalsFrom: optionalYmdSchema,
   /** Total study hours per exam node id. */
   hours: z.record(z.string(), z.number().min(0).max(1000)).default({}).catch({}),
   sessions: z

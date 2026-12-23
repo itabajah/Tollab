@@ -22,6 +22,7 @@ import { useSemester } from '@/hooks/useSemester'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { GradesSection } from '@/features/grades/GradesSection'
 import { HomeworkRow } from '@/features/homework/HomeworkRow'
+import { StudyToday } from '@/features/study/StudyToday'
 import { WeekGrid } from '@/features/week/WeekGrid'
 import { Button } from '@/components/ui/Button'
 import { AddRow, EmptyNote, Rows, Section, TextButton } from '@/components/ui/Section'
@@ -155,6 +156,7 @@ function DayPlan({
     return (
       <>
         {course ? <BeforeExam course={course} todo={todo} now={now} /> : null}
+        <StudyToday semester={semester} now={now} />
         {classes.length > 0 ? (
           <Section title="Classes today">
             <MeetingList meetings={classes} />
@@ -182,6 +184,7 @@ function DayPlan({
           <MeetingList meetings={rest} {...(from ? { from } : {})} />
         </Section>
       ) : null}
+      <StudyToday semester={semester} now={now} />
       <Todo items={todo} now={now} />
       <ExamList title="Exams soon" exams={exams.filter((e) => e.days <= EXAM_SOON_DAYS)} />
       <NextDay semester={semester} now={now} />

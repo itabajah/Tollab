@@ -24,6 +24,7 @@ import {
 } from '@/services/storage/localStore'
 import { loadSyncOwner } from '@/services/storage/accounts'
 import { profileKey } from '@/services/storage/keys'
+import { createStudyTimerStore, type StudyTimerStore } from './studyTimerStore'
 import { loadSelectedSemester, saveSelectedSemester } from '@/services/storage/selectedSemester'
 import { clearSyncBase } from '@/services/sync/syncBase'
 import {
@@ -82,6 +83,8 @@ export interface Session {
    * returns false when there is nothing left to take back.
    */
   undoable: (edit: () => void) => () => boolean
+  /** The study session being timed on this device. */
+  studyTimer: StudyTimerStore
   /** Safety copies of saved data that could not be read, for the user to download. */
   unreadableCopies: () => UnreadableCopy[]
   /** Picks up what another tab of the same browser saved, keeping this tab's own edits. */
@@ -430,6 +433,8 @@ export function createSession(options: SessionOptions): Session {
       const meta = addProfile(name, parsed.data)
       return { profileId: meta.id, name: meta.name }
     },
+
+    studyTimer: createStudyTimerStore(storage, () => now().getTime()),
 
     undoable(edit) {
       const profileId = profilesStore.getState().activeProfileId

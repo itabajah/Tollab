@@ -311,6 +311,7 @@ describe('fields of the planning features', () => {
     expect(data.semesters[0]?.studyPlan).toEqual({
       hoursByWeekday: [4, 4, 4, 4, 4, 4, 4],
       daysOff: [],
+      finalsFrom: '',
       hours: {},
       sessions: [],
     })
@@ -336,6 +337,7 @@ describe('fields of the planning features', () => {
     expect(data.semesters[0]?.studyPlan).toEqual({
       hoursByWeekday: [4, 4, 4, 4, 4, 4, 4],
       daysOff: ['2027-02-01'],
+      finalsFrom: '',
       hours: {},
       sessions: [],
     })

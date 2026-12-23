@@ -1,5 +1,6 @@
-import type { StudyPlanData, StudySession } from './model'
-import { formatYmd, parseYmd } from '@/lib/dates'
+import { collectExams, type ExamNode } from './examMode'
+import type { Semester, StudyPlanData, StudySession } from './model'
+import { addDays, formatYmd, parseYmd } from '@/lib/dates'
 
 /**
  * Exam study planner: turns "hours each exam needs" and "hours I have each day"
@@ -14,7 +15,8 @@ import { formatYmd, parseYmd } from '@/lib/dates'
 export interface StudyPlanInput {
   /** First day that can be planned, YYYY-MM-DD. */
   from: string
-  exams: ReadonlyArray<{ id: string; date: string; hours: number }>
+  /** `from`: the first day to study for this exam, when that is later. */
+  exams: ReadonlyArray<{ id: string; date: string; hours: number; from?: string | undefined }>
   /** Hours available per weekday, Sunday first. */
   hoursByWeekday: readonly number[]
   daysOff: readonly string[]
@@ -60,7 +62,7 @@ function availableDays(input: StudyPlanInput, lastExam: string): StudyDay[] {
 /** Fills the days backwards with at most `limit` steps a day. */
 function fill(
   days: readonly StudyDay[],
-  exams: ReadonlyArray<{ id: string; date: string; steps: number }>,
+  exams: ReadonlyArray<{ id: string; date: string; steps: number; from: string }>,
   limit: number,
 ) {
   const left = new Map(exams.map((e) => [e.id, e.steps]))
@@ -69,7 +71,7 @@ function fill(
     let free = Math.min(day.steps, limit)
     const today: PlannedSession[] = []
     for (const exam of exams) {
-      if (exam.date <= day.date) continue
+      if (exam.date <= day.date || exam.from > day.date) continue
       const steps = Math.min(free, left.get(exam.id) ?? 0)
       if (steps === 0) continue
       today.push({ examId: exam.id, date: day.date, hours: steps / STEPS_PER_HOUR })
@@ -85,6 +87,7 @@ export function planStudy(input: StudyPlanInput): StudyPlan {
   const needs = input.exams.map((e) => ({
     id: e.id,
     date: e.date,
+    from: e.from ?? '',
     steps: Math.max(0, Math.ceil(e.hours * STEPS_PER_HOUR)),
   }))
   const exams = needs
@@ -116,7 +119,7 @@ export function planStudy(input: StudyPlanInput): StudyPlan {
  */
 export function replan(
   plan: StudyPlanData,
-  exams: ReadonlyArray<{ id: string; date: string }>,
+  exams: ReadonlyArray<{ id: string; date: string; from?: string | undefined }>,
   today: string,
 ): { plan: StudyPlanData; shortfalls: StudyPlan['shortfalls'] } {
   const known = new Set(exams.map((e) => e.id))
@@ -124,18 +127,30 @@ export function replan(
   const sum = (sessions: readonly StudySession[]) =>
     sessions.reduce((total, s) => total + s.hours, 0)
 
-  const { sessions, shortfalls } = planStudy({
-    from: today,
-    exams: exams
-      .filter((e) => e.date > today)
-      .map((e) => ({
-        ...e,
-        hours: (plan.hours[e.id] ?? 0) - sum(done.filter((s) => s.examId === e.id)),
-      })),
-    hoursByWeekday: plan.hoursByWeekday,
-    daysOff: [...plan.daysOff, ...exams.map((e) => e.date)],
-    usedHours: { [today]: sum(done.filter((s) => s.date === today)) },
-  })
+  const ahead = exams
+    .filter((e) => e.date > today)
+    .map((e) => ({
+      ...e,
+      hours: (plan.hours[e.id] ?? 0) - sum(done.filter((s) => s.examId === e.id)),
+    }))
+  const usedHours: Record<string, number> = {
+    [today]: sum(done.filter((s) => s.date === today)),
+  }
+  const sessions: PlannedSession[] = []
+  const shortfalls: StudyPlan['shortfalls'] = []
+  // Apart, so that a heavy exam period doesn't raise the daily load before a midterm.
+  for (const group of [ahead.filter((e) => !e.from), ahead.filter((e) => e.from)]) {
+    const part = planStudy({
+      from: today,
+      exams: group,
+      hoursByWeekday: plan.hoursByWeekday,
+      daysOff: [...plan.daysOff, ...exams.map((e) => e.date)],
+      usedHours,
+    })
+    for (const { date, hours } of part.sessions) usedHours[date] = (usedHours[date] ?? 0) + hours
+    sessions.push(...part.sessions)
+    shortfalls.push(...part.shortfalls)
+  }
 
   // One id per exam and day, so two devices that plan the same day agree.
   const taken = new Set(done.map((s) => s.id))
@@ -155,4 +170,56 @@ export function replan(
     },
     shortfalls,
   }
+}
+
+export interface SemesterStudy {
+  /** The saved plan, brought up to date. */
+  plan: StudyPlanData
+  shortfalls: StudyPlan['shortfalls']
+  /** Exams of the user's plan still ahead. */
+  exams: ExamNode[]
+  /** First day of studying for the exams after classes; '' when nothing says. */
+  finalsFrom: string
+}
+
+/**
+ * The study plan as it stands on a day. It follows from the saved hours and
+ * finished sessions alone, so it is never saved just for looking at it, and
+ * every device shows the same one.
+ */
+export function semesterStudy(semester: Semester, today: string): SemesterStudy {
+  const { studyPlan, endDate, hiddenExamIds } = semester
+  const hidden = new Set(hiddenExamIds)
+  const lastClass = parseYmd(endDate)
+  const finalsFrom = studyPlan.finalsFrom || (lastClass ? formatYmd(addDays(lastClass, 1)) : '')
+  const all = collectExams(semester, { includeHidden: true })
+  const { plan, shortfalls } = replan(
+    studyPlan,
+    all.map(({ id, date, kind }) => ({
+      id,
+      // An exam left out keeps its hours and finished sessions, but gets no new ones.
+      date: hidden.has(id) ? '' : date,
+      from: (endDate ? date > endDate : kind === 'course') ? finalsFrom : undefined,
+    })),
+    today,
+  )
+  return {
+    plan,
+    shortfalls,
+    exams: all.filter((exam) => !hidden.has(exam.id) && exam.date > today),
+    finalsFrom,
+  }
+}
+
+/** The plan with a session finished; it may be one that is not planned any more. */
+export function finishSession(
+  plan: StudyPlanData,
+  session: Omit<StudySession, 'done'>,
+): StudyPlanData {
+  const others = plan.sessions.filter((s) => s.id !== session.id)
+  return { ...plan, sessions: [...others, { ...session, done: true }] }
+}
+
+export function reopenSession(plan: StudyPlanData, sessionId: string): StudyPlanData {
+  return { ...plan, sessions: plan.sessions.filter((s) => s.id !== sessionId) }
 }

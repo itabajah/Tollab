@@ -34,6 +34,11 @@ Technion coursework is scattered across Cheesefork, the SAP catalog, Panopto, an
 | ☀️ **Today**                    | Opens first, in the color of the class you are in: room, time left, the rest of the day, and all open homework. In the exam period it turns to the next exam. With a playful quip.                                                                                                     |
 | 🎥 **Recordings**               | Per-course tabs with inline YouTube/Panopto previews, natural-order sorting, and bulk import from a playlist or Panopto folder.                                                                                                                                                        |
 | 📥 **One-click import**         | Open a Cheesefork calendar file or paste its link (one semester or a range). Courses are looked up in the public Technion catalog of the same semester, and a preview shows every change before it is saved.                                                                           |
+| 🎓 **Grades**                   | Your average by the Technion's rules, a target, and the grade you still need to reach it.                                                                                                                                                                                              |
+| 📝 **Midterms**                 | Imported from the Technion catalog or typed in, and shown wherever exams show.                                                                                                                                                                                                         |
+| 🔎 **Course catalog**           | Search the semester's Technion catalog by name or number, and add a course with one group's classes and its exam dates.                                                                                                                                                                |
+| ⏱️ **Study planner**            | Say how many hours each exam needs; the sessions are spread over the days before it, missed ones move on, and today's has a timer.                                                                                                                                                     |
+| 📆 **Calendar export**          | Classes, exams, midterms and homework as an `.ics` file for the calendar on your phone.                                                                                                                                                                                                |
 | ☁️ **Local-first + cloud sync** | Everything is saved in your browser first, so edits keep working if the connection drops while the page is open (loading the page itself needs a connection). Optional Google sign-in syncs all profiles through a single Realtime Database node with an item-by-item three-way merge. |
 | 🌗 **Color means a course**     | Black and white with one color per course, all equally light, in light and dark. Made for phones and computers, for the keyboard, and for `prefers-reduced-motion`.                                                                                                                    |
 | 👥 **Profiles**                 | Keep multiple degrees/tracks side by side; each syncs independently.                                                                                                                                                                                                                   |
@@ -58,7 +63,7 @@ store/       Zustand stores + a session controller (persistence, profiles)
       ▲
 features/    React feature slices: the screens (today, week, semester, courses,
              course, first-visit) and what they share (homework, recordings,
-             exam-mode, semesters, settings, sync, layout, app).
+             exam-mode, grades, study, semesters, settings, sync, layout, app).
 components/   The UI kit (Button, Dialog, Toast, Confirm/Prompt, Field, icons…).
 hooks/ lib/   Cross-cutting hooks and pure helpers (dates, video embeds, URL safety).
 ```
@@ -112,7 +117,7 @@ Cloud sync is optional. Without `VITE_FIREBASE_*` env vars the app keeps everyth
 
 Quality is gated in CI on every push and PR:
 
-- **930+ unit & component tests** at **~96% line coverage**, with **per-layer coverage floors** (strictest in `domain/`, looser in `features/`) that fail the build if breached.
+- **1,080 unit & component tests** at **~96% line coverage**, with **per-layer coverage floors** (strictest in `domain/`, looser in `features/`) that fail the build if breached.
 - **Playwright** end-to-end suite (Chromium) covering the shell, onboarding, and course flows.
 - `pnpm verify` runs **typecheck → lint (zero warnings) → format check → coverage → build**, and CI additionally enforces a **450 KB gzipped bundle budget**.
 - Enforced architecture: `domain → services → store → features` import boundaries are checked by ESLint, not convention.

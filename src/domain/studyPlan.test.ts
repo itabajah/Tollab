@@ -1,5 +1,12 @@
-import { studyPlanSchema, type StudyPlanData } from '@/domain/model'
-import { planStudy, replan, type StudyPlanInput } from '@/domain/studyPlan'
+import { semesterSchema, studyPlanSchema, type StudyPlanData } from '@/domain/model'
+import {
+  finishSession,
+  planStudy,
+  reopenSession,
+  replan,
+  semesterStudy,
+  type StudyPlanInput,
+} from '@/domain/studyPlan'
 
 // 2027-02-01 is a Monday.
 const input = (over: Partial<StudyPlanInput> = {}): StudyPlanInput => ({
@@ -176,5 +183,67 @@ describe('replan', () => {
     expect(next.hours).toEqual({ a: 8 })
     expect(next.sessions).toEqual([session('2027-02-01', true)])
     expect(shortfalls).toEqual([])
+  })
+})
+
+describe('semesterStudy', () => {
+  const semester = (over: Record<string, unknown> = {}) =>
+    semesterSchema.parse({
+      id: 's',
+      name: 'Winter 2026-2027',
+      startDate: '2026-10-25',
+      endDate: '2027-01-28',
+      courses: [
+        {
+          id: 'c',
+          name: 'A',
+          color: '',
+          exams: { moedA: '2027-02-07' },
+          midterms: [{ id: 'm', date: '2026-12-28' }],
+        },
+      ],
+      studyPlan: { hours: { 'c:A': 8, 'c:midterm:m': 4 } },
+      ...over,
+    })
+  const days = (study: ReturnType<typeof semesterStudy>, examId: string) =>
+    study.plan.sessions.filter((s) => s.examId === examId).map((s) => s.date)
+
+  it('studies for a midterm now, and for the final exams once classes are over', () => {
+    const study = semesterStudy(semester(), '2026-12-23')
+    expect(days(study, 'c:midterm:m')[0]! >= '2026-12-23').toBe(true)
+    expect(days(study, 'c:midterm:m').at(-1)).toBe('2026-12-27')
+    expect(days(study, 'c:A')[0]! >= '2027-01-29').toBe(true)
+    expect(study.finalsFrom).toBe('2027-01-29')
+  })
+
+  it('keeps the days before a midterm light however heavy the exam period is', () => {
+    const plan = { hours: { 'c:A': 36, 'c:midterm:m': 5 } }
+    const study = semesterStudy(semester({ studyPlan: plan }), '2026-12-23')
+    expect(
+      study.plan.sessions.filter((s) => s.examId === 'c:midterm:m').map((s) => s.hours),
+    ).toEqual([1, 1, 1, 1, 1])
+  })
+
+  it('starts on the day the user chose', () => {
+    const plan = { hours: { 'c:A': 60 }, finalsFrom: '2027-01-20' }
+    const study = semesterStudy(semester({ studyPlan: plan }), '2026-12-23')
+    expect(days(study, 'c:A')[0]).toBe('2027-01-20')
+    expect(study.shortfalls).toEqual([])
+  })
+
+  it('plans nothing for an exam that is left out, but keeps its hours', () => {
+    const study = semesterStudy(semester({ hiddenExamIds: ['c:A'] }), '2026-12-23')
+    expect(days(study, 'c:A')).toEqual([])
+    expect(study.plan.hours['c:A']).toBe(8)
+    expect(study.shortfalls).toEqual([])
+    expect(study.exams.map((e) => e.id)).toEqual(['c:midterm:m'])
+  })
+
+  it('finishes and reopens a session', () => {
+    const { plan } = semesterStudy(semester(), '2026-12-23')
+    const first = plan.sessions[0]!
+    const finished = finishSession(plan, first)
+    expect(finished.sessions.filter((s) => s.done)).toEqual([{ ...first, done: true }])
+    expect(reopenSession(finished, first.id).sessions.some((s) => s.done)).toBe(false)
   })
 })

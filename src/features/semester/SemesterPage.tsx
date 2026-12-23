@@ -7,6 +7,7 @@ import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { SemesterMenu } from '@/features/semesters/SemesterMenu'
 import { Button } from '@/components/ui/Button'
 import { EmptyNote, TextButton } from '@/components/ui/Section'
+import { StudyPlanSection } from '@/features/study/StudyPlanSection'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
 import { CalendarExportDialog } from './CalendarExportDialog'
 import { ExamPlan } from './ExamPlan'
@@ -44,6 +45,7 @@ export function SemesterPage() {
         )}
       </div>
       <ExamPlan semester={semester} now={now} />
+      <StudyPlanSection key={semester.id} semester={semester} now={now} />
       <Button className="mt-8" onClick={() => setExporting(true)}>
         Export to calendar
       </Button>
