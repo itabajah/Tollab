@@ -58,7 +58,7 @@ function isPopupCancel(error: unknown): boolean {
 }
 
 /** The live sync state in a few words; nothing in a build without cloud sync. */
-export function CloudHeaderStatus() {
+export function CloudHeaderStatus({ small = false }: { small?: boolean }) {
   const status = useSyncState((s) => s.status)
   const email = useSyncState((s) => s.userEmail)
   if (status === 'unavailable') return null
@@ -66,7 +66,7 @@ export function CloudHeaderStatus() {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-ink-faint" title={label}>
       <StatusDot status={status} />
-      {label}
+      <span className={cn(small && 'sr-only')}>{label}</span>
     </span>
   )
 }

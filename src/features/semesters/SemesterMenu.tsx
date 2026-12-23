@@ -4,14 +4,21 @@ import { useAppActions, useAppState } from '@/hooks/session'
 import { useSemester } from '@/hooks/useSemester'
 import { navigate, useRoute } from '@/hooks/useRoute'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
-import { CheckIcon, ChevronDownIcon } from '@/components/ui/icons'
+import { CalendarIcon, CheckIcon, ChevronDownIcon } from '@/components/ui/icons'
 import { cn } from '@/lib/cn'
 
 const itemClass =
   'flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-3 text-body text-ink outline-none data-[highlighted]:bg-inset'
 
 /** Shows the selected semester; opens the others, adding and editing. */
-export function SemesterMenu({ className }: { className?: string }) {
+export function SemesterMenu({
+  className,
+  small = false,
+}: {
+  className?: string
+  /** Only an icon, for the shrunk side menu. */
+  small?: boolean
+}) {
   const semesters = useAppState((s) => s.data.semesters)
   const current = useSemester()
   const { selectSemester } = useAppActions()
@@ -29,19 +36,22 @@ export function SemesterMenu({ className }: { className?: string }) {
   return (
     <Menu.Root>
       <Menu.Trigger
+        {...(small ? { 'data-tip': current.name } : {})}
         className={cn(
           'flex min-h-11 max-w-[calc(100%+0.75rem)] min-w-0 items-center gap-1.5 rounded-control px-3 text-body text-ink transition-colors hover:bg-inset',
           className,
         )}
       >
         <span className="sr-only">Semester: </span>
-        <bdi className="truncate">{current.name}</bdi>
-        <ChevronDownIcon className="shrink-0" />
+        {small ? <CalendarIcon size={20} /> : null}
+        <bdi className={small ? 'sr-only' : 'truncate'}>{current.name}</bdi>
+        {small ? null : <ChevronDownIcon className="shrink-0" />}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
+          side={small ? 'right' : 'bottom'}
           align="end"
-          sideOffset={4}
+          sideOffset={small ? 16 : 4}
           collisionPadding={12}
           className="z-50 max-h-[70vh] min-w-60 overflow-y-auto rounded-card border border-line bg-panel p-1.5 shadow-md"
         >

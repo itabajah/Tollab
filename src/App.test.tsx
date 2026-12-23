@@ -85,6 +85,25 @@ describe('App', () => {
     )
   })
 
+  it('shrinks the side menu, keeps every link in it, and remembers that', async () => {
+    const { user, session } = renderApp({ wide: true })
+    const before = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
+    await user.click(screen.getByRole('button', { name: 'Minimize menu' }))
+    expect(session.sideMenu.getState().small).toBe(true)
+    const after = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
+    expect(new Set(after)).toEqual(new Set(before))
+
+    const algebra = within(screen.getByRole('navigation', { name: 'Courses' })).getByRole('link', {
+      name: 'Algebra',
+    })
+    await user.hover(algebra)
+    expect(screen.getAllByText('Algebra', { selector: 'aside > span *' })).toHaveLength(1)
+
+    expect(screen.getByRole('button', { name: 'Expand menu' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Expand menu' }))
+    expect(session.sideMenu.getState().small).toBe(false)
+  })
+
   it('switches the theme in the settings', async () => {
     const { user, session } = renderApp()
     await user.click(screen.getByRole('button', { name: 'Settings' }))

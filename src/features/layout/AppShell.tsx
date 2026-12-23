@@ -1,9 +1,11 @@
+import { useStore } from 'zustand'
 import { useEffect, useRef, type ComponentType, type ReactNode } from 'react'
 import { useCourses, useSemester } from '@/hooks/useSemester'
 import { useNow } from '@/hooks/useNow'
 import { isExamSeason } from '@/domain/examMode'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useRoute } from '@/hooks/useRoute'
+import { useSession } from '@/hooks/session'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { SemesterMenu } from '@/features/semesters/SemesterMenu'
 import { CloudHeaderStatus } from '@/features/sync/CloudStatus'
@@ -14,13 +16,16 @@ import {
   ImportIcon,
   PlusIcon,
   SemesterIcon,
+  SideMenuIcon,
   TodayIcon,
   WeekIcon,
 } from '@/components/ui/icons'
 import { cn } from '@/lib/cn'
+import { useMenuTip } from './MenuTip'
 import { ThemeButton } from './ThemeButton'
 import { courseColors } from '@/lib/courseColor'
 import { courseHref, routeHref, type Place } from '@/lib/route'
+import { shortName } from '@/lib/shortName'
 
 interface PlaceLink {
   place: Place
@@ -137,26 +142,57 @@ function TabBar() {
 const sideLink =
   'flex min-h-10 items-center gap-2.5 rounded-control px-3 text-body text-ink transition-colors hover:bg-line/70 aria-[current=page]:bg-line aria-[current=page]:font-semibold'
 
+/** Shrunk, it is a strip of icons that keeps every link; the names show beside them. */
 function Sidebar() {
   const route = useRoute()
   const courses = useCourses()
   const { openSettings } = useAppDialogs()
   const add = useAddHomework()
+  const { small, toggle } = useStore(useSession().sideMenu)
+  const { handlers, label: tipLabel } = useMenuTip(small)
+  const tip = (text: string) => (small ? { 'data-tip': text } : {})
+  const link = cn(sideLink, small && 'justify-center !px-0')
+  const text = small ? 'sr-only' : undefined
+  const toggleName = small ? 'Expand menu' : 'Minimize menu'
   return (
-    <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col gap-1 overflow-y-auto bg-inset px-3 py-5">
-      <a
-        href={routeHref({ screen: 'today' })}
-        className="mb-3 w-fit rounded-control px-3 font-logo text-3xl text-ink"
-      >
-        Tollab
-      </a>
+    <aside
+      {...handlers}
+      className={cn(
+        'sticky top-0 flex h-screen shrink-0 flex-col gap-1 overflow-y-auto bg-inset py-5',
+        small ? 'scrollbar-hidden w-17 px-3' : 'w-64 px-3',
+      )}
+    >
+      <div className="mb-3 flex items-center justify-between">
+        {small ? null : (
+          <a
+            href={routeHref({ screen: 'today' })}
+            className="w-fit rounded-control px-3 font-logo text-3xl text-ink"
+          >
+            Tollab
+          </a>
+        )}
+        <button
+          type="button"
+          aria-label={toggleName}
+          title={small ? undefined : toggleName}
+          {...tip(toggleName)}
+          onClick={toggle}
+          className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-line/70 hover:text-ink"
+        >
+          <SideMenuIcon size={21} />
+        </button>
+      </div>
       <button
         type="button"
         onClick={add}
-        className="mb-2 flex min-h-11 items-center gap-2.5 rounded-control bg-accent px-3 text-body font-medium text-on-accent transition-colors hover:bg-accent-hover"
+        {...tip('Add homework')}
+        className={cn(
+          'mb-2 flex min-h-11 shrink-0 items-center gap-2.5 rounded-control bg-accent text-body font-medium text-on-accent transition-colors hover:bg-accent-hover',
+          small ? 'justify-center' : 'px-3',
+        )}
       >
         <PlusIcon width={20} height={20} strokeWidth={2.2} />
-        Add homework
+        <span className={text}>Add homework</span>
       </button>
       <nav aria-label="Main" className="flex flex-col gap-0.5">
         {PLACES.map(({ place, label, Icon }) => (
@@ -164,10 +200,11 @@ function Sidebar() {
             key={place}
             href={routeHref({ screen: place })}
             aria-current={route.screen === place ? 'page' : undefined}
-            className={sideLink}
+            {...tip(label)}
+            className={link}
           >
             <Icon size={20} />
-            {label}
+            <span className={text}>{label}</span>
           </a>
         ))}
       </nav>
@@ -180,14 +217,22 @@ function Sidebar() {
               aria-current={
                 route.screen === 'course' && route.courseId === course.id ? 'page' : undefined
               }
-              className={cn(sideLink, 'py-1.5 text-sm leading-snug')}
+              {...tip(course.name)}
+              className={cn(link, small ? 'py-1' : 'py-1.5 text-sm leading-snug')}
             >
               <span
                 aria-hidden="true"
                 {...courseColors(course.color)}
-                className="course-colors size-2.5 shrink-0 rounded-full bg-course"
-              />
-              <span className="min-w-0">
+                className={cn(
+                  'course-colors shrink-0',
+                  small
+                    ? 'flex size-8 items-center justify-center rounded-[8px] bg-course-tint text-note font-semibold text-course-deep'
+                    : 'size-2.5 rounded-full bg-course',
+                )}
+              >
+                {small ? <bdi>{shortName(course.name)}</bdi> : null}
+              </span>
+              <span className={small ? 'sr-only' : 'min-w-0'}>
                 <bdi>{course.name}</bdi>
               </span>
             </a>
@@ -195,28 +240,36 @@ function Sidebar() {
         </nav>
       ) : null}
       <div className="mt-auto flex flex-col gap-0.5 pt-4">
-        <SemesterMenu className="justify-between hover:bg-line/70" />
+        <SemesterMenu
+          small={small}
+          className={cn('hover:bg-line/70', small ? 'justify-center !px-0' : 'justify-between')}
+        />
         <a
           href={routeHref({ screen: 'import' })}
           aria-current={route.screen === 'import' ? 'page' : undefined}
-          className={sideLink}
+          {...tip('Import')}
+          className={link}
         >
-          <ImportIcon size={18} />
-          Import
+          <ImportIcon size={small ? 20 : 18} />
+          <span className={text}>Import</span>
         </a>
-        <div className="flex items-center gap-1">
+        <div className={cn('flex gap-1', small ? 'flex-col items-center' : 'items-center')}>
           <button
             type="button"
             onClick={() => openSettings()}
-            className={cn(sideLink, 'min-w-0 flex-1')}
+            {...tip('Settings')}
+            className={cn(link, 'relative min-w-0', small ? 'w-full' : 'flex-1')}
           >
-            <GearIcon />
-            <span className="flex-1 text-start">Settings</span>
-            <CloudHeaderStatus />
+            <GearIcon {...(small ? { width: 20, height: 20 } : {})} />
+            <span className={small ? 'sr-only' : 'flex-1 text-start'}>Settings</span>
+            <span className={cn('flex', small && 'absolute end-1.5 top-1.5')}>
+              <CloudHeaderStatus small={small} />
+            </span>
           </button>
           <ThemeButton className="text-ink hover:bg-line/70" />
         </div>
       </div>
+      {tipLabel}
     </aside>
   )
 }
