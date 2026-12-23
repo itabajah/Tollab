@@ -22,7 +22,9 @@ import {
   type UnreadableCopy,
   type StorageLike,
 } from '@/services/storage/localStore'
+import { loadSyncOwner } from '@/services/storage/accounts'
 import { profileKey } from '@/services/storage/keys'
+import { clearSyncBase } from '@/services/sync/syncBase'
 import {
   buildExportFile,
   type ExportFileV3,
@@ -72,6 +74,8 @@ export interface Session {
   unreadableCopies: () => UnreadableCopy[]
   /** Picks up what another tab of the same browser saved, keeping this tab's own edits. */
   syncFromOtherTab: () => void
+  /** Starts over from storage after its contents were swapped for another account's. */
+  reopen: () => void
   /** Silently re-reads profiles, active id and active data from storage (post-sync). */
   refreshFromStorage: () => void
   flush: () => void
@@ -93,23 +97,31 @@ export function createSession(options: SessionOptions): Session {
   }
 
   // --- bootstrap ------------------------------------------------------------
-  let profiles = loadProfiles(storage)
-  if (profiles.length === 0) {
-    const meta: ProfileMeta = { id: newId(), name: DEFAULT_PROFILE_NAME }
-    profiles = [meta]
-    const empty = createEmptyAppData(now().toISOString())
-    persist(() => {
-      saveProfiles(storage, profiles)
-      saveProfileData(storage, meta.id, empty, empty.lastModified)
-      saveActiveProfileId(storage, meta.id)
-    })
+  /** Without its base, the next sync restores from the cloud instead of deleting there. */
+  const forgetSyncBase = () => {
+    const owner = loadSyncOwner(storage)
+    if (owner !== null) clearSyncBase(storage, owner)
   }
 
-  let activeId = loadActiveProfileId(storage)
-  if (activeId === null || !profiles.some((p) => p.id === activeId)) {
-    activeId = profiles[0]!.id
-    persist(() => saveActiveProfileId(storage, activeId!))
+  /** Reads the profile list and the active id, creating a first profile when there is none. */
+  const openRegistry = (): { profiles: ProfileMeta[]; activeId: string } => {
+    let profiles = loadProfiles(storage)
+    let activeId = loadActiveProfileId(storage)
+    if (profiles.length === 0) {
+      forgetSyncBase()
+      // An older version could lose the list while the data was still there.
+      const orphaned = activeId !== null && inspectProfile(storage, activeId).status !== 'missing'
+      const id = orphaned ? activeId! : newId()
+      profiles = [{ id, name: DEFAULT_PROFILE_NAME }]
+      persist(() => saveProfiles(storage, profiles))
+    }
+    if (activeId === null || !profiles.some((p) => p.id === activeId)) {
+      activeId = profiles[0]!.id
+      persist(() => saveActiveProfileId(storage, activeId!))
+    }
+    return { profiles, activeId }
   }
+  const { profiles, activeId } = openRegistry()
 
   // Saving is refused while the active profile holds bytes that must survive.
   let saveBlock: UnreadableDataError | null = null
@@ -141,6 +153,8 @@ export function createSession(options: SessionOptions): Session {
       return empty
     }
     markSeen(id, empty)
+    // The profile opens empty, which must not look like the user emptied it.
+    forgetSyncBase()
     const error = new UnreadableDataError(stored.status)
     const copied =
       stored.status === 'damaged' &&
@@ -381,6 +395,12 @@ export function createSession(options: SessionOptions): Session {
       } else if (!dirty && storage.getItem(profileKey(active)) !== seenRaw) {
         setDataSilently(openProfile(active))
       }
+    },
+
+    reopen() {
+      const next = openRegistry()
+      profilesStore.getState().setProfiles(next.profiles)
+      activateProfile(next.activeId, openProfile(next.activeId))
     },
 
     refreshFromStorage() {

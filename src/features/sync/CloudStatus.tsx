@@ -74,6 +74,7 @@ export function CloudStatus() {
   const controller = useSyncController()
   const status = useSyncState((s) => s.status)
   const email = useSyncState((s) => s.userEmail)
+  const accountSwitched = useSyncState((s) => s.accountSwitched)
   const toast = useToast()
   const confirm = useConfirm()
   const [pending, setPending] = useState(false)
@@ -152,6 +153,12 @@ export function CloudStatus() {
         )}
       </p>
       {signedIn && meta.help ? <p className="text-xs text-ink-muted">{meta.help}</p> : null}
+      {signedIn && accountSwitched ? (
+        <p className="text-xs text-ink-muted">
+          Each account has its own data. The previous account’s data is kept on this device and
+          comes back when you sign in with that account.
+        </p>
+      ) : null}
       {signedIn && status === 'unreadable' ? (
         <Button variant="danger" loading={pending} onClick={() => void replaceCloud()}>
           Replace cloud copy with this device’s data

@@ -2,6 +2,7 @@ import type { StorageLike } from '@/services/storage/localStore'
 import type { CloudBackend } from '@/services/sync/backend'
 import { createSyncEngine, type SyncEngine } from '@/services/sync/SyncEngine'
 import type { AuthService } from '@/services/firebase/auth'
+import { claimStorage } from '@/services/storage/accounts'
 import { createStorageSyncHost } from './syncHost'
 import { createSyncStore, type SyncStore } from './syncStore'
 import type { Session } from './session'
@@ -78,10 +79,23 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
   const unsubscribe = auth.onChange((user) => {
     if (user) {
       store.getState().setUserEmail(user.email)
+      try {
+        stopEngine() // before its account's data is put away
+        session.flush()
+        if (claimStorage(storage, user.uid)) {
+          session.reopen()
+          store.getState().setAccountSwitched(true)
+        }
+      } catch {
+        // No room to keep the accounts apart, so don't mix them.
+        store.getState().setStatus('error')
+        return
+      }
       startEngine(user.uid)
     } else {
       stopEngine()
       store.getState().setUserEmail(null)
+      store.getState().setAccountSwitched(false)
       store.getState().setStatus('idle')
     }
   })

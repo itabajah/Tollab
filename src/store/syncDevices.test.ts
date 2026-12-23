@@ -5,6 +5,7 @@ import type { CloudBackend } from '@/services/sync/backend'
 import { buildCloudRecord } from '@/services/sync/protocol'
 import type { AuthService, AuthUser } from '@/services/firebase/auth'
 import { createMemoryStorage, type StorageLike } from '@/services/storage/localStore'
+import { profileKey } from '@/services/storage/keys'
 import { courseSchema } from '@/domain/model'
 
 /**
@@ -285,5 +286,18 @@ describe('sync between devices', () => {
     const all = ['From laptop', 'Later', 'Unsaved']
     expect(homework(phone.session)).toEqual(all)
     expect(homework(laptop.session)).toEqual(all)
+  })
+
+  it('restores damaged local data from the cloud instead of deleting it there', async () => {
+    const { cloud, laptop, phone } = await twoSyncedDevices()
+    laptop.close()
+    const id = laptop.session.profilesStore.getState().activeProfileId
+    laptop.storage.setItem(profileKey(id), '{oops')
+    const reopened = device('laptop', cloud, laptop.storage)
+    reopened.session.appStore.getState().addSemester('Winter 2026-2027')
+    await reopened.controller.signIn()
+    await settle()
+    expect(semesters(reopened.session).sort()).toEqual(['Spring 2026', 'Winter 2026-2027'])
+    expect(semesters(phone.session).sort()).toEqual(['Spring 2026', 'Winter 2026-2027'])
   })
 })

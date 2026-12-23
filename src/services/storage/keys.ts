@@ -7,6 +7,8 @@ export const STORAGE_KEYS = {
   RADAR_SNOOZE: 'tollab:v3:radar-snooze',
   /** Safety copies of saved data that couldn't be read (device-local). */
   UNREADABLE: 'tollab:v3:unreadable',
+  /** The account the profiles in this browser belong to. */
+  SYNC_OWNER: 'tollab:v3:sync-owner',
 } as const
 
 export function profileKey(profileId: string): string {
@@ -16,4 +18,9 @@ export function profileKey(profileId: string): string {
 /** The last cloud copy merged into this browser, per signed-in account. */
 export function syncBaseKey(uid: string): string {
   return `tollab:v3:sync-base:${uid}`
+}
+
+/** Everything that belonged to an account while another one is using this browser. */
+export function accountStashKey(uid: string): string {
+  return `tollab:v3:account:${uid}`
 }

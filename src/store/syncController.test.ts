@@ -180,6 +180,44 @@ describe('createSyncController', () => {
     expect(session.appStore.getState().data.semesters[0]!.name).toBe('Cloud Semester')
   })
 
+  it('keeps the data of two accounts on one browser apart', async () => {
+    const { controller, session, emitUser, getBackends } = setup()
+    const names = () => session.appStore.getState().data.semesters.map((s) => s.name)
+    const synced = () => vi.waitFor(() => expect(controller.store.getState().status).toBe('synced'))
+
+    session.appStore.getState().addSemester('A’s semester')
+    emitUser({ uid: 'A', email: 'a@technion.ac.il' })
+    await synced()
+    emitUser(null)
+    session.appStore.getState().addSemester('A’s offline semester')
+
+    emitUser({ uid: 'B', email: 'b@technion.ac.il' })
+    await synced()
+    expect(names()).toEqual([])
+    expect(controller.store.getState().accountSwitched).toBe(true)
+    session.appStore.getState().addSemester('B’s semester')
+    await controller.flush()
+    expect(JSON.stringify(getBackends()[1]!.saved)).not.toContain('A’s')
+
+    emitUser(null)
+    emitUser({ uid: 'A', email: 'a@technion.ac.il' })
+    await synced()
+    expect(names()).toEqual(['A’s semester', 'A’s offline semester'])
+    expect(JSON.stringify(getBackends()[2]!.saved)).not.toContain('B’s')
+  })
+
+  it('does not sync when there is no room to keep two accounts apart', async () => {
+    const { controller, storage, emitUser, getBackends } = setup()
+    emitUser({ uid: 'A', email: 'a@technion.ac.il' })
+    await vi.waitFor(() => expect(controller.store.getState().status).toBe('synced'))
+    storage.setItem = () => {
+      throw new DOMException('quota', 'QuotaExceededError')
+    }
+    emitUser({ uid: 'B', email: 'b@technion.ac.il' })
+    expect(controller.store.getState().status).toBe('error')
+    expect(getBackends()).toHaveLength(1)
+  })
+
   it('surfaces a failed engine start as error status without throwing', async () => {
     const storage = createMemoryStorage()
     const session = createSession({ storage, now: () => NOW })

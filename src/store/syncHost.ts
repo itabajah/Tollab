@@ -11,6 +11,7 @@ import {
   saveProfiles,
   type StorageLike,
 } from '@/services/storage/localStore'
+import { loadSyncOwner } from '@/services/storage/accounts'
 import { clearSyncBase, loadSyncBase, saveSyncBase } from '@/services/sync/syncBase'
 import { deepEqual } from '@/lib/deepEqual'
 import type { CloudPayload } from '@/domain/merge'
@@ -30,8 +31,15 @@ export function createStorageSyncHost(
 ): SyncHost {
   // Used only when storage has no room for the base.
   let memoryBase: CloudPayload | null = null
+
+  /** Another tab may have signed in to a different account before this one noticed. */
+  const requireOwner = () => {
+    if (loadSyncOwner(storage) !== uid) throw new Error('This browser switched accounts')
+  }
+
   return {
     getLocalPayload(): CloudPayload {
+      requireOwner()
       // Persist any pending debounced edit first so the payload reflects the
       // latest local state, rather than relying on the session's separate
       // debounce having already fired (an undocumented ordering coupling).
@@ -47,6 +55,7 @@ export function createStorageSyncHost(
     },
 
     applyRemotePayload(payload: CloudPayload): void {
+      requireOwner()
       const metas = payload.profiles.map((p) => ({ id: p.id, name: p.name }))
       const removed = loadProfiles(storage).filter((old) => !metas.some((m) => m.id === old.id))
       // Contents first: a profile must never be listed without its data.

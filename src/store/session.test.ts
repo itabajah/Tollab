@@ -47,6 +47,15 @@ describe('bootstrap', () => {
     expect(session.profilesStore.getState().activeProfileId).toBe(goodId)
   })
 
+  it('finds the data again after an older version lost the profile list', () => {
+    const storage = createMemoryStorage()
+    const first = makeSession(storage)
+    first.appStore.getState().addSemester('Spring 2026')
+    first.flush()
+    saveProfiles(storage, [])
+    expect(makeSession(storage).appStore.getState().data.semesters).toHaveLength(1)
+  })
+
   it('preserves unreadable active-profile bytes instead of overwriting them with empty', () => {
     const storage = createMemoryStorage()
     const id = 'p1'
