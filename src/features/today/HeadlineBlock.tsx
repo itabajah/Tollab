@@ -115,33 +115,36 @@ export function HeadlineBlock({
         <div
           data-testid="elapsed"
           aria-hidden="true"
-          className="absolute inset-y-0 start-0 bg-black/25"
+          className="absolute inset-y-0 start-0 bg-black/25 transition-[width] duration-1000 ease-standard"
           style={{ width: `${Math.round(elapsed * 100)}%` }}
         />
       )}
       <div className="relative flex flex-col gap-1.5 px-5 pt-4 pb-5 lg:px-6 lg:py-6">
         {top}
-        <p className="text-body font-medium">{line}</p>
-        <p className="text-display leading-tight font-bold text-balance">
-          {href ? (
-            <a href={href} className="rounded-xs hover:underline">
+        {/* A new key when the subject changes, so the next class settles in. */}
+        <div key={`${head.kind} ${title}`} className="settle-in flex flex-col gap-1.5">
+          <p className="text-body font-medium">{line}</p>
+          <p className="text-display leading-tight font-bold text-balance">
+            {href ? (
+              <a href={href} className="rounded-xs hover:underline">
+                <bdi>{title}</bdi>
+              </a>
+            ) : (
               <bdi>{title}</bdi>
-            </a>
-          ) : (
-            <bdi>{title}</bdi>
-          )}
-        </p>
-        {start || end ? (
-          <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3">
-            <span className="text-xl font-semibold">{start}</span>
-            <span className="shrink-0 font-medium">{end}</span>
+            )}
           </p>
-        ) : null}
-        {quip ? (
-          <p className="mt-1 text-body text-white/90">
-            <bdi>{quip}</bdi>
-          </p>
-        ) : null}
+          {start || end ? (
+            <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="text-xl font-semibold">{start}</span>
+              <span className="shrink-0 font-medium">{end}</span>
+            </p>
+          ) : null}
+          {quip ? (
+            <p className="mt-1 text-body text-white/90">
+              <bdi>{quip}</bdi>
+            </p>
+          ) : null}
+        </div>
       </div>
     </div>
   )

@@ -233,12 +233,12 @@
   }
 }
 
-/* Radar headline / quip entrance: a short fade with a 3px rise, so a new
-   signal or flavor line settles in rather than snapping. */
-@keyframes radar-in {
+/* A short fade with a small rise, so a new headline or an empty screen settles
+   in rather than snapping. */
+@keyframes settle-in {
   from {
     opacity: 0;
-    transform: translateY(3px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -318,6 +318,10 @@
   50% {
     box-shadow: 0 0 0 3px var(--warning-border);
   }
+}
+
+.settle-in {
+  animation: settle-in 0.35s var(--ease-standard);
 }
 
 [data-highlight='true'] {
