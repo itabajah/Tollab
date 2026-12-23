@@ -1,0 +1,236 @@
+import {
+  collectWeekEvents,
+  gridForWeek,
+  gridRowCount,
+  hourLabels,
+  layoutWeek,
+  nowIndicator,
+  ROWS_PER_HOUR,
+  type PositionedSlot,
+  type WeekEvent,
+} from '@/domain/calendar'
+import { CLASS_TYPE_NAMES } from '@/domain/classType'
+import { classesHappen } from '@/domain/meetings'
+import type { Semester } from '@/domain/model'
+import { EmptyNote } from '@/components/ui/Section'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { isolate } from '@/lib/bidi'
+import { cn } from '@/lib/cn'
+import { courseColors } from '@/lib/courseColor'
+import { addDays, daysBetween, weekRangeFor } from '@/lib/dates'
+import { courseHref } from '@/lib/route'
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** The semester with only the classes that take place in the week of this Sunday. */
+function inWeek(semester: Semester, sunday: Date): Semester {
+  const happens = DAY_NAMES.map((_, day) => classesHappen(semester, addDays(sunday, day)))
+  return {
+    ...semester,
+    courses: semester.courses.map((course) => ({
+      ...course,
+      schedule: course.schedule.filter((slot) => happens[slot.day]),
+    })),
+  }
+}
+
+/** One week: classes by the hour, with exams and homework above their day. */
+export function WeekGrid({
+  semester: whole,
+  now,
+  weekOf,
+  compact = false,
+}: {
+  semester: Semester
+  now: Date
+  /** Any date in the week to show. */
+  weekOf: Date
+  /** The small version beside today's list. */
+  compact?: boolean
+}) {
+  const narrow = useMediaQuery('(max-width: 767.98px)')
+  const sunday = weekRangeFor(weekOf).start
+  const semester = inWeek(whole, sunday)
+  const base = gridForWeek(semester, weekOf)
+  const allEvents = collectWeekEvents(semester, weekOf, base)
+  const usedDays = new Set([
+    ...semester.courses.flatMap((course) => course.schedule.map((slot) => slot.day)),
+    ...allEvents.map((event) => event.day),
+  ])
+  // An empty weekend would only make the other days narrower.
+  const days = base.visibleDays.filter((day) => day < 5 || usedDays.has(day))
+  const cfg = { ...base, visibleDays: days.length > 0 ? days : base.visibleDays }
+
+  const slots = layoutWeek(semester.courses, cfg)
+  const isThisWeek = daysBetween(sunday, now) >= 0 && daysBetween(sunday, now) < 7
+  const indicator = isThisWeek ? nowIndicator(now, cfg) : null
+  const rows = gridRowCount(cfg)
+  const hour = compact ? 40 : narrow ? 58 : 60
+  const columns = `${narrow ? '1.5rem' : '3rem'} repeat(${cfg.visibleDays.length}, minmax(0, 1fr))`
+
+  return (
+    <div className={cn(narrow && '-mx-2.5')}>
+      <div className="grid pb-2" style={{ gridTemplateColumns: columns }}>
+        <span />
+        {cfg.visibleDays.map((day) => {
+          const isToday = isThisWeek && day === now.getDay()
+          return (
+            <div
+              key={day}
+              aria-current={isToday ? 'date' : undefined}
+              className={cn(
+                'text-center text-sm',
+                isToday ? 'font-bold text-ink' : 'text-ink-muted',
+              )}
+            >
+              {DAY_NAMES[day]} {addDays(sunday, day).getDate()}
+            </div>
+          )
+        })}
+      </div>
+
+      {allEvents.length > 0 ? (
+        <div data-testid="due-row" className="grid pb-2" style={{ gridTemplateColumns: columns }}>
+          <span />
+          {cfg.visibleDays.map((day) => (
+            <ul key={day} className="flex min-w-0 flex-col gap-1 px-0.5">
+              {allEvents
+                .filter((event) => event.day === day)
+                .map((event) => (
+                  <li key={`${event.kind}-${event.id}`}>
+                    <EventChip event={event} />
+                  </li>
+                ))}
+            </ul>
+          ))}
+        </div>
+      ) : null}
+
+      {compact && slots.length === 0 ? (
+        <EmptyNote>No classes this week.</EmptyNote>
+      ) : (
+        <div
+          className="relative grid"
+          style={{
+            gridTemplateColumns: columns,
+            gridTemplateRows: `repeat(${rows}, ${hour / ROWS_PER_HOUR}px)`,
+          }}
+        >
+          {hourLabels(cfg).map((label, i) => (
+            <div
+              key={label}
+              className="border-t border-line pt-0.5 text-xs text-ink-muted"
+              style={{ gridColumn: '1 / -1', gridRow: `${i * ROWS_PER_HOUR + 1} / span 12` }}
+            >
+              {narrow ? label.slice(0, 2) : label}
+            </div>
+          ))}
+          {slots.map((slot) => (
+            <ClassBlock
+              key={`${slot.courseId}-${slot.day}-${slot.start}-${slot.lane}`}
+              slot={slot}
+              narrow={narrow}
+              small={narrow || compact}
+              // How many lines of text fit, after padding and the room.
+              lines={Math.max(1, Math.floor(((slot.rowSpan / ROWS_PER_HOUR) * hour - 26) / 17))}
+            />
+          ))}
+          {indicator ? (
+            <div
+              data-testid="now-line"
+              className="pointer-events-none z-10 h-0 self-start border-t-2 border-now-line"
+              style={{
+                gridColumn: indicator.column + 2,
+                gridRow: `1 / -1`,
+                marginTop: indicator.rowFraction * rows * (hour / ROWS_PER_HOUR),
+              }}
+            />
+          ) : null}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ClassBlock({
+  slot,
+  narrow,
+  small,
+  lines,
+}: {
+  slot: PositionedSlot
+  narrow: boolean
+  small: boolean
+  lines: number
+}) {
+  const type = slot.type === 'other' ? '' : CLASS_TYPE_NAMES[slot.type]
+  const time = `${slot.start} to ${slot.end}`
+  const width = 100 / slot.laneCount
+  return (
+    <a
+      href={courseHref(slot.courseId)}
+      aria-label={[slot.courseName, type, `${DAY_NAMES[slot.day]} ${time}`, slot.location]
+        .filter(Boolean)
+        .join(', ')}
+      title={[isolate(slot.courseName), type, time, isolate(slot.location)]
+        .filter(Boolean)
+        .join('\n')}
+      className={cn(
+        'course-colors m-px flex min-h-6 min-w-0 flex-col overflow-hidden rounded-[8px] border-2 text-start leading-tight text-course-deep hover:brightness-95 dark:hover:brightness-110',
+        narrow
+          ? 'px-0.5 py-0.5 text-xs'
+          : small
+            ? 'px-1.5 py-0.5 text-[13px]'
+            : 'px-2 py-1 text-[15px]',
+        slot.type === 'tutorial' ? 'border-course bg-surface' : 'border-course-tint bg-course-tint',
+      )}
+      style={{
+        ...courseColors(slot.color).style,
+        gridColumn: slot.column + 2,
+        gridRow: `${slot.rowStart} / span ${slot.rowSpan}`,
+        marginInlineStart: `${slot.lane * width}%`,
+        width: `calc(${width}% - 2px)`,
+      }}
+    >
+      <bdi
+        className="overflow-hidden font-semibold break-words"
+        style={{ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines }}
+      >
+        {slot.courseName}
+      </bdi>
+      {slot.location ? (
+        <bdi className={cn('truncate', small ? 'text-xs' : 'text-sm')}>{slot.location}</bdi>
+      ) : null}
+    </a>
+  )
+}
+
+function EventChip({ event }: { event: WeekEvent }) {
+  const isExam = event.kind === 'exam'
+  const done = event.kind === 'homework' && event.completed
+  const className = cn(
+    'course-colors block rounded-[6px] px-1.5 py-1 text-xs leading-tight font-medium break-words',
+    isExam ? 'bg-course-hero text-white' : 'bg-inset text-ink',
+    done && 'text-ink-muted line-through',
+  )
+  const text = (
+    <span className="line-clamp-2">
+      {isExam ? 'Exam: ' : null}
+      <bdi>{isExam ? event.courseName : event.title}</bdi>
+    </span>
+  )
+  const title = isExam ? event.title : `${isolate(event.title)}\n${isolate(event.courseName)}`
+  const props = { ...courseColors(event.color), className, title }
+  if (event.courseId === null) return <span {...props}>{text}</span>
+  const focus =
+    event.kind === 'homework'
+      ? ({ kind: 'homework', id: event.id } as const)
+      : event.moed
+        ? ({ kind: 'exam', moed: event.moed } as const)
+        : undefined
+  return (
+    <a href={courseHref(event.courseId, focus)} {...props}>
+      {text}
+    </a>
+  )
+}
