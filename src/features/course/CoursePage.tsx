@@ -63,7 +63,7 @@ export function CoursePage({
           <CourseProgress course={course} />
         </header>
       </div>
-      <div className="mx-auto grid w-full max-w-6xl gap-x-12 px-5 pt-5 pb-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:px-8">
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-x-12 px-5 pt-5 pb-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:px-8">
         <div className="flex flex-col gap-7">
           <HomeworkSection
             key={`${course.id}-homework`}

@@ -85,7 +85,7 @@ export function TodayPage() {
       {semester.courses.length === 0 ? (
         <NoCourses top={top} />
       ) : (
-        <div className="grid gap-x-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="grid grid-cols-1 gap-x-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <div>
             <HeadlineBlock head={head} now={now} todo={todo} top={top} />
             <div className="flex flex-col gap-6 px-5 pt-5 lg:px-0">
