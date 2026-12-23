@@ -105,7 +105,9 @@ function TabBar() {
   const route = useRoute()
   const tabs = useTabs(route.screen)
   const add = useAddHomework()
-  const active = route.screen === 'course' || route.screen === 'import' ? 'courses' : route.screen
+  const active = ['course', 'import', 'statistics'].includes(route.screen)
+    ? 'courses'
+    : route.screen
   const tab = ({ place, Icon }: PlaceLink) => (
     <a
       key={place}
@@ -199,7 +201,11 @@ function Sidebar() {
           <a
             key={place}
             href={routeHref({ screen: place })}
-            aria-current={route.screen === place ? 'page' : undefined}
+            aria-current={
+              route.screen === place || (place === 'courses' && route.screen === 'statistics')
+                ? 'page'
+                : undefined
+            }
             {...tip(t.menu[place])}
             className={link}
           >

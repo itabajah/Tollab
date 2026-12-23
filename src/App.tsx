@@ -10,6 +10,7 @@ import { ImportPage } from '@/features/import/ImportPage'
 import { SemesterPage } from '@/features/semester/SemesterPage'
 import { TodayPage } from '@/features/today/TodayPage'
 import { WeekPage } from '@/features/week/WeekPage'
+import { StatisticsPage } from '@/features/statistics/StatisticsPage'
 import type { Route } from '@/lib/route'
 
 function Screen(): ReactNode {
@@ -33,6 +34,8 @@ function SemesterScreen({ route }: { route: Exclude<Route, { screen: 'import' }>
       return <ExamsPage />
     case 'courses':
       return <CoursesPage />
+    case 'statistics':
+      return <StatisticsPage />
     case 'course':
       return <CoursePage key={route.courseId} courseId={route.courseId} focus={route.focus} />
   }

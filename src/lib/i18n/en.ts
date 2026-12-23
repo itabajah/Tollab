@@ -149,6 +149,7 @@ export const en = {
     semester: 'Semester',
     exams: 'Exams',
     courses: 'Courses',
+    statistics: 'Statistics',
     import: 'Import',
     addHomework: 'Add homework',
     expand: 'Expand menu',
@@ -483,6 +484,25 @@ export const en = {
     noGroup: 'Not counted',
     mark: 'Mark',
     enterMark: 'Enter a mark from 0 to 200',
+  },
+
+  statistics: {
+    empty:
+      'Your statistics build up here once you add homework, recordings, grades or study hours.',
+    of: (done: string, total: string) => `${done} of ${total}`,
+    belowTarget: (gap: string, target: number) => `${gap} below your target of ${target}`,
+    targetMet: (target: number) => `Your target of ${target} is met so far`,
+    bySemester: 'By semester',
+    pulls: 'What moves your average',
+    pullsHelp: 'How much higher or lower your average is because of each course.',
+    ahead: 'The weeks ahead',
+    aheadHelp: 'Homework still to hand in, and exams.',
+    thisWeek: 'This week',
+    toHandIn: (n: number) => `${n} to hand in`,
+    exams: (n: number) => plural(n, { one: '1 exam', other: '# exams' }),
+    free: 'Nothing',
+    busiest: 'busiest',
+    study: 'Study hours for exams',
   },
 
   courses: {

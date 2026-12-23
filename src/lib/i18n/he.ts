@@ -146,6 +146,7 @@ export const he: Messages = {
     semester: 'סמסטר',
     exams: 'מבחנים',
     courses: 'קורסים',
+    statistics: 'סטטיסטיקה',
     import: 'ייבוא',
     addHomework: 'הוספת שיעורי בית',
     expand: 'הרחבת התפריט',
@@ -473,6 +474,24 @@ export const he: Messages = {
     noGroup: 'לא נחשב לציון',
     mark: 'ציון',
     enterMark: 'צריך להזין ציון בין 0 ל-200',
+  },
+
+  statistics: {
+    empty: 'הסטטיסטיקה תתמלא כאן כשיהיו שיעורי בית, הקלטות, ציונים או שעות למידה.',
+    of: (done, total) => `${done} מתוך ${total}`,
+    belowTarget: (gap, target) => `${gap} מתחת ליעד שלכם (${target})`,
+    targetMet: (target) => `בינתיים הממוצע עומד ביעד (${target})`,
+    bySemester: 'לפי סמסטר',
+    pulls: 'מה משפיע על הממוצע',
+    pullsHelp: 'בכמה כל קורס מעלה או מוריד את הממוצע שלכם.',
+    ahead: 'השבועות הקרובים',
+    aheadHelp: 'שיעורי בית שנשאר להגיש ומבחנים.',
+    thisWeek: 'השבוע',
+    toHandIn: (n) => (n === 1 ? 'הגשה אחת' : n === 2 ? 'שתי הגשות' : `${n} הגשות`),
+    exams: (n) => plural(n, { one: 'מבחן אחד', two: 'שני מבחנים', other: '# מבחנים' }),
+    free: 'פנוי',
+    busiest: 'הכי עמוס',
+    study: 'שעות למידה למבחנים',
   },
 
   courses: {

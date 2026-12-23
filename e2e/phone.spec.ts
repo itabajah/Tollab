@@ -15,6 +15,10 @@ const course = {
     dueDate: '2026-03-02',
     dueTime: '23:59',
   })),
+  homeworkGroups: [
+    { id: 'g1', name: 'Webwork', total: 12, required: 10, weight: 5, rule: 'magen' },
+    { id: 'g2', name: 'Written homework', total: 6, required: 5, weight: 5, rule: 'takef' },
+  ],
   recordings: {
     tabs: [
       { id: 'lectures', name: 'Lectures', items: [{ id: 'r1', name: 'Lecture 1' }] },
@@ -39,6 +43,7 @@ for (const [screen, address] of [
   ['Semester', '/#/semester'],
   ['Exams', '/#/exams'],
   ['Courses', '/#/courses'],
+  ['Statistics', '/#/statistics'],
   ['Course page', '/#/course/c1'],
 ] as const) {
   test(`${screen} fits the width of the screen`, async ({ page }) => {
@@ -64,6 +69,7 @@ for (const [what, width, fontSize] of [
       '/#/semester',
       '/#/exams',
       '/#/courses',
+      '/#/statistics',
       '/#/course/c1',
       '/#/import',
     ]) {

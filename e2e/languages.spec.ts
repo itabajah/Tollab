@@ -7,6 +7,7 @@ const SCREENS = [
   '/#/semester',
   '/#/exams',
   '/#/courses',
+  '/#/statistics',
   '/#/course/c1',
   '/#/import',
 ]
@@ -22,8 +23,22 @@ const course = {
     { day: 3, start: '14:00', end: '16:00', type: 'tutorial' },
   ],
   exams: { moedA: '2026-07-05', moedB: '2026-08-05' },
+  grade: '88',
+  homeworkGroups: [
+    { id: 'g1', name: 'גיליונות', total: 12, required: 10, weight: 5, rule: 'magen' },
+    { id: 'g2', name: 'וובוורק', total: 6, required: 5, weight: 10, rule: 'takef' },
+    { id: 'g3', name: 'מעבדה' },
+  ],
+  recordings: { tabs: [{ id: 'lectures', name: 'Lectures', items: [{ id: 'r1', name: 'א' }] }] },
   homework: [
-    { id: 'h1', title: 'גיליון 1', dueDate: '2026-03-02', dueTime: '23:59' },
+    {
+      id: 'h1',
+      title: 'גיליון 1',
+      dueDate: '2026-03-02',
+      dueTime: '23:59',
+      groupId: 'g1',
+      mark: 90,
+    },
     { id: 'h2', title: 'גיליון 2', dueDate: '' },
   ],
 }
@@ -38,6 +53,7 @@ async function open(page: Page, language: string) {
       name: 'Spring 2026',
       startDate: '2026-03-01',
       endDate: '2026-06-20',
+      studyPlan: { hours: { 'c1:A': 20 } },
       courses: [course],
     },
   ])

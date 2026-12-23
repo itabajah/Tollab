@@ -15,7 +15,7 @@ import { useSemester } from '@/hooks/useSemester'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
-import { ChevronDownIcon, ChevronUpIcon, GearIcon } from '@/components/ui/icons'
+import { ChartIcon, ChevronDownIcon, ChevronUpIcon, GearIcon } from '@/components/ui/icons'
 import { GradesSection } from '@/features/grades/GradesSection'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
 import { NoCourses } from './NoCourses'
@@ -36,6 +36,15 @@ export function CoursesPage() {
   return (
     <Page>
       <PageHeader title={t.courses.title}>
+        {courses.length > 0 ? (
+          <a
+            href={routeHref({ screen: 'statistics' })}
+            className="inline-flex min-h-11 items-center gap-2 rounded-control px-4 max-lg:-ms-4 text-body font-medium text-ink-muted transition-colors hover:bg-inset hover:text-ink"
+          >
+            <ChartIcon />
+            {t.menu.statistics}
+          </a>
+        ) : null}
         {courses.length > 1 ? (
           <Button variant="ghost" aria-pressed={ordering} onClick={() => setOrdering((o) => !o)}>
             {ordering ? t.common.done : t.courses.changeOrder}

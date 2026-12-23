@@ -181,6 +181,7 @@ export const ar: Messages = {
     semester: 'الفصل',
     exams: 'الامتحانات',
     courses: 'المساقات',
+    statistics: 'إحصائيات',
     import: 'استيراد',
     addHomework: 'إضافة وظيفة',
     expand: 'توسيع القائمة',
@@ -531,6 +532,24 @@ export const ar: Messages = {
     noGroup: 'لا تدخل في العلامة',
     mark: 'العلامة',
     enterMark: 'يجب إدخال علامة من 0 إلى 200',
+  },
+
+  statistics: {
+    empty: 'ستظهر الإحصائيات هنا بعد إضافة وظائف أو تسجيلات أو علامات أو ساعات دراسة.',
+    of: (done, total) => `${done} من ${total}`,
+    belowTarget: (gap, target) => `أقل من هدفكم (${target}) بـ ${gap}`,
+    targetMet: (target) => `معدلكم يحقق هدفكم (${target}) حتى الآن`,
+    bySemester: 'حسب الفصل',
+    pulls: 'ما الذي يؤثر في معدلكم',
+    pullsHelp: 'كم يرفع كل مساق معدلكم أو يخفضه.',
+    ahead: 'الأسابيع القادمة',
+    aheadHelp: 'وظائف بقي تسليمها وامتحانات.',
+    thisWeek: 'هذا الأسبوع',
+    toHandIn: (n) => homework(n),
+    exams,
+    free: 'لا شيء',
+    busiest: 'الأكثر ضغطًا',
+    study: 'ساعات الدراسة للامتحانات',
   },
 
   courses: {
