@@ -38,6 +38,12 @@ describe('getVideoEmbedInfo', () => {
     )
   })
 
+  it('builds an embed url from /live/ path links', () => {
+    expect(getVideoEmbedInfo('https://www.youtube.com/live/dQw4w9WgXcQ?si=xyz').embedUrl).toBe(
+      'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    )
+  })
+
   it('builds an embed url from a music.youtube.com watch link', () => {
     expect(getVideoEmbedInfo('https://music.youtube.com/watch?v=dQw4w9WgXcQ').embedUrl).toBe(
       'https://www.youtube.com/embed/dQw4w9WgXcQ',
