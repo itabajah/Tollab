@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react'
-import { renderApp } from '../../../tests/renderApp'
+import { renderApp, winter } from '../../../tests/renderApp'
 
 describe('CoursesPage', () => {
   it('sums up each course', () => {
@@ -11,6 +11,12 @@ describe('CoursesPage', () => {
     expect(card).toHaveTextContent('Homework 1/3')
     expect(card).toHaveTextContent('Lectures 1/2')
     expect(screen.getByRole('link', { name: /Algebra/ })).toHaveTextContent('Today 14:30')
+  })
+
+  it('offers the import while there are no courses', async () => {
+    const { user } = renderApp({ address: '#/courses', semester: winter({ courses: [] }) })
+    await user.click(screen.getByRole('button', { name: 'Import from Cheesefork' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
   it('changes the order', async () => {

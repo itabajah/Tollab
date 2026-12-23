@@ -14,10 +14,10 @@ import { useSemester } from '@/hooks/useSemester'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
-import { EmptyNote } from '@/components/ui/Section'
 import { ChevronDownIcon, ChevronUpIcon, GearIcon } from '@/components/ui/icons'
 import { GradesSection } from '@/features/grades/GradesSection'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
+import { NoCourses } from './NoCourses'
 
 export function CoursesPage() {
   const semester = useSemester()
@@ -43,7 +43,11 @@ export function CoursesPage() {
           </IconButton>
         )}
       </PageHeader>
-      {courses.length === 0 ? <EmptyNote>No courses in this semester yet.</EmptyNote> : null}
+      {courses.length === 0 ? (
+        <div className="mt-4">
+          <NoCourses />
+        </div>
+      ) : null}
       <ul className="mt-4 grid grid-cols-1 gap-2.5 lg:grid-cols-2">
         {courses.map((course, i) => (
           <li key={course.id} className="flex items-center gap-1">
@@ -71,13 +75,15 @@ export function CoursesPage() {
           </li>
         ))}
       </ul>
-      <button
-        type="button"
-        onClick={openAddCourse}
-        className="mt-2.5 min-h-13 w-full rounded-card border-2 border-dashed border-line-strong font-medium text-ink transition-colors hover:bg-inset"
-      >
-        Add a course
-      </button>
+      {courses.length > 0 ? (
+        <button
+          type="button"
+          onClick={openAddCourse}
+          className="mt-2.5 min-h-13 w-full rounded-card border-2 border-dashed border-line-strong font-medium text-ink transition-colors hover:bg-inset"
+        >
+          Add a course
+        </button>
+      ) : null}
       {courses.length > 0 ? (
         <div className="mt-8 max-w-xl">
           <GradesSection />

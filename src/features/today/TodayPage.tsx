@@ -21,12 +21,12 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useNow } from '@/hooks/useNow'
 import { useSemester } from '@/hooks/useSemester'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
+import { NoCourses } from '@/features/courses/NoCourses'
 import { GradesSection } from '@/features/grades/GradesSection'
 import { HomeworkRow } from '@/features/homework/HomeworkRow'
 import { StudyToday } from '@/features/study/StudyToday'
 import { ThemeButton } from '@/features/layout/ThemeButton'
 import { WeekGrid } from '@/features/week/WeekGrid'
-import { Button } from '@/components/ui/Button'
 import { AddRow, EmptyNote, Rows, Section, TextButton } from '@/components/ui/Section'
 import { GearIcon } from '@/components/ui/icons'
 import { HeadlineBlock } from './HeadlineBlock'
@@ -83,7 +83,12 @@ export function TodayPage() {
         </header>
       ) : null}
       {semester.courses.length === 0 ? (
-        <NoCourses top={top} />
+        <>
+          {top ? <div className="bg-[#23262d] px-5 py-4 text-white">{top}</div> : null}
+          <div className="px-5 pt-6 lg:px-0">
+            <NoCourses />
+          </div>
+        </>
       ) : (
         <div className="grid grid-cols-1 gap-x-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <div>
@@ -115,28 +120,6 @@ function ScreenLink({ place, children }: { place: Place; children: string }) {
     >
       {children}
     </a>
-  )
-}
-
-function NoCourses({ top }: { top: React.ReactNode }) {
-  const { openAddCourse, openImport } = useAppDialogs()
-  return (
-    <>
-      {top ? <div className="bg-[#23262d] px-5 py-4 text-white">{top}</div> : null}
-      <div className="flex max-w-md flex-col gap-4 px-5 pt-6 lg:px-0">
-        <h2 className="text-2xl font-bold text-ink">No courses yet</h2>
-        <p className="text-ink-muted">
-          Import your schedule from Cheesefork to get classes, rooms and exams at once, or add
-          courses one by one.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => openImport()}>
-            Import from Cheesefork
-          </Button>
-          <Button onClick={openAddCourse}>Add a course</Button>
-        </div>
-      </div>
-    </>
   )
 }
 
