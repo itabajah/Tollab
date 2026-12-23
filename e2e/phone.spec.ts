@@ -6,10 +6,15 @@ test.use({ ...devices['Pixel 7'], viewport: { width: 360, height: 740 } })
 
 const course = {
   id: 'c1',
-  name: 'Algorithms',
+  name: 'חשבון דיפרנציאלי ואינטגרלי 2מ׳',
   color: 'hsl(210, 45%, 50%)',
   schedule: [{ day: 1, start: '10:00', end: '12:00' }],
-  homework: Array.from({ length: 12 }, (_, i) => ({ id: `h${i}`, title: `Sheet ${i}` })),
+  homework: Array.from({ length: 12 }, (_, i) => ({
+    id: `h${i}`,
+    title: `Sheet ${i}`,
+    dueDate: '2026-03-02',
+    dueTime: '23:59',
+  })),
   recordings: {
     tabs: [
       { id: 'lectures', name: 'Lectures', items: [{ id: 'r1', name: 'Lecture 1' }] },
@@ -43,6 +48,32 @@ for (const [screen, address] of [
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
     expect(extra).toBe(0)
+  })
+}
+
+/** The narrowest phone in use, and the largest text a browser offers. */
+for (const [what, width, fontSize] of [
+  ['a 320px screen', 320, '100%'],
+  ['text at 200%', 390, '200%'],
+] as const) {
+  test(`every screen fits ${what}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 })
+    for (const address of [
+      '/',
+      '/#/week',
+      '/#/semester',
+      '/#/exams',
+      '/#/courses',
+      '/#/course/c1',
+    ]) {
+      await page.goto(address)
+      await page.addStyleTag({ content: `html { font-size: ${fontSize} }` })
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      const extra = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(extra, address).toBe(0)
+    }
   })
 }
 
