@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useAppActions } from '@/hooks/session'
 import { useToast } from '@/components/ui/Toast'
 import { Dialog } from '@/components/ui/Dialog'
@@ -82,7 +82,9 @@ export function BulkImportDialog({
   const [useOriginalTitles, setUseOriginalTitles] = useState(true)
 
   // Reset everything whenever the dialog opens so a previous run never lingers.
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) {
       setSource('youtube')
       setUrl('')
@@ -94,7 +96,7 @@ export function BulkImportDialog({
       setSelected(new Set())
       setUseOriginalTitles(true)
     }
-  }, [open])
+  }
 
   const selectSource = (next: RecordingSource) => {
     setSource(next)

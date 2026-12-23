@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { CustomExam } from '@/domain/model'
 import { validateCustomExam, type CustomExamErrors } from '@/domain/examMode'
 import { hueFromColor } from '@/domain/colors'
@@ -33,14 +33,18 @@ export function CustomExamDialog({
   const [errors, setErrors] = useState<CustomExamErrors>({})
 
   // Seed the form whenever the dialog opens (for a new or existing exam).
-  useEffect(() => {
-    if (!open) return
-    setName(exam?.name ?? '')
-    setLabel(exam?.label ?? '')
-    setDate(exam?.date ?? '')
-    setHue(exam?.color ? hueFromColor(exam.color) : DEFAULT_HUE)
-    setErrors({})
-  }, [open, exam])
+  const [seededFor, setSeededFor] = useState<CustomExam | null | undefined>(undefined)
+  const target = open ? (exam ?? null) : undefined
+  if (target !== seededFor) {
+    setSeededFor(target)
+    if (target !== undefined) {
+      setName(target?.name ?? '')
+      setLabel(target?.label ?? '')
+      setDate(target?.date ?? '')
+      setHue(target?.color ? hueFromColor(target.color) : DEFAULT_HUE)
+      setErrors({})
+    }
+  }
 
   const save = () => {
     const result = validateCustomExam({ name, label, date })

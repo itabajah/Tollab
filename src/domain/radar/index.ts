@@ -173,7 +173,7 @@ function classSignal(hit: ClassHit, kind: RadarKind, nowMin: number, vars: Vars)
   const meta: MetaPart[] = course.location ? [user(course.location)] : []
   let tone: RadarTone = 'info'
   let badge = 'NEXT'
-  let score: number = SCORE.class_next
+  let score: number
   let progress: number | undefined
   let brief: string
   if (kind === 'class_now') {

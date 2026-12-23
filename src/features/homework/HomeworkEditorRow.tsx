@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { VALIDATION_LIMITS, type Homework } from '@/domain/model'
 import { isOverdue } from '@/domain/homework'
 import { safeHref } from '@/lib/safeHref'
@@ -93,9 +93,11 @@ export function EditorRow({
   // Deep-link: expand and pulse this row when it becomes the highlight target.
   const rootRef = useRef<HTMLDivElement>(null)
   useHighlight(rootRef, highlight)
-  useEffect(() => {
+  const [wasHighlighted, setWasHighlighted] = useState(false)
+  if (highlight !== wasHighlighted) {
+    setWasHighlighted(highlight)
     if (highlight) setEditing(true)
-  }, [highlight])
+  }
 
   const onDelete = async () => {
     const ok = await confirm({
