@@ -11,3 +11,8 @@ export type Moed = 'A' | 'B'
 export function examNodeId(courseId: string, moed: Moed): string {
   return `${courseId}:${moed}`
 }
+
+/** The same for one of its midterms. */
+export function midtermNodeId(courseId: string, midtermId: string): string {
+  return `${courseId}:midterm:${midtermId}`
+}

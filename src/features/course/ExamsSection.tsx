@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react'
-import type { Course } from '@/domain/model'
-import type { Moed } from '@/domain/ids'
+import { useRef, useState, type ReactNode } from 'react'
+import { VALIDATION_LIMITS, type Course, type Midterm } from '@/domain/model'
+import { newId, type Moed } from '@/domain/ids'
 import { formatDay } from '@/lib/dates'
+import type { CourseFocus } from '@/lib/route'
 import { useAppActions } from '@/hooks/session'
 import { useHighlight } from '@/hooks/useHighlight'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
 import { FactRow } from '@/components/ui/FactRow'
-import { Field, Input } from '@/components/ui/Field'
+import { Field, Input, Select } from '@/components/ui/Field'
 import { AddRow, EmptyNote, Rows, Section } from '@/components/ui/Section'
 
 const KEYS = {
@@ -15,87 +16,231 @@ const KEYS = {
   B: { date: 'moedB', start: 'moedBStart', end: 'moedBEnd' },
 } as const
 
-export function ExamsSection({ course, focus }: { course: Course; focus: Moed | undefined }) {
-  const [editing, setEditing] = useState<Moed | null>(null)
+const NEW_MIDTERM = 'new midterm'
+const midtermName = ({ moed }: Pick<Midterm, 'moed'>) =>
+  moed === 'A' ? 'Midterm' : `Midterm, Moed ${moed}`
+
+interface Sitting {
+  date: string
+  start: string
+  end: string
+}
+
+export function ExamsSection({
+  course,
+  focus,
+}: {
+  course: Course
+  focus: Extract<CourseFocus, { kind: 'exam' | 'homework' | 'midterm' }> | undefined
+}) {
+  /** A moed, the id of a midterm, or NEW_MIDTERM. */
+  const [editing, setEditing] = useState<string | null>(null)
   const dated = (['A', 'B'] as const).filter((moed) => course.exams[KEYS[moed].date])
   const missing = (['A', 'B'] as const).find((moed) => !course.exams[KEYS[moed].date])
+  const midterms = [...course.midterms].sort((a, b) => a.date.localeCompare(b.date))
+  const close = () => setEditing(null)
 
   return (
     <Section title="Exams">
-      {dated.length === 0 ? <EmptyNote>No exam dates yet.</EmptyNote> : null}
+      {dated.length + midterms.length === 0 ? <EmptyNote>No exam dates yet.</EmptyNote> : null}
       <Rows>
+        {midterms.map((midterm) => (
+          <ExamRow
+            key={midterm.id}
+            label={midtermName(midterm)}
+            sitting={midterm}
+            note={midterm.note}
+            highlight={focus?.kind === 'midterm' && focus.id === midterm.id}
+            open={editing === midterm.id}
+            onOpen={() => setEditing(editing === midterm.id ? null : midterm.id)}
+          >
+            <MidtermForm course={course} midterm={midterm} onClose={close} />
+          </ExamRow>
+        ))}
         {dated.map((moed) => (
           <ExamRow
             key={moed}
-            course={course}
-            moed={moed}
-            highlight={focus === moed}
+            label={`Moed ${moed}`}
+            sitting={finalSitting(course, moed)}
+            highlight={focus?.kind === 'exam' && focus.moed === moed}
             open={editing === moed}
-            onOpenChange={(open) => setEditing(open ? moed : null)}
-          />
+            onOpen={() => setEditing(editing === moed ? null : moed)}
+          >
+            <FinalForm course={course} moed={moed} onClose={close} />
+          </ExamRow>
         ))}
       </Rows>
-      {missing && editing !== missing ? (
+      {missing && editing === missing ? (
+        <FinalForm course={course} moed={missing} onClose={close} />
+      ) : missing ? (
         <AddRow onClick={() => setEditing(missing)}>Add exam</AddRow>
       ) : null}
-      {missing && editing === missing ? (
-        <ExamForm course={course} moed={missing} onClose={() => setEditing(null)} />
-      ) : null}
+      {editing === NEW_MIDTERM ? (
+        <MidtermForm course={course} onClose={close} />
+      ) : (
+        <AddRow onClick={() => setEditing(NEW_MIDTERM)}>Add midterm</AddRow>
+      )}
     </Section>
   )
 }
 
+const finalSitting = ({ exams }: Course, moed: Moed): Sitting => ({
+  date: exams[KEYS[moed].date],
+  start: exams[KEYS[moed].start],
+  end: exams[KEYS[moed].end],
+})
+
 function ExamRow({
-  course,
-  moed,
+  label,
+  sitting: { date, start, end },
+  note,
   highlight,
   open,
-  onOpenChange,
+  onOpen,
+  children,
 }: {
-  course: Course
-  moed: Moed
+  label: string
+  sitting: Sitting
+  note?: string
   highlight: boolean
   open: boolean
-  onOpenChange: (open: boolean) => void
+  onOpen: () => void
+  /** The form that shows while it is open. */
+  children: ReactNode
 }) {
   const ref = useRef<HTMLLIElement>(null)
   useHighlight(ref, highlight)
-  const keys = KEYS[moed]
-  const [date, start, end] = [
-    course.exams[keys.date],
-    course.exams[keys.start],
-    course.exams[keys.end],
-  ]
   const time = start ? `, ${start}${end ? ` to ${end}` : ''}` : ''
   return (
     <li ref={ref}>
       <FactRow
-        label={`Moed ${moed}`}
-        value={`${formatDay(date)}${time}`}
+        label={label}
+        value={date ? `${formatDay(date)}${time}` : ''}
+        empty="Add date"
         open={open}
-        onOpen={() => onOpenChange(!open)}
+        onOpen={onOpen}
       />
-      {open ? <ExamForm course={course} moed={moed} onClose={() => onOpenChange(false)} /> : null}
+      {note ? (
+        <p className="-mt-1 pb-2 text-sm text-ink-muted">
+          <bdi>{note}</bdi>
+        </p>
+      ) : null}
+      {open ? children : null}
     </li>
   )
 }
 
-function ExamForm({ course, moed, onClose }: { course: Course; moed: Moed; onClose: () => void }) {
+function FinalForm({ course, moed, onClose }: { course: Course; moed: Moed; onClose: () => void }) {
   const { updateCourse } = useAppActions()
   const undoable = useUndoable()
   const keys = KEYS[moed]
-  const exists = course.exams[keys.date] !== ''
-  const [date, setDate] = useState(course.exams[keys.date])
-  const [start, setStart] = useState(course.exams[keys.start])
-  const [end, setEnd] = useState(course.exams[keys.end])
-  const [error, setError] = useState<string | null>(null)
-
-  const store = (values: { date: string; start: string; end: string }) =>
+  const store = (values: Sitting) =>
     updateCourse(course.id, (draft) => {
       draft.exams[keys.date] = values.date
       draft.exams[keys.start] = values.start
       draft.exams[keys.end] = values.end
     })
+
+  return (
+    <SittingForm
+      dateLabel={`Moed ${moed} date`}
+      addLabel="Add exam"
+      sitting={finalSitting(course, moed)}
+      exists={course.exams[keys.date] !== ''}
+      onSave={store}
+      onDelete={() =>
+        undoable(`Moed ${moed} deleted`, () => store({ date: '', start: '', end: '' }))
+      }
+      onClose={onClose}
+    />
+  )
+}
+
+function MidtermForm({
+  course,
+  midterm,
+  onClose,
+}: {
+  course: Course
+  midterm?: Midterm
+  onClose: () => void
+}) {
+  const { updateCourse } = useAppActions()
+  const undoable = useUndoable()
+  const [moed, setMoed] = useState<Midterm['moed']>(midterm?.moed ?? 'A')
+  const [note, setNote] = useState(midterm?.note ?? '')
+
+  return (
+    <SittingForm
+      dateLabel="Midterm date"
+      addLabel="Add midterm"
+      sitting={midterm ?? { date: '', start: '', end: '' }}
+      exists={midterm !== undefined}
+      onSave={({ date, start, end }) => {
+        const saved = { id: midterm?.id ?? newId(), moed, date, start, end, note: note.trim() }
+        updateCourse(course.id, (draft) => {
+          const index = draft.midterms.findIndex((m) => m.id === saved.id)
+          if (index === -1) draft.midterms.push(saved)
+          else draft.midterms[index] = saved
+        })
+      }}
+      onDelete={() =>
+        undoable('Midterm deleted', () =>
+          updateCourse(course.id, (draft) => {
+            draft.midterms = draft.midterms.filter((m) => m.id !== midterm?.id)
+          }),
+        )
+      }
+      onClose={onClose}
+    >
+      <Field label="Moed">
+        {(id) => (
+          <Select id={id} value={moed} onChange={(e) => setMoed(e.target.value as Midterm['moed'])}>
+            <option value="A">Moed A</option>
+            <option value="B">Moed B</option>
+            <option value="C">Moed C</option>
+          </Select>
+        )}
+      </Field>
+      <Field label="Note, optional">
+        {(id) => (
+          <Input
+            id={id}
+            dir="auto"
+            value={note}
+            maxLength={VALIDATION_LIMITS.COURSE_DETAIL_MAX}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        )}
+      </Field>
+    </SittingForm>
+  )
+}
+
+/** Date and hours of one exam, with whatever `children` add. */
+function SittingForm({
+  dateLabel,
+  addLabel,
+  sitting,
+  exists,
+  onSave,
+  onDelete,
+  onClose,
+  children,
+}: {
+  dateLabel: string
+  addLabel: string
+  sitting: Sitting
+  exists: boolean
+  onSave: (sitting: Sitting) => void
+  onDelete: () => void
+  onClose: () => void
+  children?: ReactNode
+}) {
+  const [date, setDate] = useState(sitting.date)
+  const [start, setStart] = useState(sitting.start)
+  const [end, setEnd] = useState(sitting.end)
+  const [error, setError] = useState<string | null>(null)
 
   return (
     <form
@@ -104,11 +249,11 @@ function ExamForm({ course, moed, onClose }: { course: Course; moed: Moed; onClo
         e.preventDefault()
         if (!date) return setError('Pick a date')
         if (start && end && end <= start) return setError('The end has to be after the start')
-        store({ date, start, end })
+        onSave({ date, start, end })
         onClose()
       }}
     >
-      <Field label={`Moed ${moed} date`}>
+      <Field label={dateLabel}>
         {(id) => (
           <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         )}
@@ -125,6 +270,7 @@ function ExamForm({ course, moed, onClose }: { course: Course; moed: Moed; onClo
           )}
         </Field>
       </div>
+      {children}
       {error ? (
         <p role="alert" className="text-sm text-error-text">
           {error}
@@ -132,7 +278,7 @@ function ExamForm({ course, moed, onClose }: { course: Course; moed: Moed; onClo
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary">
-          {exists ? 'Save' : 'Add exam'}
+          {exists ? 'Save' : addLabel}
         </Button>
         <Button variant="ghost" onClick={onClose}>
           Cancel
@@ -142,7 +288,7 @@ function ExamForm({ course, moed, onClose }: { course: Course; moed: Moed; onClo
             variant="danger"
             className="ms-auto"
             onClick={() => {
-              undoable(`Moed ${moed} deleted`, () => store({ date: '', start: '', end: '' }))
+              onDelete()
               onClose()
             }}
           >

@@ -1,5 +1,6 @@
 import { classRoom } from '@/domain/course'
 import { collectExams } from '@/domain/examMode'
+import { midtermNodeId } from '@/domain/ids'
 import type { ClassType, ScheduleSlot, Semester } from '@/domain/model'
 import { hhmmToMinutes } from '@/lib/dates'
 import type { DatedEvent, WeeklyEvent } from './calendarIcs'
@@ -72,17 +73,21 @@ export function semesterCalendar(
         )
       : []
 
-  const exams = collectExams(semester).map((exam): DatedEvent => ({
-    uid: exam.id,
-    title: withDetail(exam.name, exam.label),
-    description: '',
-    date: exam.date,
-    start: exam.start,
-    end: exam.end,
-  }))
+  const planned = collectExams(semester)
+  const exams = planned
+    .filter((exam) => exam.kind !== 'midterm')
+    .map((exam): DatedEvent => ({
+      uid: exam.id,
+      title: withDetail(exam.name, exam.label),
+      description: '',
+      date: exam.date,
+      start: exam.start,
+      end: exam.end,
+    }))
+  const inPlan = new Set(planned.map((exam) => exam.id))
   const midterms = courses.flatMap((course) =>
     course.midterms
-      .filter((midterm) => midterm.date)
+      .filter((midterm) => inPlan.has(midtermNodeId(course.id, midterm.id)))
       .map((midterm): DatedEvent => ({
         uid: `${course.id}-midterm-${midterm.id}`,
         title: withDetail(course.name, 'Midterm'),

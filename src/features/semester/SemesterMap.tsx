@@ -5,7 +5,7 @@ import type { ExamNode } from '@/domain/examMode'
 import { formatDay, formatShortDate, formatYmd } from '@/lib/dates'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
-import { courseHref } from '@/lib/route'
+import { courseHref, examHref } from '@/lib/route'
 
 /** Weeks down the side on a phone, along the top where there is room. */
 export function SemesterMap({
@@ -125,7 +125,7 @@ export function SemesterMap({
           </table>
         )}
       </div>
-      <Legend />
+      <Legend midterms={semester.courses.some((course) => course.midterms.length > 0)} />
     </>
   )
 }
@@ -191,17 +191,23 @@ function Mark({ state, neutral = false }: { state: MapHomework['state']; neutral
 
 function ExamMark({ exam }: { exam: ExamNode }) {
   const day = Number(exam.date.slice(8))
-  const label = `Exam: ${exam.name}${exam.label ? `, ${exam.label}` : ''}, ${formatDay(exam.date)}`
+  const kind = exam.kind === 'midterm' ? '' : 'Exam: '
+  const label = `${kind}${exam.name}${exam.label ? `, ${exam.label}` : ''}, ${formatDay(exam.date)}`
+  const href = examHref(exam)
   const props = {
     ...courseColors(exam.color),
     title: label,
     className: cn(
       'course-colors m-px inline-flex h-6 min-w-7 items-center justify-center rounded-[6px] px-1 text-[13px] font-bold',
       // A second attempt is only outlined.
-      exam.moed === 'B' ? 'border-2 border-course text-course-deep' : 'bg-course-hero text-white',
+      exam.moed === 'B'
+        ? 'border-2 border-course text-course-deep'
+        : exam.kind === 'midterm'
+          ? 'bg-course-tint text-course-deep'
+          : 'bg-course-hero text-white',
     ),
   }
-  if (!exam.courseId || !exam.moed) {
+  if (href === null) {
     return (
       <span {...props} role="img" aria-label={label}>
         {day}
@@ -209,17 +215,13 @@ function ExamMark({ exam }: { exam: ExamNode }) {
     )
   }
   return (
-    <a
-      href={courseHref(exam.courseId, { kind: 'exam', moed: exam.moed })}
-      aria-label={label}
-      {...props}
-    >
+    <a href={href} aria-label={label} {...props}>
       {day}
     </a>
   )
 }
 
-function Legend() {
+function Legend({ midterms }: { midterms: boolean }) {
   const item = (mark: ReactNode, text: string) => (
     <span className="flex items-center gap-2">
       <span aria-hidden="true">{mark}</span>
@@ -231,6 +233,9 @@ function Legend() {
       {item(<Mark state="done" neutral />, 'Homework done')}
       {item(<Mark state="open" neutral />, 'Open')}
       {item(<Mark state="late" neutral />, 'Late')}
+      {midterms
+        ? item(<span className="block h-4.5 w-6 rounded-[5px] bg-line-strong/50" />, 'Midterm')
+        : null}
       {item(<span className="block h-4.5 w-6 rounded-[5px] bg-ink-faint" />, 'Moed A')}
       {item(<span className="block h-4.5 w-6 rounded-[5px] border-2 border-ink-faint" />, 'Moed B')}
     </p>

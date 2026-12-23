@@ -18,7 +18,7 @@ import { isolate } from '@/lib/bidi'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
 import { addDays, daysBetween, weekRangeFor } from '@/lib/dates'
-import { courseHref } from '@/lib/route'
+import { courseHref, examHref } from '@/lib/route'
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -215,21 +215,19 @@ function EventChip({ event }: { event: WeekEvent }) {
   )
   const text = (
     <span className="line-clamp-2">
-      {isExam ? 'Exam: ' : null}
+      {isExam ? (event.midtermId ? 'Midterm: ' : 'Exam: ') : null}
       <bdi>{isExam ? event.courseName : event.title}</bdi>
     </span>
   )
   const title = isExam ? event.title : `${isolate(event.title)}\n${isolate(event.courseName)}`
   const props = { ...courseColors(event.color), className, title }
-  if (event.courseId === null) return <span {...props}>{text}</span>
-  const focus =
+  const href =
     event.kind === 'homework'
-      ? ({ kind: 'homework', id: event.id } as const)
-      : event.moed
-        ? ({ kind: 'exam', moed: event.moed } as const)
-        : undefined
+      ? courseHref(event.courseId, { kind: 'homework', id: event.id })
+      : examHref(event)
+  if (href === null) return <span {...props}>{text}</span>
   return (
-    <a href={courseHref(event.courseId, focus)} {...props}>
+    <a href={href} {...props}>
       {text}
     </a>
   )

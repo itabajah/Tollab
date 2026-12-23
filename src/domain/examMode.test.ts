@@ -37,6 +37,7 @@ function bareNode(id: string, date: string, over: Partial<ExamNode> = {}): ExamN
     date,
     color: '#3b82f6',
     moed: 'A',
+    midtermId: null,
     start: '',
     end: '',
     ...over,
@@ -63,6 +64,7 @@ describe('collectExams', () => {
       date: '2026-02-05',
       color: 'hsl(200, 45%, 50%)',
       moed: 'A',
+      midtermId: null,
       start: '',
       end: '',
     })
@@ -94,6 +96,7 @@ describe('collectExams', () => {
         date: '2026-02-05',
         color: '',
         moed: null,
+        midtermId: null,
         start: '',
         end: '',
       },

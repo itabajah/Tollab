@@ -1,4 +1,4 @@
-import { examNodeId, type Moed } from '@/domain/ids'
+import { examNodeId, midtermNodeId, type Moed } from '@/domain/ids'
 import { VALIDATION_LIMITS, type Semester } from '@/domain/model'
 import { daysBetween, daysUntil as ymdDaysUntil, parseYmd } from '@/lib/dates'
 
@@ -9,18 +9,20 @@ import { daysBetween, daysUntil as ymdDaysUntil, parseYmd } from '@/lib/dates'
 export type MoedFilter = 'all' | 'A' | 'B'
 
 export interface ExamNode {
-  /** `courseId:moed` for course exams, the custom exam's own id otherwise. */
+  /** From `examNodeId` or `midtermNodeId`; a custom exam has its own id. */
   id: string
-  kind: 'course' | 'custom'
+  kind: 'course' | 'midterm' | 'custom'
   courseId: string | null
   name: string
-  /** 'Moed A' / 'Moed B' for course exams; the user's label (may be '') for custom. */
+  /** 'Moed A', 'Midterm', 'Midterm, Moed B'; the user's label (may be '') for custom. */
   label: string
   /** Valid YYYY-MM-DD (invalid dates never produce nodes). */
   date: string
   /** Course color, or the custom exam's color ('' lets the renderer fall back). */
   color: string
+  /** Of a final exam only. */
   moed: Moed | null
+  midtermId: string | null
   /** 'HH:MM', or '' when unknown. */
   start: string
   end: string
@@ -31,6 +33,8 @@ export interface CollectExamsOptions {
   includeHidden?: boolean
 }
 
+const KIND_ORDER = { course: 0, midterm: 1, custom: 2 } as const
+
 /**
  * Legacy sort: ascending by date; same date puts course exams before custom,
  * Moed A before Moed B within one course, then falls back to name order.
@@ -38,7 +42,7 @@ export interface CollectExamsOptions {
 function compareExamNodes(a: ExamNode, b: ExamNode): number {
   // Valid ymd strings compare lexicographically in chronological order.
   if (a.date !== b.date) return a.date < b.date ? -1 : 1
-  if (a.kind !== b.kind) return a.kind === 'custom' ? 1 : -1
+  if (a.kind !== b.kind) return KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
   if (a.kind === 'course' && a.courseId === b.courseId && a.moed !== b.moed) {
     return a.moed === 'A' ? -1 : 1
   }
@@ -46,9 +50,9 @@ function compareExamNodes(a: ExamNode, b: ExamNode): number {
 }
 
 /**
- * Collects all exam nodes for a semester (course Moed A/B + custom exams),
+ * Collects all exam nodes for a semester (course Moed A/B, midterms, custom exams),
  * skipping empty/invalid dates, excluding `semester.hiddenExamIds` (unless
- * `includeHidden`), optionally filtering by moed (custom exams only match
+ * `includeHidden`), optionally filtering by moed (the others only match
  * 'all'), and sorting ascending by date with legacy tie-breaks.
  */
 export function collectExams(semester: Semester, opts: CollectExamsOptions = {}): ExamNode[] {
@@ -75,8 +79,27 @@ export function collectExams(semester: Semester, opts: CollectExamsOptions = {})
         date,
         color: course.color,
         moed,
+        midtermId: null,
         start: course.exams[`moed${moed}Start`],
         end: course.exams[`moed${moed}End`],
+      })
+    }
+    for (const midterm of course.midterms) {
+      if (!parseYmd(midterm.date)) continue
+      const id = midtermNodeId(course.id, midterm.id)
+      if (hidden.has(id) && !includeHidden) continue
+      nodes.push({
+        id,
+        kind: 'midterm',
+        courseId: course.id,
+        name: course.name,
+        label: midterm.moed === 'A' ? 'Midterm' : `Midterm, Moed ${midterm.moed}`,
+        date: midterm.date,
+        color: course.color,
+        moed: null,
+        midtermId: midterm.id,
+        start: midterm.start,
+        end: midterm.end,
       })
     }
   }
@@ -93,6 +116,7 @@ export function collectExams(semester: Semester, opts: CollectExamsOptions = {})
       date: exam.date,
       color: exam.color,
       moed: null,
+      midtermId: null,
       start: '',
       end: '',
     })

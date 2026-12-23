@@ -82,7 +82,7 @@ export function CoursePage({
           <ExamsSection
             key={`${course.id}-exams`}
             course={course}
-            focus={focus?.kind === 'exam' ? focus.moed : undefined}
+            focus={focus?.kind === 'exam' || focus?.kind === 'midterm' ? focus : undefined}
           />
           <DetailsSection key={`${course.id}-details`} course={course} />
         </div>
@@ -128,9 +128,14 @@ function CourseStatus({
   )
   const days = exam ? daysUntil(exam.date, now)! : null
   if (days !== null) {
+    const kind = exam?.kind === 'midterm' ? 'Midterm' : 'Exam'
     parts.push(
       <span key="exam">
-        {days === 0 ? 'Exam today.' : days === 1 ? 'Exam tomorrow.' : `Exam in ${days} days.`}
+        {days === 0
+          ? `${kind} today.`
+          : days === 1
+            ? `${kind} tomorrow.`
+            : `${kind} in ${days} days.`}
       </span>,
     )
   }

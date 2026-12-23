@@ -31,7 +31,7 @@ import {
   canRenameTab,
   newCustomTabId,
 } from '@/domain/recordings'
-import { examNodeId, newId } from '@/domain/ids'
+import { newId } from '@/domain/ids'
 import { deepEqual } from '@/lib/deepEqual'
 
 /** Detail fields patched by the course form (everything except id/recordings/homework). */
@@ -293,10 +293,15 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
             const semester = s.data.semesters.find((sem) => sem.id === s.currentSemesterId)
             if (!semester) return
             semester.courses = semester.courses.filter((c) => c.id !== courseId)
-            // Drop any hidden-exam ids that referenced this course's roadmap nodes,
-            // so deleting a course doesn't leave orphaned ids that sync forever.
-            const orphaned = new Set([examNodeId(courseId, 'A'), examNodeId(courseId, 'B')])
-            semester.hiddenExamIds = semester.hiddenExamIds.filter((id) => !orphaned.has(id))
+            // Drop what referred to this course's exams, so deleting a course
+            // doesn't leave orphaned ids that sync forever.
+            const orphaned = (id: string) => id.startsWith(`${courseId}:`)
+            const { studyPlan } = semester
+            semester.hiddenExamIds = semester.hiddenExamIds.filter((id) => !orphaned(id))
+            studyPlan.sessions = studyPlan.sessions.filter((s) => !orphaned(s.examId))
+            for (const id of Object.keys(studyPlan.hours)) {
+              if (orphaned(id)) delete studyPlan.hours[id]
+            }
             stamp(s)
           }),
 

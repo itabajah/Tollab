@@ -4,7 +4,7 @@ import { annotateExamStates, collectExams, type AnnotatedExamNode } from '@/doma
 import { formatDay, formatDays } from '@/lib/dates'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
-import { courseHref } from '@/lib/route'
+import { examHref } from '@/lib/route'
 import { useUndoable } from '@/hooks/useUndoable'
 import { AddRow, EmptyNote, Section, TextButton } from '@/components/ui/Section'
 import { OptionItem, OptionsMenu } from '@/components/ui/OptionsMenu'
@@ -108,6 +108,7 @@ function ExamRow({
   onEdit: () => void
   onDelete: () => void
 }) {
+  const href = examHref(exam)
   const nameClass = cn(
     'font-semibold break-words hover:underline',
     exam.state === 'passed' ? 'text-ink-muted' : 'text-ink',
@@ -120,11 +121,8 @@ function ExamRow({
         className="course-colors size-3.5 shrink-0 rounded-full bg-course"
       />
       <span className="min-w-0 flex-1">
-        {exam.courseId && exam.moed ? (
-          <a
-            href={courseHref(exam.courseId, { kind: 'exam', moed: exam.moed })}
-            className={nameClass}
-          >
+        {href ? (
+          <a href={href} className={nameClass}>
             <bdi>{exam.name}</bdi>
           </a>
         ) : (

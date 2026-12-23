@@ -463,6 +463,7 @@ describe('collectWeekEvents', () => {
         title: 'Algorithms Moed A',
         id: 'algo:A',
         moed: 'A',
+        midtermId: null,
       },
       {
         day: 4,
@@ -475,6 +476,7 @@ describe('collectWeekEvents', () => {
         title: 'Algorithms Moed B',
         id: 'algo:B',
         moed: 'B',
+        midtermId: null,
       },
     ])
   })

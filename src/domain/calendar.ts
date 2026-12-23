@@ -237,8 +237,15 @@ interface WeekEventBase {
 export type WeekEvent = WeekEventBase &
   (
     | { kind: 'homework'; id: string; courseId: string; courseName: string; completed: boolean }
-    /** `courseId` and `moed` are null for an exam the user added by hand. */
-    | { kind: 'exam'; id: string; courseId: string | null; courseName: string; moed: Moed | null }
+    /** `courseId`, `moed` and `midtermId` are null for an exam the user added by hand. */
+    | {
+        kind: 'exam'
+        id: string
+        courseId: string | null
+        courseName: string
+        moed: Moed | null
+        midtermId: string | null
+      }
   )
 
 /**
@@ -272,6 +279,7 @@ export function collectWeekEvents(semester: Semester, now: Date, cfg: GridConfig
       color: exam.color,
       title: exam.label ? `${exam.name} ${exam.label}` : exam.name,
       moed: exam.moed,
+      midtermId: exam.midtermId,
     })
   }
   for (const course of semester.courses) {

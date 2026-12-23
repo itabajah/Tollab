@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Course, Semester } from '@/domain/model'
 import { laterToday, nextDayWithClasses } from '@/domain/meetings'
+import { semesterPhase } from '@/domain/semesterPhase'
 import { semesterWeek } from '@/domain/semesterMap'
 import {
   headline,
@@ -147,10 +148,23 @@ function DayPlan({
 
   if (head.kind === 'exam') {
     const course = semester.courses.find((c) => c.id === head.exam.courseId)
+    const classes = laterToday(semester, now)
+    const after = exams.slice(exams.findIndex((e) => e.exam.id === head.exam.id) + 1)
+    // The final exams are still far off when a midterm is taken.
+    const inClasses = semesterPhase(semester, now) === 'classes'
     return (
       <>
         {course ? <BeforeExam course={course} todo={todo} now={now} /> : null}
-        <ExamList title="After it" from={head.days} exams={exams.slice(1)} />
+        {classes.length > 0 ? (
+          <Section title="Classes today">
+            <MeetingList meetings={classes} />
+          </Section>
+        ) : null}
+        <ExamList
+          title="After it"
+          from={head.days}
+          exams={inClasses ? after.filter((e) => e.days <= EXAM_SOON_DAYS) : after}
+        />
         <Todo items={todo.filter((item) => item.course.id !== course?.id)} now={now} />
         <NextDay semester={semester} now={now} />
       </>

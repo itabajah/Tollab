@@ -39,7 +39,11 @@ export function upcomingExams(semester: Semester, now: Date): UpcomingExam[] {
 }
 
 export function headline(semester: Semester, now: Date): Headline {
-  const next = upcomingExams(semester, now)[0]
+  const time = formatClock(now)
+  const next = upcomingExams(semester, now).find(
+    // A midterm that is over leaves the rest of the day to the classes.
+    ({ exam, days }) => !(days === 0 && exam.kind === 'midterm' && exam.end && exam.end <= time),
+  )
   // An exam today matters more than the classes around it.
   if (next?.days === 0) return { kind: 'exam', ...next }
 

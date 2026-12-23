@@ -128,11 +128,8 @@ function CourseCard({ course, semester, now }: { course: Course; semester: Semes
         <span className="font-semibold">{work.join(', ') || 'Nothing open'}</span>
         {exam ? (
           <span className="shrink-0">
-            {exam.days === 0
-              ? 'Exam today'
-              : exam.days === 1
-                ? 'Exam tomorrow'
-                : `Exam in ${exam.days} days`}
+            {exam.exam.kind === 'midterm' ? 'Midterm' : 'Exam'}{' '}
+            {exam.days === 0 ? 'today' : exam.days === 1 ? 'tomorrow' : `in ${exam.days} days`}
           </span>
         ) : null}
       </span>
