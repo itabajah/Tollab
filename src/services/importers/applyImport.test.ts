@@ -117,6 +117,20 @@ describe('applyImportedCourses — creating courses', () => {
     expect(result.report.createdCourses).toEqual(['אלגוריתמים 1'])
   })
 
+  it('imports a course with more lecturers and rooms than fit in the field', () => {
+    const many = Array.from({ length: 30 }, (_, i) => `פרופ׳ ישראל ישראלי ${i}`)
+    const imported = [
+      makeImported({ name: 'קורס גדול', lecturers: many, locations: many }),
+      makeImported({ name: 'קורס רגיל' }),
+    ]
+    const courses = applyImportedCourses(makeData(), 'Spring 2026', imported, NOW).data.semesters[0]
+      ?.courses
+    expect(courses?.map((c) => c.name)).toEqual(['קורס גדול', 'קורס רגיל'])
+    expect(courses?.[0]?.lecturer).toMatch(/ישראלי \d+$/)
+    expect(courses?.[0]?.lecturer.length).toBeLessThanOrEqual(200)
+    expect(courses?.[0]?.location.length).toBeLessThanOrEqual(200)
+  })
+
   it('extracts a leading 6-8 digit number prefix from the name', () => {
     const result = applyImportedCourses(
       makeData(),

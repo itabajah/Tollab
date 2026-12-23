@@ -6,6 +6,7 @@
 
 import {
   courseSchema,
+  VALIDATION_LIMITS,
   type AppData,
   type Course,
   type ScheduleSlot,
@@ -65,6 +66,14 @@ function mergeImportedCourse(course: Course, imported: ImportedCourse): Course |
   return changed ? { ...course, exams, schedule } : null
 }
 
+/** Joins as many whole entries as fit; a big course can list dozens of lecturers. */
+function joinWhole(entries: readonly string[], max: number): string {
+  return entries.reduce((text, entry) => {
+    const next = text ? `${text}, ${entry}` : entry
+    return next.length <= max || !text ? next : text
+  }, '')
+}
+
 function createImportedCourse(
   imported: ImportedCourse,
   existingColors: string[],
@@ -77,8 +86,8 @@ function createImportedCourse(
     name,
     color: nextCourseColor(existingColors, settings),
     number,
-    lecturer: imported.lecturers.join(', '),
-    location: imported.locations.join(', '),
+    lecturer: joinWhole(imported.lecturers, VALIDATION_LIMITS.COURSE_DETAIL_MAX),
+    location: joinWhole(imported.locations, VALIDATION_LIMITS.COURSE_DETAIL_MAX),
     schedule: imported.schedule,
     exams: imported.exams,
   })
