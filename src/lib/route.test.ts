@@ -5,6 +5,7 @@ describe('routes', () => {
     ['#/', { screen: 'today' }],
     ['#/week', { screen: 'week' }],
     ['#/semester', { screen: 'semester' }],
+    ['#/exams', { screen: 'exams' }],
     ['#/courses', { screen: 'courses' }],
     ['#/course/abc', { screen: 'course', courseId: 'abc' }],
     [

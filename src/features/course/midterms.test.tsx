@@ -28,7 +28,7 @@ describe('midterms', () => {
     expect(semesterNow().courses[0]!.midterms).toHaveLength(1)
   })
 
-  it('shows in the week, on the semester map and in the exam list, and can be left out', async () => {
+  it('shows in the week, on the semester map and on the exam roadmap, and can be left out', async () => {
     const { user, open, semesterNow } = renderApp({ address: '#/week', semester: semester() })
     expect(screen.getByRole('link', { name: /^Midterm: / })).toHaveAttribute(
       'href',
@@ -38,7 +38,10 @@ describe('midterms', () => {
     expect(
       within(screen.getByRole('table')).getByRole('link', { name: /, Midterm, Thu 24 Dec$/ }),
     ).toBeInTheDocument()
-    await user.click(section('Exams').getByRole('button', { name: /^Options for .* Midterm$/ }))
+    await open('#/exams')
+    await user.click(
+      section('Exam roadmap').getByRole('button', { name: /^Options for .* Midterm$/ }),
+    )
     await user.click(await screen.findByRole('menuitem', { name: 'Leave out of my plan' }))
     expect(semesterNow().hiddenExamIds).toEqual(['calc:midterm:m'])
   })

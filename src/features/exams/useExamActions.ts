@@ -7,7 +7,7 @@ import {
   addCustomExam as addCustomExamToSemester,
   hideExamNode as hideExamNodeOnSemester,
   removeCustomExam as removeCustomExamFromSemester,
-  restoreExamNode as restoreExamNodeOnSemester,
+  restoreExamNodes as restoreExamNodesOnSemester,
   updateCustomExam as updateCustomExamOnSemester,
 } from '@/store/examActions'
 
@@ -69,8 +69,8 @@ export function useExamActions() {
       hideExam: (semesterId: string, nodeId: string) =>
         apply(semesterId, (semester) => hideExamNodeOnSemester(semester, nodeId)),
 
-      restoreExam: (semesterId: string, nodeId: string) =>
-        apply(semesterId, (semester) => restoreExamNodeOnSemester(semester, nodeId)),
+      restoreExams: (semesterId: string, nodeIds: readonly string[]) =>
+        apply(semesterId, (semester) => restoreExamNodesOnSemester(semester, nodeIds)),
     }
   }, [store])
 }

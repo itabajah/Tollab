@@ -15,7 +15,7 @@ import {
 } from '@/domain/today'
 import { daysBetween, formatDay, formatDays, formatLongDay, WEEKDAY_NAMES } from '@/lib/dates'
 import { courseColors } from '@/lib/courseColor'
-import { courseHref, routeHref } from '@/lib/route'
+import { courseHref, routeHref, type Place } from '@/lib/route'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useNow } from '@/hooks/useNow'
 import { useSemester } from '@/hooks/useSemester'
@@ -89,17 +89,7 @@ export function TodayPage() {
           </div>
           <div className="flex flex-col gap-6 px-5 pt-6 lg:px-0 lg:pt-0">
             {wide ? (
-              <Section
-                title="This week"
-                action={
-                  <a
-                    href={routeHref({ screen: 'week' })}
-                    className="flex min-h-9 items-center text-sm font-medium text-ink underline underline-offset-[3px] hover:no-underline"
-                  >
-                    Open week
-                  </a>
-                }
-              >
+              <Section title="This week" action={<ScreenLink place="week">Open week</ScreenLink>}>
                 <WeekGrid semester={semester} now={now} weekOf={now} compact />
               </Section>
             ) : null}
@@ -109,6 +99,17 @@ export function TodayPage() {
         </div>
       )}
     </div>
+  )
+}
+
+function ScreenLink({ place, children }: { place: Place; children: string }) {
+  return (
+    <a
+      href={routeHref({ screen: place })}
+      className="flex min-h-9 items-center text-sm font-medium text-ink underline underline-offset-[3px] hover:no-underline"
+    >
+      {children}
+    </a>
   )
 }
 
@@ -251,7 +252,7 @@ function ExamList({
 }) {
   if (exams.length === 0) return null
   return (
-    <Section title={title}>
+    <Section title={title} action={<ScreenLink place="exams">Exam roadmap</ScreenLink>}>
       <ul>
         {exams.map(({ exam, days }, i) => {
           const before = i === 0 ? from : exams[i - 1]!.days

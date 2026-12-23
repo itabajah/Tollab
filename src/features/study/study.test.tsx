@@ -24,7 +24,7 @@ const moveClock = (time: string) =>
 
 describe('study plan', () => {
   it('spreads the hours an exam needs, and says what does not fit', async () => {
-    const { user, semesterNow } = renderApp({ address: '#/semester', semester: semester() })
+    const { user, semesterNow } = renderApp({ address: '#/exams', semester: semester() })
     const plan = section('Study plan')
     expect(plan.getByText('No study sessions planned yet.')).toBeInTheDocument()
     await user.type(plan.getByLabelText(/^Hours for חשבון.*Midterm$/), '6{Enter}')
@@ -84,7 +84,7 @@ describe('study plan', () => {
 
   it('leaves days without studying free', async () => {
     const { user, semesterNow } = renderApp({
-      address: '#/semester',
+      address: '#/exams',
       semester: semester({ hours: { 'calc:A': 8 } }),
     })
     await user.click(section('Study plan').getByRole('button', { name: /^Time to study/ }))

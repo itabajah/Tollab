@@ -34,3 +34,7 @@ export function hideExamNode(semester: Semester, nodeId: string): Semester {
 export function restoreExamNode(semester: Semester, nodeId: string): Semester {
   return { ...semester, hiddenExamIds: restoreExam(semester.hiddenExamIds, nodeId) }
 }
+
+export function restoreExamNodes(semester: Semester, nodeIds: readonly string[]): Semester {
+  return nodeIds.reduce(restoreExamNode, semester)
+}

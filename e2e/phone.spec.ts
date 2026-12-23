@@ -32,6 +32,7 @@ for (const [screen, address] of [
   ['Today', '/'],
   ['Week', '/#/week'],
   ['Semester', '/#/semester'],
+  ['Exams', '/#/exams'],
   ['Courses', '/#/courses'],
   ['Course page', '/#/course/c1'],
 ] as const) {

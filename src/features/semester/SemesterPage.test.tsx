@@ -23,30 +23,6 @@ describe('SemesterPage', () => {
     expect(map.getByRole('img', { name: 'Exam: English test, Wed 10 Feb' })).toBeInTheDocument()
   })
 
-  it('leaves an exam out of the plan and puts it back', async () => {
-    const { user, semesterNow } = renderApp({ address: '#/semester' })
-    await user.click(screen.getByRole('button', { name: 'Options for חשבון 1מ׳ Moed B' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Leave out of my plan' }))
-    expect(semesterNow().hiddenExamIds).toHaveLength(1)
-    await user.click(screen.getByRole('button', { name: 'Put חשבון 1מ׳ Moed B back' }))
-    expect(semesterNow().hiddenExamIds).toHaveLength(0)
-  })
-
-  it('adds and deletes an exam of one’s own', async () => {
-    const { user, semesterNow } = renderApp({
-      address: '#/semester',
-      semester: winter({ customExams: custom }),
-    })
-    await user.click(screen.getByRole('button', { name: 'Add another exam' }))
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
-    await user.keyboard('{Escape}')
-    await user.click(screen.getByRole('button', { name: 'Options for English test' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
-    expect(semesterNow().customExams).toHaveLength(0)
-    await user.click(screen.getByRole('button', { name: 'Undo' }))
-    expect(semesterNow().customExams).toHaveLength(1)
-  })
-
   it('asks for the class dates when they are missing', async () => {
     const { user } = renderApp({
       address: '#/semester',

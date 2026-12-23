@@ -1,5 +1,7 @@
 import { useEffect, useRef, type ComponentType, type ReactNode } from 'react'
 import { useCourses, useSemester } from '@/hooks/useSemester'
+import { useNow } from '@/hooks/useNow'
+import { isExamSeason } from '@/domain/examMode'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useRoute } from '@/hooks/useRoute'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
@@ -7,6 +9,7 @@ import { SemesterMenu } from '@/features/semesters/SemesterMenu'
 import { CloudHeaderStatus } from '@/features/sync/CloudStatus'
 import {
   CoursesIcon,
+  ExamsIcon,
   GearIcon,
   PlusIcon,
   SemesterIcon,
@@ -17,14 +20,18 @@ import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
 import { courseHref, routeHref, type Place } from '@/lib/route'
 
-const PLACES: ReadonlyArray<{
+interface PlaceLink {
   place: Place
   label: string
   Icon: ComponentType<{ size?: number; strokeWidth?: number }>
-}> = [
+}
+
+const EXAMS: PlaceLink = { place: 'exams', label: 'Exams', Icon: ExamsIcon }
+const PLACES: readonly PlaceLink[] = [
   { place: 'today', label: 'Today', Icon: TodayIcon },
   { place: 'week', label: 'Week', Icon: WeekIcon },
   { place: 'semester', label: 'Semester', Icon: SemesterIcon },
+  EXAMS,
   { place: 'courses', label: 'Courses', Icon: CoursesIcon },
 ]
 
@@ -73,11 +80,25 @@ function useAddHomework() {
   return () => openAddHomework(route.screen === 'course' ? route.courseId : undefined)
 }
 
+/**
+ * The map and the exams share a tab on a phone, with a switch on both screens.
+ * In the exam season the tab leads to the exams.
+ */
+function useTabs(screen: string): PlaceLink[] {
+  const semester = useSemester()
+  const now = useNow()
+  const exams =
+    screen === 'exams' ||
+    (screen !== 'semester' && semester !== undefined && isExamSeason(semester, now))
+  return PLACES.filter(({ place }) => place !== (exams ? 'semester' : 'exams'))
+}
+
 function TabBar() {
   const route = useRoute()
+  const tabs = useTabs(route.screen)
   const add = useAddHomework()
   const active = route.screen === 'course' ? 'courses' : route.screen
-  const tab = ({ place, label, Icon }: (typeof PLACES)[number]) => (
+  const tab = ({ place, label, Icon }: PlaceLink) => (
     <a
       key={place}
       href={routeHref({ screen: place })}
@@ -96,7 +117,7 @@ function TabBar() {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col items-center border-t border-line bg-surface px-1 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
     >
-      {PLACES.slice(0, 2).map(tab)}
+      {tabs.slice(0, 2).map(tab)}
       <button
         type="button"
         aria-label="Add homework"
@@ -105,7 +126,7 @@ function TabBar() {
       >
         <PlusIcon width={25} height={25} strokeWidth={2.2} />
       </button>
-      {PLACES.slice(2).map(tab)}
+      {tabs.slice(2).map(tab)}
     </nav>
   )
 }
