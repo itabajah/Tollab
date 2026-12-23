@@ -1,17 +1,31 @@
 /**
- * Technion SAP course catalog (michael-maltsev/technion-sap-info-fetcher
- * gh-pages JSON) parsing, course matching and enrichment — port of the legacy
- * import-export.js fetchTechnionData helpers.
+ * The Technion course catalog, as published once an hour per semester by
+ * michael-maltsev/technion-sap-info-fetcher: reading it, and finding a course in it.
  */
 
-import { withExamDates } from '@/domain/course'
-import type { Course } from '@/domain/model'
-import { extractYear, seasonOf } from '@/domain/semester'
+import { examDatesSchema, type ExamDates, type ScheduleSlot } from '@/domain/model'
+import { semesterTerm } from '@/domain/semester'
 import { convertDdMmYyyy } from '@/lib/dates'
+import { parseClassType } from './classTypes'
 import { canonicalCourseName, canonicalCourseNumber, splitCourseNumber } from './courseIdentity'
+import type { ImportedClass } from './ics'
 
 export const TECHNION_SAP_BASE_URL =
   'https://raw.githubusercontent.com/michael-maltsev/technion-sap-info-fetcher/gh-pages/'
+
+/** A class as the catalog lists it, once for each registration group it belongs to. */
+export type CatalogClass = ImportedClass & Pick<ScheduleSlot, 'group'>
+
+export interface Midterm {
+  moed: 'A' | 'B' | 'C'
+  /** YYYY-MM-DD. */
+  date: string
+  /** 'HH:MM', or '' when not published. */
+  start: string
+  end: string
+  /** Text the catalog adds, such as which students it is for. */
+  note: string
+}
 
 export interface CatalogEntry {
   number: string
@@ -20,8 +34,9 @@ export interface CatalogEntry {
   lecturer: string
   faculty: string
   syllabus: string
-  moedA: string
-  moedB: string
+  exams: ExamDates
+  midterms: Midterm[]
+  classes: CatalogClass[]
 }
 
 const KEY_NUMBER = 'מספר מקצוע'
@@ -32,26 +47,93 @@ const KEY_FACULTY = 'פקולטה'
 const KEY_SYLLABUS = 'סילבוס'
 const KEY_MOED_A = 'מועד א'
 const KEY_MOED_B = 'מועד ב'
+const KEY_MIDTERM = 'בוחן'
+const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת']
 
-function fieldText(general: Record<string, unknown>, key: string): string {
-  const value = general[key]
+function fieldText(record: Record<string, unknown>, key: string): string {
+  const value = record[key]
   if (typeof value === 'string') return value.trim()
   if (typeof value === 'number') return String(value)
   return ''
 }
 
+/** "9:30 - 11:30" to ['09:30', '11:30']; two empty strings when there are no hours. */
+function parseHours(text: string): [start: string, end: string] {
+  const match = /(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/.exec(text)
+  if (!match) return ['', '']
+  const [, h1 = '', m1 = '', h2 = '', m2 = ''] = match
+  return [`${h1.padStart(2, '0')}:${m1}`, `${h2.padStart(2, '0')}:${m2}`]
+}
+
+interface Sitting {
+  date: string
+  start: string
+  end: string
+  note: string
+}
+
 /**
- * Pulls the first `dd-MM-yyyy` token out of an exam value and converts it to
- * ymd. SAP values often carry extra text around the date ("13-07-2026 09:00",
- * "בתאריך 13-07-2026 יום ב'"); anything without a date yields ''.
+ * Reads "13-07-2026 09:00 - 12:00 (הערה)", one sitting per line. The older data
+ * wrote "בתאריך 13.07.2026 יום ב'". Lines without a real date are left out.
  */
-function examDateToYmd(value: string): string {
-  // One line per sitting; "(... בלבד)" marks one that is only for some students.
-  const lines = value.split('\n')
-  const line = lines.find((l) => /\d/.test(l) && !l.includes('בלבד')) ?? value
-  const match = /(?<!\d)(\d{2}[-./]\d{2}[-./]\d{4})(?!\d)/.exec(line)
-  if (!match?.[1]) return ''
-  return convertDdMmYyyy(match[1]) ?? ''
+function parseSittings(value: string): Sitting[] {
+  return value.split('\n').flatMap((line) => {
+    const match = /(?<!\d)(\d{2}[-./]\d{2}[-./]\d{4})(?!\d)/.exec(line)
+    const date = match?.[1] ? convertDdMmYyyy(match[1]) : null
+    if (!date) return []
+    const [start, end] = parseHours(line)
+    return [{ date, start, end, note: /\(([^)]*)\)/.exec(line)?.[1]?.trim() ?? '' }]
+  })
+}
+
+/** "(... בלבד)" marks a sitting that is only for some students; prefer one for everybody. */
+const mainSitting = (value: string): Sitting | undefined => {
+  const sittings = parseSittings(value)
+  return sittings.find((s) => !s.note.includes('בלבד')) ?? sittings[0]
+}
+
+function parseExams(general: Record<string, unknown>): ExamDates {
+  const a = mainSitting(fieldText(general, KEY_MOED_A))
+  const b = mainSitting(fieldText(general, KEY_MOED_B))
+  return examDatesSchema.parse({
+    ...(a && { moedA: a.date, moedAStart: a.start, moedAEnd: a.end }),
+    ...(b && { moedB: b.date, moedBStart: b.start, moedBEnd: b.end }),
+  })
+}
+
+function parseMidterms(general: Record<string, unknown>): Midterm[] {
+  return (['A', 'B', 'C'] as const).flatMap((moed, i) =>
+    parseSittings(fieldText(general, `${KEY_MIDTERM} מועד ${'אבג'[i]}`)).map((sitting) => ({
+      moed,
+      ...sitting,
+    })),
+  )
+}
+
+function parseClasses(item: unknown): CatalogClass[] {
+  const schedule = (item as { schedule?: unknown }).schedule
+  if (!Array.isArray(schedule)) return []
+  return schedule.flatMap((raw: unknown) => {
+    if (typeof raw !== 'object' || raw === null) return []
+    const record = raw as Record<string, unknown>
+    const day = DAYS.indexOf(fieldText(record, 'יום'))
+    const [start, end] = parseHours(fieldText(record, 'שעה'))
+    if (day === -1 || !start) return []
+    const room = fieldText(record, 'חדר')
+    const building = fieldText(record, 'בניין')
+    return [
+      {
+        day,
+        start,
+        end,
+        ...parseClassType(fieldText(record, 'סוג')),
+        number: fieldText(record, 'מס.'),
+        room: [building, room === '0' ? '' : room].filter(Boolean).join(' '),
+        lecturer: fieldText(record, 'מרצה/מתרגל'),
+        group: fieldText(record, 'קבוצה'),
+      },
+    ]
+  })
 }
 
 /** SAP items nest the Hebrew fields under `general`; flat items are accepted too. */
@@ -66,11 +148,7 @@ function generalOf(item: unknown): Record<string, unknown> | null {
   return null
 }
 
-/**
- * Parses the SAP courses JSON array into a catalog keyed by digit-stripped
- * course number. Items without a course number are skipped; exam dates are
- * converted to ymd.
- */
+/** Parses one semester's file into a catalog keyed by the digits of the course number. */
 export function parseCatalog(raw: unknown): Map<string, CatalogEntry> {
   const catalog = new Map<string, CatalogEntry>()
   if (!Array.isArray(raw)) return catalog
@@ -80,7 +158,7 @@ export function parseCatalog(raw: unknown): Map<string, CatalogEntry> {
     if (!general) continue
 
     const number = fieldText(general, KEY_NUMBER)
-    const key = number.replace(/\D/g, '')
+    const key = canonicalCourseNumber(number)
     if (!key) continue
 
     catalog.set(key, {
@@ -90,96 +168,60 @@ export function parseCatalog(raw: unknown): Map<string, CatalogEntry> {
       lecturer: fieldText(general, KEY_LECTURER),
       faculty: fieldText(general, KEY_FACULTY),
       syllabus: fieldText(general, KEY_SYLLABUS),
-      moedA: examDateToYmd(fieldText(general, KEY_MOED_A)),
-      moedB: examDateToYmd(fieldText(general, KEY_MOED_B)),
+      exams: parseExams(general),
+      midterms: parseMidterms(general),
+      classes: parseClasses(item),
     })
   }
 
   return catalog
 }
 
+export type Catalog = ReadonlyMap<string, CatalogEntry>
+
+type KnownClass = Pick<ScheduleSlot, 'day' | 'start' | 'type' | 'number'>
+
 /**
- * Finds the catalog entry for a local course: by number when the course has
- * one, else by its whole name. Several courses can share a name; then nothing
- * says which one is meant, and a wrong guess would fill in another course's
- * exam dates, so there is no match.
+ * Finds the catalog entries a course can be: by number when it has one, else by
+ * its whole name. Every year about twenty names belong to two or more courses.
+ * The course's classes usually tell those apart; when they don't, all of them
+ * are returned and the user has to say which it is, because a wrong guess would
+ * fill in another course's exam dates.
  */
-export function matchCatalogEntry(
-  catalog: ReadonlyMap<string, CatalogEntry>,
-  course: { number: string; name: string },
-): CatalogEntry | null {
+export function matchCatalog(
+  catalog: Catalog,
+  course: { number: string; name: string; classes?: readonly KnownClass[] },
+): CatalogEntry[] {
   const { number, name } = splitCourseNumber(course)
-  const localNumber = canonicalCourseNumber(number)
-  if (localNumber) {
-    const exact = catalog.get(localNumber)
-    if (exact) return exact
-    for (const [key, entry] of catalog) {
-      if (canonicalCourseNumber(key) === localNumber) return entry
-    }
-    return null
+  const wantedNumber = canonicalCourseNumber(number)
+  if (wantedNumber) {
+    const entry = catalog.get(wantedNumber)
+    return entry ? [entry] : []
   }
 
-  const localName = canonicalCourseName(name)
-  if (!localName) return null
-  const named = [...catalog.values()].filter((e) => canonicalCourseName(e.name) === localName)
-  return named.length === 1 ? named[0]! : null
+  const wantedName = canonicalCourseName(name)
+  if (!wantedName) return []
+  const named = [...catalog.values()].filter((e) => canonicalCourseName(e.name) === wantedName)
+  if (named.length < 2) return named
+
+  const score = (entry: CatalogEntry) =>
+    (course.classes ?? []).filter((known) =>
+      entry.classes.some(
+        (c) =>
+          c.day === known.day &&
+          c.start === known.start &&
+          (known.type === 'other' || c.type === known.type) &&
+          (!known.number || c.number === known.number),
+      ),
+    ).length
+  const best = Math.max(...named.map(score))
+  const fitting = named.filter((entry) => score(entry) === best)
+  return best > 0 && fitting.length === 1 ? fitting : named
 }
 
-/** Two catalogs for one semester: only `term` describes the semester itself. */
-export interface SemesterCatalogs {
-  term: ReadonlyMap<string, CatalogEntry>
-  /** Other semesters. Good for a course's details, but their exam dates are not this one's. */
-  others: ReadonlyMap<string, CatalogEntry>
-}
-
-/** Looks a course up in its own semester first, then in the others without exam dates. */
-export function findCatalogEntry(
-  catalogs: SemesterCatalogs,
-  course: { number: string; name: string },
-): CatalogEntry | null {
-  const own = matchCatalogEntry(catalogs.term, course)
-  if (own || catalogs.others.size === 0) return own
-  // Both together, so a name that is ambiguous in its own semester stays ambiguous.
-  const entry = matchCatalogEntry(new Map([...catalogs.others, ...catalogs.term]), course)
-  return entry && { ...entry, moedA: '', moedB: '' }
-}
-
-/**
- * Returns a new course with empty fields (number, points, lecturer, faculty,
- * syllabus, exam dates) filled from the catalog entry. Non-empty course
- * fields are never overwritten and the input course is not mutated; when
- * nothing actually changes the original `course` reference is returned so
- * callers can detect a no-op by identity.
- */
-export function enrichCourse(course: Course, entry: CatalogEntry): Course {
-  const number = course.number || entry.number
-  const points = course.points || entry.points
-  const lecturer = course.lecturer || entry.lecturer
-  const faculty = course.faculty || entry.faculty
-  const syllabus = course.syllabus || entry.syllabus
-  const moedA = course.exams.moedA || entry.moedA
-  const moedB = course.exams.moedB || entry.moedB
-
-  const changed =
-    number !== course.number ||
-    points !== course.points ||
-    lecturer !== course.lecturer ||
-    faculty !== course.faculty ||
-    syllabus !== course.syllabus ||
-    moedA !== course.exams.moedA ||
-    moedB !== course.exams.moedB
-
-  if (!changed) return course
-
-  return {
-    ...course,
-    number,
-    points,
-    lecturer,
-    faculty,
-    syllabus,
-    exams: withExamDates(course.exams, { moedA, moedB }),
-  }
+/** An entry of another semester: good for a course's details, but not for its dates. */
+export function withoutDates(entry: CatalogEntry): CatalogEntry {
+  return { ...entry, exams: examDatesSchema.parse({}), midterms: [], classes: [] }
 }
 
 export interface CatalogSemesterRef {
@@ -187,16 +229,10 @@ export interface CatalogSemesterRef {
   semester: number
 }
 
-/**
- * The catalog file of a semester, from its name. The catalog counts by academic
- * year, so Winter 2025-2026, Spring 2026 and Summer 2026 all belong to 2025.
- */
-export function catalogTermOf(semesterName: string): CatalogSemesterRef | null {
-  const year = extractYear(semesterName)
-  const season = seasonOf(semesterName)
-  if (year === 0 || season === null) return null
-  if (season === 'Winter') return { year, semester: 200 }
-  return { year: year - 1, semester: season === 'Spring' ? 201 : 202 }
+/** The catalog file of a semester, from its saved term or its name. */
+export function catalogTermOf(semester: { name: string; term: string }): CatalogSemesterRef | null {
+  const [year, code] = semesterTerm(semester)?.split('-') ?? []
+  return year && code ? { year: Number(year), semester: Number(code) } : null
 }
 
 function toFiniteNumber(value: unknown): number | null {

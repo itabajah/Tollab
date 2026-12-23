@@ -1,26 +1,40 @@
 /**
- * Cheesefork ICS calendar parsing (port of the legacy import-export.js
- * parseICS). VEVENT blocks become either exam dates (Hebrew "מועד א" /
- * "מועד ב" summaries, applied to matching courses in a second pass) or weekly
- * schedule entries aggregated per course name.
+ * Reads a Cheesefork calendar export (.ics). Weekly classes are grouped per
+ * course name, and "מועד א" / "מועד ב" events become exam dates. The file never
+ * holds course numbers; those come from the Technion catalog later.
  */
 
-import { parseIcsDate } from '@/lib/dates'
-import { isSameCourse } from './courseIdentity'
+import { examDatesSchema, type ExamDates, type ScheduleSlot } from '@/domain/model'
+import { formatYmd, parseIcsDate } from '@/lib/dates'
+import { parseClassType } from './classTypes'
+import { isSameCourse, splitCourseNumber } from './courseIdentity'
 
-export interface ImportedSchedule {
-  day: number
-  start: string
-  end: string
-}
+/** What an import knows about one weekly class. */
+export type ImportedClass = Pick<
+  ScheduleSlot,
+  'day' | 'start' | 'end' | 'type' | 'number' | 'title' | 'room' | 'lecturer'
+>
 
-export interface ImportedCourse {
+export interface CalendarCourse {
   name: string
   number: string
-  lecturers: string[]
-  locations: string[]
-  schedule: ImportedSchedule[]
-  exams: { moedA: string; moedB: string }
+  classes: ImportedClass[]
+  exams: ExamDates
+  /**
+   * False for an event that may not be a course at all, such as one the user
+   * drew in Cheesefork ("עבודה").
+   */
+  isCourse: boolean
+}
+
+export interface ParsedCalendar {
+  courses: CalendarCourse[]
+  /** The semester written in the file, such as "Spring 2026". */
+  semesterName: string | null
+  /** When the weekly classes run, as far as the file tells. */
+  startDate: string
+  endDate: string
+  daysOff: string[]
 }
 
 /** Translates Hebrew season names to English; anything else passes through. */
@@ -59,6 +73,8 @@ interface IcsEvent {
   location: string
   dtstart: string
   dtend: string
+  rrule: string
+  exdates: string[]
 }
 
 function collectEvents(lines: string[]): { events: IcsEvent[]; calendarName: string } {
@@ -78,7 +94,15 @@ function collectEvents(lines: string[]): { events: IcsEvent[]; calendarName: str
     const value = line.slice(colonIdx + 1).trim()
 
     if (key === 'BEGIN' && value === 'VEVENT' && current === null) {
-      current = { summary: '', description: '', location: '', dtstart: '', dtend: '' }
+      current = {
+        summary: '',
+        description: '',
+        location: '',
+        dtstart: '',
+        dtend: '',
+        rrule: '',
+        exdates: [],
+      }
     } else if (key === 'BEGIN' && current !== null) {
       nestedDepth++
     } else if (key === 'END' && nestedDepth > 0) {
@@ -92,6 +116,8 @@ function collectEvents(lines: string[]): { events: IcsEvent[]; calendarName: str
       else if (key === 'LOCATION') current.location = unescapeIcsText(value)
       else if (key === 'DTSTART') current.dtstart = value
       else if (key === 'DTEND') current.dtend = value
+      else if (key === 'RRULE') current.rrule = value
+      else if (key === 'EXDATE') current.exdates.push(...value.split(','))
     } else if ((key === 'X-WR-CALNAME' || key === 'NAME') && current === null && !calendarName) {
       // Cheesefork names the calendar with the RFC 7986 `NAME` property, not the
       // older `X-WR-CALNAME`; accept either (first non-empty wins) so the imported
@@ -104,94 +130,80 @@ function collectEvents(lines: string[]): { events: IcsEvent[]; calendarName: str
   return { events, calendarName }
 }
 
-type MoedKey = 'moedA' | 'moedB'
-
-interface ExamDate {
-  courseName: string
-  moed: MoedKey
-  date: string
-}
-
 // Optional geresh (ASCII apostrophe or U+05F3) and optional dash before the
 // course name, e.g. "מבחן מועד א׳ - אלגוריתמים 1".
-const MOED_A_RE = /מועד א['׳]?\s*[-–]?\s*(.+)/
-const MOED_B_RE = /מועד ב['׳]?\s*[-–]?\s*(.+)/
-
-function parseExamEvent(event: IcsEvent): ExamDate | null {
-  const matchA = MOED_A_RE.exec(event.summary)
-  const matchB = matchA ? null : MOED_B_RE.exec(event.summary)
-  const courseName = (matchA ?? matchB)?.[1]?.trim() ?? ''
-  if (!courseName) return null
-
-  const dateMatch = /^(\d{4})(\d{2})(\d{2})/.exec(event.dtstart)
-  if (!dateMatch) return null
-
-  return {
-    courseName,
-    moed: matchA ? 'moedA' : 'moedB',
-    date: `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`,
-  }
-}
-
-interface CourseAccumulator {
-  name: string
-  lecturers: Set<string>
-  locations: Set<string>
-  schedule: ImportedSchedule[]
-  moedA: string
-  moedB: string
-}
+const EXAM_RE = /מועד ([אב])['׳]?\s*[-–]?\s*(.+)/
 
 function hhmm(date: Date): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
-function isDuplicateSlot(schedule: readonly ImportedSchedule[], slot: ImportedSchedule): boolean {
-  return schedule.some((s) => s.day === slot.day && s.start === slot.start && s.end === slot.end)
+interface ExamEvent {
+  courseName: string
+  moed: 'moedA' | 'moedB'
+  date: string
+  start: string
+  end: string
 }
 
-function processScheduleEvent(courseMap: Map<string, CourseAccumulator>, event: IcsEvent): void {
-  // "הרצאה - אלגוריתמים 1" → everything after the first " - " is the name.
-  // The summary is already trimmed and non-empty, so the name never ends up
-  // empty: a trimmed string cannot end with " - ".
-  const separatorIdx = event.summary.indexOf(' - ')
-  const name = (separatorIdx !== -1 ? event.summary.slice(separatorIdx + 3) : event.summary).trim()
-
-  let course = courseMap.get(name)
-  if (!course) {
-    course = {
-      name,
-      lecturers: new Set(),
-      locations: new Set(),
-      schedule: [],
-      moedA: '',
-      moedB: '',
-    }
-    courseMap.set(name, course)
+function parseExamEvent(event: IcsEvent): ExamEvent | null {
+  // "בוחן" is a midterm, which has a Moed A and B of its own.
+  const match = event.summary.includes('בוחן') ? null : EXAM_RE.exec(event.summary)
+  const courseName = match?.[2]?.trim()
+  const start = parseIcsDate(event.dtstart)
+  if (!match || !courseName || !start) return null
+  // An exam without known hours is an all-day event.
+  const end = parseIcsDate(event.dtend)
+  const timed = event.dtstart.includes('T') && hhmm(start) !== '00:00'
+  return {
+    courseName,
+    moed: match[1] === 'א' ? 'moedA' : 'moedB',
+    date: formatYmd(start),
+    start: timed ? hhmm(start) : '',
+    end: timed && end && event.dtend.includes('T') ? hhmm(end) : '',
   }
+}
 
-  if (event.description) course.lecturers.add(event.description)
-  if (event.location) course.locations.add(event.location)
-
+/** "הרצאה 10 - אלגוריתמים 1" is class type, class number and course name. */
+function parseClassEvent(event: IcsEvent): Omit<CalendarCourse, 'exams'> | null {
   const start = parseIcsDate(event.dtstart)
   const end = parseIcsDate(event.dtend)
-  if (!start || !end) return
+  if (!start || !end) return null
 
-  const slot: ImportedSchedule = { day: start.getDay(), start: hhmm(start), end: hhmm(end) }
-  if (!isDuplicateSlot(course.schedule, slot)) course.schedule.push(slot)
-}
+  const separator = event.summary.indexOf(' - ')
+  const label = separator === -1 ? '' : event.summary.slice(0, separator).trim()
+  const rest = event.summary.slice(separator === -1 ? 0 : separator + 3).trim()
+  const numbered = splitCourseNumber({ number: '', name: event.summary })
+  // "234247 - אלגוריתמים 1" has the course number where the type would be.
+  const course = numbered.number ? numbered : splitCourseNumber({ number: '', name: rest })
+  const [, kind = '', number = ''] = numbered.number ? [] : (/^(.*?)\s*(\d*)$/s.exec(label) ?? [])
+  const { type, title } = parseClassType(kind)
 
-/** Second pass, once every course is known. An exam of an unknown course is dropped. */
-function applyExamDates(courseMap: Map<string, CourseAccumulator>, exams: ExamDate[]): void {
-  const courses = [...courseMap.values()]
-  for (const exam of exams) {
-    const identity = { number: '', name: exam.courseName }
-    const course =
-      courseMap.get(exam.courseName) ??
-      courses.find((c) => isSameCourse({ number: '', name: c.name }, identity))
-    if (course) course[exam.moed] = exam.date
+  return {
+    ...course,
+    isCourse: course.number !== '' || type !== 'other' || number !== '',
+    classes: [
+      {
+        day: start.getDay(),
+        start: hhmm(start),
+        end: hhmm(end),
+        type,
+        number,
+        title,
+        room: event.location.trim(),
+        lecturer: event.description.trim(),
+      },
+    ],
   }
 }
+
+const isSameClass = (a: ImportedClass, b: ImportedClass) =>
+  a.day === b.day &&
+  a.start === b.start &&
+  a.end === b.end &&
+  a.type === b.type &&
+  a.number === b.number &&
+  a.title === b.title
 
 // A Hebrew season name followed by a year ("אביב 2026", "חורף 2025-2026").
 const SEASON_YEAR_RE = /(אביב|חורף|קיץ)\s*(\d{4}(?:\s*[-–/]\s*\d{4})?)/
@@ -206,45 +218,77 @@ function findSemesterHint(texts: readonly string[]): string | null {
   return null
 }
 
-/**
- * Parses ICS text into imported courses plus a semester-name hint.
- *
- * Events with a Hebrew moed summary become exam dates (no DTEND required);
- * every other event needs SUMMARY, DTSTART and DTEND and contributes a weekly
- * schedule slot (identical day+start+end deduplicated), lecturer
- * (DESCRIPTION) and location per course name. The hint is the translated
- * "Season Year" found in the calendar name or an event summary, else null.
- */
-export function parseIcs(text: string): { courses: ImportedCourse[]; semesterHint: string | null } {
-  const { events, calendarName } = collectEvents(unfoldIcsLines(text))
+/** The day before the one an `UNTIL=20270129T000000Z` rule stops at. */
+function lastClassDay(rrule: string): string {
+  const until = parseIcsDate(/UNTIL=([\dT]+)/.exec(rrule)?.[1] ?? '')
+  if (!until) return ''
+  // Only midnight excludes its own day.
+  const midnight = until.getHours() === 0 && until.getMinutes() === 0
+  return formatYmd(
+    new Date(until.getFullYear(), until.getMonth(), until.getDate() - (midnight ? 1 : 0)),
+  )
+}
 
-  const courseMap = new Map<string, CourseAccumulator>()
-  const examDates: ExamDate[] = []
+export function parseIcs(text: string): ParsedCalendar {
+  const { events, calendarName } = collectEvents(unfoldIcsLines(text))
+  const courses: CalendarCourse[] = []
+  const exams: ExamEvent[] = []
+  const firstDays: string[] = []
+  const lastDays: string[] = []
+  const daysOff = new Set<string>()
 
   for (const event of events) {
     if (!event.summary || !event.dtstart) continue
-
     const exam = parseExamEvent(event)
     if (exam) {
-      examDates.push(exam)
+      exams.push(exam)
       continue
     }
+    const parsed = parseClassEvent(event)
+    if (!parsed) continue
 
-    if (!event.dtend) continue
-    processScheduleEvent(courseMap, event)
+    const course = courses.find((c) => c.name === parsed.name && c.number === parsed.number)
+    if (!course) courses.push({ ...parsed, exams: examDatesSchema.parse({}) })
+    else {
+      course.isCourse ||= parsed.isCourse
+      // Some exports repeat the event every week instead of using a rule.
+      course.classes.push(
+        ...parsed.classes.filter((c) => !course.classes.some((other) => isSameClass(c, other))),
+      )
+    }
+
+    const last = lastClassDay(event.rrule)
+    if (!last) continue
+    lastDays.push(last)
+    firstDays.push(formatYmd(parseIcsDate(event.dtstart)!))
+    for (const exdate of event.exdates) {
+      const day = parseIcsDate(exdate)
+      if (day) daysOff.add(formatYmd(day))
+    }
   }
 
-  applyExamDates(courseMap, examDates)
+  for (const exam of exams) {
+    let course = courses.find((c) => isSameCourse(c, { number: '', name: exam.courseName }))
+    if (!course) {
+      // A course can have an exam and no weekly classes.
+      course = {
+        ...splitCourseNumber({ number: '', name: exam.courseName }),
+        classes: [],
+        exams: examDatesSchema.parse({}),
+        isCourse: true,
+      }
+      courses.push(course)
+    }
+    course.exams[exam.moed] = exam.date
+    course.exams[`${exam.moed}Start`] = exam.start
+    course.exams[`${exam.moed}End`] = exam.end
+  }
 
-  const courses: ImportedCourse[] = [...courseMap.values()].map((c) => ({
-    name: c.name,
-    number: '',
-    lecturers: [...c.lecturers],
-    locations: [...c.locations],
-    schedule: c.schedule,
-    exams: { moedA: c.moedA, moedB: c.moedB },
-  }))
-
-  const semesterHint = findSemesterHint([calendarName, ...events.map((e) => e.summary)])
-  return { courses, semesterHint }
+  return {
+    courses,
+    semesterName: findSemesterHint([calendarName, ...events.map((e) => e.summary)]),
+    startDate: firstDays.sort()[0] ?? '',
+    endDate: lastDays.sort().at(-1) ?? '',
+    daysOff: [...daysOff].sort(),
+  }
 }

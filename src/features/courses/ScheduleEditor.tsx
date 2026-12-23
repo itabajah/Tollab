@@ -1,29 +1,15 @@
 import { useState } from 'react'
 import { CLASS_TYPES, VALIDATION_LIMITS, type ClassType, type ScheduleSlot } from '@/domain/model'
 import { createClass } from '@/domain/course'
+import { classLabel, DAY_LABELS, formatClassTime, TYPE_LABELS } from './classLabels'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { IconButton } from '@/components/ui/IconButton'
 import { CloseIcon, PlusIcon } from '@/components/ui/icons'
 
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 
-const TYPE_LABELS: Readonly<Record<ClassType, string>> = {
-  lecture: 'Lecture',
-  tutorial: 'Tutorial',
-  lab: 'Lab',
-  seminar: 'Seminar',
-  project: 'Project',
-  other: 'Other',
-}
-
-const formatTime = (slot: ScheduleSlot) => `${DAY_LABELS[slot.day]} ${slot.start}–${slot.end}`
-
 /** What the class is, then where, each in its own text direction. */
-function classDetails(slot: ScheduleSlot): string[] {
-  const type = slot.type === 'other' ? slot.title : TYPE_LABELS[slot.type]
-  return [[type, slot.number].filter(Boolean).join(' '), slot.room].filter(Boolean)
-}
+const classDetails = (slot: ScheduleSlot) => [classLabel(slot), slot.room].filter(Boolean)
 
 export function ScheduleEditor({
   slots,
@@ -66,7 +52,7 @@ export function ScheduleEditor({
               key={slot.id}
               className="inline-flex items-center gap-1 rounded-full border border-line bg-inset py-1 pr-1 pl-2.5 text-xs text-ink"
             >
-              {formatTime(slot)}
+              {formatClassTime(slot)}
               {classDetails(slot).map((text, i) => (
                 <span key={i} className="text-ink-muted">
                   · <bdi>{text}</bdi>
@@ -74,7 +60,7 @@ export function ScheduleEditor({
               ))}
               <button
                 type="button"
-                aria-label={`Remove ${formatTime(slot)}`}
+                aria-label={`Remove ${formatClassTime(slot)}`}
                 className="inline-flex size-4 items-center justify-center rounded-full text-ink-faint transition-colors hover:bg-error-bg hover:text-error-border focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
                 onClick={() => onChange(slots.filter((s) => s.id !== slot.id))}
               >

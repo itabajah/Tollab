@@ -8,6 +8,7 @@ import { createMemoryStorage, type StorageLike } from '@/services/storage/localS
 import { profileKey } from '@/services/storage/keys'
 import { createClass } from '@/domain/course'
 import { courseSchema, examDatesSchema } from '@/domain/model'
+import { applyImport } from '@/services/importers/applyImport'
 
 /**
  * Whole devices (storage + session + sync) talking to one simulated cloud, each
@@ -342,5 +343,48 @@ describe('sync between devices', () => {
     await settle()
     expect(semesters(reopened.session).sort()).toEqual(['Spring 2026', 'Winter 2026-2027'])
     expect(semesters(phone.session).sort()).toEqual(['Spring 2026', 'Winter 2026-2027'])
+  })
+
+  it('ends up with one of each class when both import the same schedule offline', async () => {
+    const { laptop, phone } = await twoSyncedDevices()
+    const lesson = { start: '10:30', end: '12:30', title: '', room: 'Taub 2', lecturer: '' }
+    const imported = {
+      name: 'Spring 2026',
+      term: '2025-201',
+      dates: null,
+      datesAreOfficial: false,
+      courses: [
+        {
+          key: '|Algo',
+          name: 'Algo',
+          number: '',
+          classes: [
+            { ...lesson, day: 0, type: 'lecture' as const, number: '10' },
+            { ...lesson, day: 2, type: 'tutorial' as const, number: '11' },
+          ],
+          exams: examDatesSchema.parse({}),
+          isCourse: true,
+          matches: [],
+        },
+      ],
+    }
+    for (const d of [laptop, phone]) {
+      d.goOffline()
+      const { activeProfileId } = d.session.profilesStore.getState()
+      d.session.updateProfile(activeProfileId, (data) => applyImport(data, imported).data)
+    }
+    await settle()
+    for (const d of [laptop, phone]) {
+      d.goOnline()
+      await settle()
+    }
+    for (const d of [laptop, phone]) {
+      const { semesters } = d.session.appStore.getState().data
+      expect(semesters).toHaveLength(1)
+      expect(semesters[0]!.courses[0]!.schedule.map((c) => c.id)).toEqual([
+        'lecture-10',
+        'tutorial-11',
+      ])
+    }
   })
 })
