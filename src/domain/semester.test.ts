@@ -6,6 +6,7 @@ import {
   generateSemesterOptions,
   seasonValue,
   semesterOrdinal,
+  semesterPhase,
   sortSemesters,
 } from './semester'
 
@@ -108,6 +109,28 @@ describe('buildSemesterRange', () => {
     expect(semesterOrdinal({ season: 'Summer', year: 2025 })).toBeLessThan(
       semesterOrdinal({ season: 'Winter', year: 2025 }),
     )
+  })
+})
+
+describe('semesterPhase', () => {
+  const day = (ymd: string) => new Date(`${ymd}T12:00:00`)
+
+  it.each([
+    ['Winter 2026-2027', '2026-09-01', 'before'],
+    ['Winter 2026-2027', '2026-12-23', 'running'],
+    ['חורף 2026-2027', '2027-01-20', 'running'],
+    ['Winter 2026-2027', '2027-04-10', 'over'],
+    ['Spring 2026', '2026-02-01', 'before'],
+    ['Spring 2026', '2026-05-01', 'running'],
+    ['Spring 2026', '2026-12-23', 'over'],
+    ['Summer 2026', '2026-10-20', 'running'],
+    ['Summer 2026', '2026-11-01', 'over'],
+  ])('%s on %s is %s', (name, ymd, phase) => {
+    expect(semesterPhase(name, day(ymd))).toBe(phase)
+  })
+
+  it('counts a semester as running when its name gives no dates', () => {
+    expect(semesterPhase('Exchange', day('2026-12-23'))).toBe('running')
   })
 })
 

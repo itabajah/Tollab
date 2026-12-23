@@ -690,6 +690,26 @@ describe('buildRadar — the exam period (issue #144)', () => {
   })
 })
 
+describe('buildRadar — a semester that is not running', () => {
+  const at = (ymd: string) => new Date(`${ymd}T11:00:00`)
+  const daily = [0, 1, 2, 3, 4].map((day) => ({ day, start: '10:30', end: '12:30' }))
+  const talksAboutClasses = (snap: RadarSnapshot) =>
+    [...kinds(snap.live), ...kinds(snap.calm)].filter((k) => /class|done_today/.test(k))
+
+  it('announces no classes of Spring 2026 in December or in January', () => {
+    const semester = withSlot({ schedule: daily })
+    expect(talksAboutClasses(build(semester, at('2026-12-23')))).toEqual([])
+    expect(talksAboutClasses(build(semester, at('2026-01-12')))).toEqual([])
+    expect(live(build(semester, at('2026-04-15')), 'class_now')).toBeDefined()
+  })
+
+  it('still asks for class times before the semester, but not after it', () => {
+    const semester = withSlot({ schedule: [] })
+    expect(live(build(semester, at('2026-02-12')), 'no_schedule')).toBeDefined()
+    expect(live(build(semester, at('2026-12-23')), 'no_schedule')).toBeUndefined()
+  })
+})
+
 describe('buildRadar — recordings', () => {
   it('flags a small backlog and upgrades 10+ to recordings_big', () => {
     const small = live(

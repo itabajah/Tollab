@@ -83,3 +83,35 @@ export function buildSemesterRange(start: SemesterRef, end: SemesterRef): Semest
   }
   return out
 }
+
+/** [from, to] as month and day; winter ends in the year after it starts. */
+const SEASON_BOUNDS: Record<Season, [from: [number, number], to: [number, number]]> = {
+  Winter: [
+    [10, 1],
+    [3, 31],
+  ],
+  Spring: [
+    [3, 1],
+    [8, 31],
+  ],
+  Summer: [
+    [7, 15],
+    [10, 31],
+  ],
+}
+
+/**
+ * Whether a semester can be holding classes, judging by its name. The bounds are
+ * wide, because the Technion moves its dates, so they only rule out a semester
+ * that is clearly over or not close yet. A name without a season and a year
+ * says nothing, and counts as running.
+ */
+export function semesterPhase(name: string, now: Date): 'before' | 'running' | 'over' {
+  const season = seasonOf(name)
+  const year = extractYear(name)
+  if (season === null || year === 0) return 'running'
+  const [from, to] = SEASON_BOUNDS[season]
+  if (now < new Date(year, from[0] - 1, from[1])) return 'before'
+  const endYear = season === 'Winter' ? year + 1 : year
+  return now < new Date(endYear, to[0] - 1, to[1] + 1) ? 'running' : 'over'
+}
