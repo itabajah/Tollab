@@ -242,10 +242,16 @@ function EventChip({ event, narrow }: { event: WeekEvent; narrow: boolean }) {
     isExam ? 'bg-course-hero text-white' : 'bg-inset text-ink',
     done && 'text-ink-muted line-through',
   )
-  const text = (
-    <span className="line-clamp-2 min-w-0 break-words">
-      {isExam ? (event.midtermId ? 'Midterm: ' : 'Exam: ') : null}
-      <bdi>{isExam ? event.courseName : event.title}</bdi>
+  const textClass = 'line-clamp-2 min-w-0 flex-1 break-words'
+  const text = isExam ? (
+    <span className={textClass}>
+      {event.midtermId ? 'Midterm: ' : 'Exam: '}
+      <bdi>{event.courseName}</bdi>
+    </span>
+  ) : (
+    // A Hebrew title starts on the right, like the class names below it.
+    <span dir="auto" className={cn(textClass, 'text-start')}>
+      {event.title}
     </span>
   )
   const title = isExam ? event.title : `${isolate(event.title)}\n${isolate(event.courseName)}`
