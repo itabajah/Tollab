@@ -233,6 +233,14 @@ export const SemesterIcon = (props: LineIconProps) => (
   </LineIcon>
 )
 
+export const ExamsIcon = (props: LineIconProps) => (
+  <LineIcon {...props}>
+    <path d="M8 6h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h7" />
+    <circle cx="6" cy="6" r="2" />
+    <circle cx="18" cy="18" r="2" />
+  </LineIcon>
+)
+
 export const CoursesIcon = (props: LineIconProps) => (
   <LineIcon {...props}>
     <path d="M5 4.5h11a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3z" />

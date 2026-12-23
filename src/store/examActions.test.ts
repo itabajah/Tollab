@@ -5,6 +5,7 @@ import {
   hideExamNode,
   removeCustomExam,
   restoreExamNode,
+  restoreExamNodes,
   updateCustomExam,
 } from './examActions'
 
@@ -72,5 +73,10 @@ describe('examActions (pure semester helpers)', () => {
     semester = hideExamNode(semester, 'course2:B')
     const next = restoreExamNode(semester, 'course1:A')
     expect(next.hiddenExamIds).toEqual(['course2:B'])
+  })
+
+  it('restoreExamNodes puts back several, and leaves the others hidden', () => {
+    const semester = ['a', 'b', 'c'].reduce(hideExamNode, baseSemester())
+    expect(restoreExamNodes(semester, ['a', 'c']).hiddenExamIds).toEqual(['b'])
   })
 })

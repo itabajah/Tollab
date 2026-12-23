@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CustomExamDialog } from './CustomExamDialog'
 import { Providers } from '@/features/app/Providers'
@@ -83,17 +83,18 @@ describe('CustomExamDialog', () => {
     expect(examsOf(session)[0]!.name).toBe('New Name')
   })
 
-  it('deletes an existing custom exam after confirmation and clears its hidden id', async () => {
+  it('deletes an existing custom exam, clears its hidden id, and undoes both', async () => {
     const user = userEvent.setup()
     const { session, onOpenChange } = setup(existingExam, seedExam(['x1']))
 
     await user.click(screen.getByRole('button', { name: 'Delete' })) // the dialog's Delete
-    const confirmDialog = screen.getByRole('dialog', { name: 'Delete Exam' })
-    await user.click(within(confirmDialog).getByRole('button', { name: 'Delete' }))
 
     expect(examsOf(session)).toHaveLength(0)
     // removeCustomExam also restores any hidden id that referenced it.
     expect(session.appStore.getState().data.semesters[0]!.hiddenExamIds).not.toContain('x1')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+    // The dialog stays open in this test and would swallow the click.
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', hidden: true }))
+    expect(examsOf(session)).toHaveLength(1)
   })
 })

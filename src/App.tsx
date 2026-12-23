@@ -4,6 +4,7 @@ import { useRoute } from '@/hooks/useRoute'
 import { AppShell } from '@/features/layout/AppShell'
 import { CoursePage } from '@/features/course/CoursePage'
 import { CoursesPage } from '@/features/courses/CoursesPage'
+import { ExamsPage } from '@/features/exams/ExamsPage'
 import { FirstVisit } from '@/features/first-visit/FirstVisit'
 import { SemesterPage } from '@/features/semester/SemesterPage'
 import { TodayPage } from '@/features/today/TodayPage'
@@ -18,6 +19,8 @@ function Screen(): ReactNode {
       return <WeekPage />
     case 'semester':
       return <SemesterPage />
+    case 'exams':
+      return <ExamsPage />
     case 'courses':
       return <CoursesPage />
     case 'course':

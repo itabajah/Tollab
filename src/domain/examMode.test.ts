@@ -4,8 +4,11 @@ import {
   collectExams,
   getExamWindow,
   hideExam,
+  isExamSeason,
+  roadmapStops,
   restoreExam,
   validateCustomExam,
+  type AnnotatedExamNode,
   type ExamNode,
 } from './examMode'
 
@@ -395,5 +398,67 @@ describe('hideExam / restoreExam', () => {
   it('is a no-op when restoring an id that is not hidden', () => {
     expect(restoreExam(['a'], 'x')).toEqual(['a'])
     expect(restoreExam([], 'x')).toEqual([])
+  })
+})
+
+describe('roadmapStops', () => {
+  const at = (id: string, date: string, start = '', end = '') =>
+    ({ id, date, start, end, daysUntil: 1 }) as AnnotatedExamNode
+  const road = (dates: string[], columns: number) =>
+    roadmapStops(
+      dates.map((date) => at(date, date)),
+      columns,
+    ).map(({ row, column, next }) => [row, column, next?.direction ?? null, next?.days ?? null])
+
+  it('winds: one row forward, the next one back', () => {
+    const dates = ['2027-02-01', '2027-02-03', '2027-02-10', '2027-02-11', '2027-03-01']
+    expect(road(dates, 2)).toEqual([
+      [1, 1, 'forward', 2],
+      [1, 2, 'down', 7],
+      [2, 2, 'back', 1],
+      [2, 1, 'down', 18],
+      [3, 1, null, null],
+    ])
+  })
+
+  it('runs straight down in one column', () => {
+    expect(road(['2027-02-01', '2027-02-03'], 1)).toEqual([
+      [1, 1, 'down', 2],
+      [2, 1, null, null],
+    ])
+    expect(road([], 1)).toEqual([])
+  })
+
+  it('makes one stop of exams on the same day, and sees when their hours overlap', () => {
+    const day = '2027-02-01'
+    const stops = (...exams: AnnotatedExamNode[]) => roadmapStops(exams, 3)
+    expect(stops(at('a', day), at('b', day))).toMatchObject([
+      { clash: false, next: null, exams: [{ id: 'a' }, { id: 'b' }] },
+    ])
+    expect(stops(at('a', day, '09:00', '12:00'), at('b', day, '11:00', '14:00'))[0]!.clash).toBe(
+      true,
+    )
+    expect(stops(at('a', day, '09:00', '12:00'), at('b', day, '12:00', '14:00'))[0]!.clash).toBe(
+      false,
+    )
+  })
+})
+
+describe('isExamSeason', () => {
+  const semester = semesterSchema.parse({
+    id: 's',
+    name: 'S',
+    courses: [makeCourse('c1', 'Calculus', '2027-02-07', '2027-03-07')],
+  })
+  it.each([
+    ['2027-01-23', false],
+    ['2027-01-24', true],
+    ['2027-03-07', true],
+    ['2027-03-08', false],
+  ])('on %s: %s', (day, expected) => {
+    expect(isExamSeason(semester, new Date(`${day}T10:00`))).toBe(expected)
+  })
+  it('needs exams', () => {
+    expect(isExamSeason({ ...semester, courses: [] }, new Date())).toBe(false)
   })
 })

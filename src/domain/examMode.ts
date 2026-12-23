@@ -1,12 +1,12 @@
 import { examNodeId, midtermNodeId, type Moed } from '@/domain/ids'
 import { VALIDATION_LIMITS, type Semester } from '@/domain/model'
-import { daysBetween, daysUntil as ymdDaysUntil, parseYmd } from '@/lib/dates'
+import { daysBetween, daysUntil as ymdDaysUntil, formatYmd, parseYmd } from '@/lib/dates'
 
 // ---------------------------------------------------------------------------
 // Exam collection & sort
 // ---------------------------------------------------------------------------
 
-export type MoedFilter = 'all' | 'A' | 'B'
+export type MoedFilter = 'all' | 'A' | 'B' | 'midterm'
 
 export interface ExamNode {
   /** From `examNodeId` or `midtermNodeId`; a custom exam has its own id. */
@@ -52,7 +52,7 @@ function compareExamNodes(a: ExamNode, b: ExamNode): number {
 /**
  * Collects all exam nodes for a semester (course Moed A/B, midterms, custom exams),
  * skipping empty/invalid dates, excluding `semester.hiddenExamIds` (unless
- * `includeHidden`), optionally filtering by moed (the others only match
+ * `includeHidden`), optionally filtering (a custom exam only matches
  * 'all'), and sorting ascending by date with legacy tie-breaks.
  */
 export function collectExams(semester: Semester, opts: CollectExamsOptions = {}): ExamNode[] {
@@ -125,17 +125,19 @@ export function collectExams(semester: Semester, opts: CollectExamsOptions = {})
   nodes.sort(compareExamNodes)
 
   if (moedFilter === 'all') return nodes
-  return nodes.filter((node) => node.moed === moedFilter)
+  return nodes.filter((node) =>
+    moedFilter === 'midterm' ? node.kind === 'midterm' : node.moed === moedFilter,
+  )
 }
 
 // ---------------------------------------------------------------------------
 // View-mode decision
 // ---------------------------------------------------------------------------
 
-/** Course exams further apart than this belong to different exam periods. */
-/** Hand-added exams this close before the period belong to it. */
+/** Hand-added exams this close to the period belong to it. */
 const LEAD_DAYS = 14
 
+/** Course exams further apart than this belong to different exam periods. */
 const PERIOD_GAP_DAYS = 35
 
 /**
@@ -183,6 +185,14 @@ export function getExamWindow(nodes: readonly ExamNode[]): { first: string; last
   return window
 }
 
+/** From two weeks before the exam period until its last exam, the exams come first. */
+export function isExamSeason(semester: Semester, today: Date): boolean {
+  const window = getExamWindow(collectExams(semester))
+  if (!window) return false
+  const ymd = formatYmd(today)
+  return daysApart(ymd, window.first) <= LEAD_DAYS && ymd <= window.last
+}
+
 /** Calendar days from one ymd to a later one. */
 function daysApart(from: string, to: string): number {
   const [a, b] = [parseYmd(from), parseYmd(to)]
@@ -217,6 +227,70 @@ export function annotateExamStates(nodes: readonly ExamNode[], today: Date): Ann
     const isNext = !nextAssigned && state !== 'passed'
     if (isNext) nextAssigned = true
     return { ...node, state, isNext, daysUntil: days }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Roadmap
+// ---------------------------------------------------------------------------
+
+/** One day on the roadmap. */
+export interface RoadmapStop {
+  date: string
+  /** More than one when exams share the day. */
+  exams: AnnotatedExamNode[]
+  /** Two of them have hours that overlap. */
+  clash: boolean
+  daysUntil: number
+  /** Counted from 1. */
+  row: number
+  column: number
+  /** The way to the next stop; null for the last one. */
+  next: { days: number; direction: 'forward' | 'back' | 'down' } | null
+}
+
+/** Exam days this close together leave little time to study. */
+export const TIGHT_GAP_DAYS = 2
+
+const clashes = (exams: readonly ExamNode[]) =>
+  exams.some((a, i) =>
+    exams
+      .slice(i + 1)
+      .some((b) => a.start && a.end && b.start && b.end && a.start < b.end && b.start < a.end),
+  )
+
+/**
+ * Lays the exam days out as one winding road: the first row runs forward, the
+ * second back, and so on, so every stop is next to the one after it. The stops
+ * themselves stay in order of date.
+ */
+export function roadmapStops(nodes: readonly AnnotatedExamNode[], columns: number): RoadmapStop[] {
+  const days: AnnotatedExamNode[][] = []
+  for (const node of nodes) {
+    const last = days.at(-1)
+    if (last?.[0]?.date === node.date) last.push(node)
+    else days.push([node])
+  }
+  return days.map((exams, i) => {
+    const { date, daysUntil } = exams[0]!
+    const row = Math.floor(i / columns)
+    const place = i % columns
+    const back = row % 2 === 1
+    const after = days[i + 1]?.[0]
+    return {
+      date,
+      exams,
+      clash: clashes(exams),
+      daysUntil,
+      row: row + 1,
+      column: back ? columns - place : place + 1,
+      next: after
+        ? {
+            days: daysApart(date, after.date),
+            direction: place === columns - 1 ? 'down' : back ? 'back' : 'forward',
+          }
+        : null,
+    }
   })
 }
 

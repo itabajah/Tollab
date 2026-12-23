@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { CustomExam } from '@/domain/model'
 import { validateCustomExam, type CustomExamErrors } from '@/domain/examMode'
-import { hueFromColor } from '@/domain/colors'
+import { courseColorFromHue, hueFromColor } from '@/domain/colors'
+import { courseColors } from '@/lib/courseColor'
 import { useToast } from '@/components/ui/Toast'
-import { useConfirm } from '@/components/ui/ConfirmProvider'
+import { useUndoable } from '@/hooks/useUndoable'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { Field, Input } from '@/components/ui/Field'
@@ -24,7 +25,7 @@ export function CustomExamDialog({
 }) {
   const { addCustomExam, updateCustomExam, removeCustomExam } = useExamActions()
   const toast = useToast()
-  const confirm = useConfirm()
+  const undoable = useUndoable()
 
   const [name, setName] = useState('')
   const [label, setLabel] = useState('')
@@ -62,34 +63,30 @@ export function CustomExamDialog({
     onOpenChange(false)
   }
 
-  const onDelete = async () => {
+  const onDelete = () => {
     if (!exam) return
-    const ok = await confirm({
-      title: 'Delete Exam',
-      message: `Delete "${exam.name}"?`,
-      confirmLabel: 'Delete',
-      dangerous: true,
-    })
-    if (!ok) return
-    removeCustomExam(semesterId, exam.id)
-    toast.success('Exam deleted')
+    undoable(`Deleted ${exam.name}`, () => removeCustomExam(semesterId, exam.id))
     onOpenChange(false)
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={exam ? 'Edit Custom Exam' : 'Add Custom Exam'}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange} title={exam ? 'Edit exam' : 'Add an exam'}>
       <div className="flex flex-col gap-4">
         <Field label="Name" error={errors.name ?? null}>
           {(id) => (
-            <Input id={id} value={name} autoFocus onChange={(e) => setName(e.target.value)} />
+            <Input
+              id={id}
+              dir="auto"
+              value={name}
+              autoFocus
+              onChange={(e) => setName(e.target.value)}
+            />
           )}
         </Field>
-        <Field label="Label" hint="Optional (e.g. Quiz, Midterm)" error={errors.label ?? null}>
-          {(id) => <Input id={id} value={label} onChange={(e) => setLabel(e.target.value)} />}
+        <Field label="Label" hint="Optional, such as Quiz" error={errors.label ?? null}>
+          {(id) => (
+            <Input id={id} dir="auto" value={label} onChange={(e) => setLabel(e.target.value)} />
+          )}
         </Field>
         <Field label="Date" error={errors.date ?? null}>
           {(id) => (
@@ -110,8 +107,8 @@ export function CustomExamDialog({
               />
               <span
                 aria-hidden="true"
-                className="h-6 w-6 shrink-0 rounded-xs border border-line"
-                style={{ backgroundColor: `hsl(${hue}, 45%, 50%)` }}
+                {...courseColors(courseColorFromHue(hue))}
+                className="course-colors size-6 shrink-0 rounded-full bg-course"
               />
             </div>
           )}
@@ -119,7 +116,7 @@ export function CustomExamDialog({
 
         <DialogActions>
           {exam ? (
-            <Button variant="danger" className="mr-auto" onClick={() => void onDelete()}>
+            <Button variant="danger" className="me-auto" onClick={onDelete}>
               Delete
             </Button>
           ) : null}

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
 import { renderApp, winter } from '../tests/renderApp'
 
 describe('App', () => {
@@ -32,13 +32,14 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: 'Open a file' })).toBeInTheDocument()
   })
 
-  it('moves between the four places', async () => {
+  it('moves between the places', async () => {
     const { open } = renderApp()
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
     for (const [address, title] of [
       ['#/week', 'Week 9'],
       ['#/semester', 'Semester'],
+      ['#/exams', 'Exams'],
       ['#/courses', 'Courses'],
     ] as const) {
       await open(address)
@@ -48,6 +49,31 @@ describe('App', () => {
       'aria-current',
       'page',
     )
+  })
+
+  it('gives the exams a place of their own in a wide window, and a switch on a phone', async () => {
+    renderApp({ wide: true })
+    const nav = () => within(screen.getByRole('navigation', { name: 'Main' }))
+    expect(nav().getByRole('link', { name: 'Exams' })).toHaveAttribute('href', '#/exams')
+    expect(nav().getByRole('link', { name: 'Semester' })).toBeInTheDocument()
+    cleanup()
+
+    const { user, open } = renderApp({ address: '#/semester' })
+    expect(nav().queryByRole('link', { name: 'Exams' })).not.toBeInTheDocument()
+    const views = within(screen.getByRole('navigation', { name: 'Semester views' }))
+    await user.click(views.getByRole('link', { name: 'Exam roadmap' }))
+    await open('#/exams')
+    expect(nav().getByRole('link', { name: 'Exams' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('leads a phone to the exams from two weeks before the first', () => {
+    renderApp({ now: '2027-01-24T10:00' })
+    const nav = () => within(screen.getByRole('navigation', { name: 'Main' }))
+    expect(nav().getByRole('link', { name: 'Exams' })).toBeInTheDocument()
+    expect(nav().queryByRole('link', { name: 'Semester' })).not.toBeInTheDocument()
+    cleanup()
+    renderApp({ now: '2027-01-23T10:00' })
+    expect(nav().getByRole('link', { name: 'Semester' })).toBeInTheDocument()
   })
 
   it('lists the courses beside the page in a wide window', () => {

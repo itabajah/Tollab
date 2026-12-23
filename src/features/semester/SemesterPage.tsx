@@ -7,10 +7,9 @@ import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { SemesterMenu } from '@/features/semesters/SemesterMenu'
 import { Button } from '@/components/ui/Button'
 import { EmptyNote, TextButton } from '@/components/ui/Section'
-import { StudyPlanSection } from '@/features/study/StudyPlanSection'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
 import { CalendarExportDialog } from './CalendarExportDialog'
-import { ExamPlan } from './ExamPlan'
+import { SemesterViews } from '@/features/layout/SemesterViews'
 import { SemesterMap } from './SemesterMap'
 
 export function SemesterPage() {
@@ -27,6 +26,7 @@ export function SemesterPage() {
       <PageHeader title="Semester">
         <SemesterMenu className="-me-3 font-medium" />
       </PageHeader>
+      {wide ? null : <SemesterViews />}
       {semester.startDate && semester.endDate ? null : (
         <p className="mt-2 text-[15px] text-ink-muted">
           Tollab doesn't know when classes start and end.{' '}
@@ -44,8 +44,6 @@ export function SemesterPage() {
           <SemesterMap semester={semester} weeks={weeks} sideways={wide} />
         )}
       </div>
-      <ExamPlan semester={semester} now={now} />
-      <StudyPlanSection key={semester.id} semester={semester} now={now} />
       <Button className="mt-8" onClick={() => setExporting(true)}>
         Export to calendar
       </Button>

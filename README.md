@@ -30,7 +30,8 @@ Technion coursework is scattered across Cheesefork, the SAP catalog, Panopto, an
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 📅 **Week**                     | The week by the hour, with rooms, a live "now" line, and homework and exams above their day. Lectures are filled, tutorials outlined. Days off and overnight classes are handled.                                                                                                      |
 | ✅ **Homework**                 | Type "גיליון 9 חדו"א יום ראשון 23:59" on any screen and Tollab finds the course, the day and the time. Notes, links, six sort orders, and undo instead of confirmation dialogs.                                                                                                        |
-| 🗺️ **Semester map**             | Every week and course on one page: homework done, open or late, then Moed A and B. Below it the exam plan, with the days between exams, your own exams, and the ones you leave out.                                                                                                    |
+| 🗺️ **Semester map**             | Every week and course on one page: homework done, open or late, then midterms and Moed A and B.                                                                                                                                                                                        |
+| 🎓 **Exam roadmap**             | All exams as one winding road: days between them, countdowns, what is behind you, a Moed filter, your own exams and the ones you leave out. Each stop shows the hours studied and recordings left. Two weeks before the exam period it takes over the Semester tab on phones.          |
 | ☀️ **Today**                    | Opens first, in the color of the class you are in: room, time left, the rest of the day, and all open homework. In the exam period it turns to the next exam. With a playful quip.                                                                                                     |
 | 🎥 **Recordings**               | Per-course tabs with inline YouTube/Panopto previews, natural-order sorting, and bulk import from a playlist or Panopto folder.                                                                                                                                                        |
 | 📥 **One-click import**         | Open a Cheesefork calendar file or paste its link (one semester or a range). Courses are looked up in the public Technion catalog of the same semester, and a preview shows every change before it is saved.                                                                           |
@@ -61,9 +62,9 @@ services/    Framework-free side effects. storage (v3 codec + export/import),
 store/       Zustand stores + a session controller (persistence, profiles)
              and the sync host/controller wiring.
       ▲
-features/    React feature slices: the screens (today, week, semester, courses,
-             course, first-visit) and what they share (homework, recordings,
-             exam-mode, grades, study, semesters, settings, sync, layout, app).
+features/    React feature slices: the screens (today, week, semester, exams,
+             courses, course, first-visit) and what they share (homework, recordings,
+             grades, study, semesters, settings, sync, layout, app).
 components/   The UI kit (Button, Dialog, Toast, Confirm/Prompt, Field, icons…).
 hooks/ lib/   Cross-cutting hooks and pure helpers (dates, video embeds, URL safety).
 ```
