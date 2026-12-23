@@ -19,6 +19,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useNow } from '@/hooks/useNow'
 import { useSemester } from '@/hooks/useSemester'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
+import { GradesSection } from '@/features/grades/GradesSection'
 import { HomeworkRow } from '@/features/homework/HomeworkRow'
 import { WeekGrid } from '@/features/week/WeekGrid'
 import { Button } from '@/components/ui/Button'
@@ -101,6 +102,7 @@ export function TodayPage() {
               </Section>
             ) : null}
             <ToWatch courses={semester.courses} />
+            <GradesSection onlyWhenUsed />
           </div>
         </div>
       )}

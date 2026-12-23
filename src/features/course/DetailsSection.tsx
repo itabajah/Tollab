@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { VALIDATION_LIMITS as MAX, type Course } from '@/domain/model'
+import { VALIDATION_LIMITS as MAX, type Course, type GradeType } from '@/domain/model'
 import { courseColorFromHue, hueFromColor } from '@/domain/colors'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useUndoable } from '@/hooks/useUndoable'
 import { navigate } from '@/hooks/useRoute'
 import { Button } from '@/components/ui/Button'
 import { FactRow } from '@/components/ui/FactRow'
-import { Field, Input, TextArea } from '@/components/ui/Field'
+import { Field, Input, Select, TextArea } from '@/components/ui/Field'
 import { Rows, Section } from '@/components/ui/Section'
 
 type DetailKey =
@@ -61,16 +61,22 @@ const DETAILS: readonly Detail[] = [
   { key: 'syllabus', label: 'Syllabus', empty: 'Add syllabus', max: MAX.NOTES_MAX, long: true },
 ]
 
+const GRADE_TYPES: ReadonlyArray<{ value: GradeType; label: string }> = [
+  { value: 'numeric', label: 'Yes' },
+  { value: 'passFail', label: 'No, pass or fail' },
+  { value: 'excluded', label: 'No, leave it out' },
+]
+
 export function DetailsSection({ course }: { course: Course }) {
   const { removeCourse } = useAppActions()
   const colorTheme = useAppState((s) => s.data.settings.colorTheme)
   const undoable = useUndoable()
-  const [editing, setEditing] = useState<DetailKey | null>(null)
+  const [editing, setEditing] = useState<DetailKey | 'gradeType' | null>(null)
 
   return (
     <Section title="Details">
       <Rows>
-        {DETAILS.map((detail) => (
+        {DETAILS.flatMap((detail) => [
           <li key={detail.key}>
             {editing === detail.key ? (
               <DetailForm course={course} detail={detail} onClose={() => setEditing(null)} />
@@ -83,8 +89,22 @@ export function DetailsSection({ course }: { course: Course }) {
                 onOpen={() => setEditing(detail.key)}
               />
             )}
-          </li>
-        ))}
+          </li>,
+          detail.key === 'grade' ? (
+            <li key="gradeType">
+              {editing === 'gradeType' ? (
+                <GradeTypeForm course={course} onClose={() => setEditing(null)} />
+              ) : (
+                <FactRow
+                  label="In the average"
+                  value={GRADE_TYPES.find((t) => t.value === course.gradeType)!.label}
+                  open={false}
+                  onOpen={() => setEditing('gradeType')}
+                />
+              )}
+            </li>
+          ) : null,
+        ])}
         {colorTheme === 'mono' ? null : (
           <li className="py-3">
             <ColorSlider key={course.id} course={course} />
@@ -102,6 +122,51 @@ export function DetailsSection({ course }: { course: Course }) {
         Delete course
       </Button>
     </Section>
+  )
+}
+
+function GradeTypeForm({ course, onClose }: { course: Course; onClose: () => void }) {
+  const { updateCourse } = useAppActions()
+  const [value, setValue] = useState(course.gradeType)
+  return (
+    <form
+      className="flex flex-col gap-3 py-3"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose()
+      }}
+      onSubmit={(e) => {
+        e.preventDefault()
+        updateCourse(course.id, (draft) => {
+          draft.gradeType = value
+        })
+        onClose()
+      }}
+    >
+      <Field label="In the average">
+        {(id) => (
+          <Select
+            id={id}
+            autoFocus
+            value={value}
+            onChange={(e) => setValue(e.target.value as GradeType)}
+          >
+            {GRADE_TYPES.map((type) => (
+              <option key={type.value} value={type.value}>
+                {type.label}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" variant="primary">
+          Save
+        </Button>
+        <Button variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   )
 }
 

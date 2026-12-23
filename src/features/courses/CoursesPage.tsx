@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { EmptyNote } from '@/components/ui/Section'
 import { ChevronDownIcon, ChevronUpIcon, GearIcon } from '@/components/ui/icons'
+import { GradesSection } from '@/features/grades/GradesSection'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
 
 export function CoursesPage() {
@@ -77,6 +78,11 @@ export function CoursesPage() {
       >
         Add a course
       </button>
+      {courses.length > 0 ? (
+        <div className="mt-8 max-w-xl">
+          <GradesSection />
+        </div>
+      ) : null}
     </Page>
   )
 }
