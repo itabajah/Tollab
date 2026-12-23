@@ -24,6 +24,7 @@ import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { GradesSection } from '@/features/grades/GradesSection'
 import { HomeworkRow } from '@/features/homework/HomeworkRow'
 import { StudyToday } from '@/features/study/StudyToday'
+import { ThemeButton } from '@/features/layout/ThemeButton'
 import { WeekGrid } from '@/features/week/WeekGrid'
 import { Button } from '@/components/ui/Button'
 import { AddRow, EmptyNote, Rows, Section, TextButton } from '@/components/ui/Section'
@@ -54,14 +55,17 @@ export function TodayPage() {
         {date}
         {week ? `, week ${week.number}` : ''}
       </h1>
-      <button
-        type="button"
-        aria-label="Settings"
-        onClick={() => openSettings()}
-        className="-my-2 -me-3 flex size-11 items-center justify-center rounded-control hover:bg-white/15"
-      >
-        <GearIcon width={22} height={22} />
-      </button>
+      <div className="-my-2 -me-3 flex">
+        <ThemeButton className="hover:bg-white/15" />
+        <button
+          type="button"
+          aria-label="Settings"
+          onClick={() => openSettings()}
+          className="flex size-11 items-center justify-center rounded-control hover:bg-white/15"
+        >
+          <GearIcon width={22} height={22} />
+        </button>
+      </div>
     </div>
   )
 

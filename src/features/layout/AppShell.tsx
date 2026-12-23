@@ -17,6 +17,7 @@ import {
   WeekIcon,
 } from '@/components/ui/icons'
 import { cn } from '@/lib/cn'
+import { ThemeButton } from './ThemeButton'
 import { courseColors } from '@/lib/courseColor'
 import { courseHref, routeHref, type Place } from '@/lib/route'
 
@@ -193,11 +194,18 @@ function Sidebar() {
       ) : null}
       <div className="mt-auto flex flex-col gap-0.5 pt-4">
         <SemesterMenu className="justify-between hover:bg-line/70" />
-        <button type="button" onClick={() => openSettings()} className={sideLink}>
-          <GearIcon />
-          <span className="flex-1 text-start">Settings</span>
-          <CloudHeaderStatus />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => openSettings()}
+            className={cn(sideLink, 'min-w-0 flex-1')}
+          >
+            <GearIcon />
+            <span className="flex-1 text-start">Settings</span>
+            <CloudHeaderStatus />
+          </button>
+          <ThemeButton className="text-ink hover:bg-line/70" />
+        </div>
       </div>
     </aside>
   )
