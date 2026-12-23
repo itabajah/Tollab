@@ -55,7 +55,7 @@ export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean
           <span className="text-end font-medium text-ink">
             {average === null
               ? 'No grades yet'
-              : `${round(average)} over ${pointsText(countedPoints)}`}
+              : `${round(average)}, from ${pointsText(countedPoints)}`}
           </span>
         </li>
         <li>
@@ -79,7 +79,7 @@ export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean
               label="Earlier semesters"
               value={
                 goal.priorPoints > 0
-                  ? `${goal.priorAverage} over ${pointsText(goal.priorPoints)}`
+                  ? `${goal.priorAverage}, from ${pointsText(goal.priorPoints)}`
                   : ''
               }
               empty="Add average"

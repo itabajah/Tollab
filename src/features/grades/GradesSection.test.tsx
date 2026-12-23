@@ -12,7 +12,7 @@ const semester = winter({
 describe('GradesSection', () => {
   it('says what is needed for the target', async () => {
     const { user, session } = renderApp({ address: '#/courses', semester })
-    expect(grades().getByText('80 over 5 points')).toBeInTheDocument()
+    expect(grades().getByText('80, from 5 points')).toBeInTheDocument()
     await user.click(grades().getByRole('button', { name: /Set a target/ }))
     await user.type(grades().getByLabelText('Target average'), '185{Enter}')
     expect(grades().getByRole('alert')).toHaveTextContent('from 0 to 100')
@@ -29,7 +29,7 @@ describe('GradesSection', () => {
     await user.click(grades().getByRole('button', { name: 'Save' }))
     expect(grades().getByRole('alert')).toHaveTextContent('how many points')
     await user.type(grades().getByLabelText('Points'), '15{Enter}')
-    expect(grades().getByText('87.5 over 20 points')).toBeInTheDocument()
+    expect(grades().getByText('87.5, from 20 points')).toBeInTheDocument()
   })
 
   it('leaves out a course that is not in the average', async () => {
