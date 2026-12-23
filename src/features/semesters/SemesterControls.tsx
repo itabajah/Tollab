@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useNow } from '@/hooks/useNow'
-import { sortSemesters, generateSemesterOptions } from '@/domain/semester'
+import { sortSemesters, generateSemesterOptions, currentSemesterOption } from '@/domain/semester'
 import { VALIDATION_LIMITS } from '@/domain/model'
 import { Select, Field, Input } from '@/components/ui/Field'
 import { IconButton } from '@/components/ui/IconButton'
@@ -23,7 +23,7 @@ export function AddSemesterDialog({
   const toast = useToast()
   const now = useNow()
   const options = useMemo(() => generateSemesterOptions(now), [now])
-  const [choice, setChoice] = useState(options[0] ?? 'custom')
+  const [choice, setChoice] = useState(() => currentSemesterOption(now) ?? options[0] ?? 'custom')
   const [customName, setCustomName] = useState('')
   const [error, setError] = useState<string | null>(null)
 

@@ -115,3 +115,12 @@ export function semesterPhase(name: string, now: Date): 'before' | 'running' | '
   const endYear = season === 'Winter' ? year + 1 : year
   return now < new Date(endYear, to[0] - 1, to[1] + 1) ? 'running' : 'over'
 }
+
+/** The generated choice a new semester most likely is: the one that began last. */
+export function currentSemesterOption(now: Date): string | undefined {
+  return sortSemesters(
+    generateSemesterOptions(now)
+      .filter((name) => semesterPhase(name, now) === 'running')
+      .map((name) => ({ name })),
+  )[0]?.name
+}

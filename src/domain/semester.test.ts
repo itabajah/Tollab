@@ -3,6 +3,7 @@ import {
   compareSemesters,
   createSemester,
   extractYear,
+  currentSemesterOption,
   generateSemesterOptions,
   seasonValue,
   semesterOrdinal,
@@ -51,6 +52,19 @@ describe('generateSemesterOptions', () => {
     expect(options).toContain('Spring 2027')
     expect(options).toContain('Summer 2025')
     expect(options[0]).toBe('Winter 2025-2026')
+  })
+})
+
+describe('currentSemesterOption', () => {
+  it.each([
+    ['2026-01-15', 'Winter 2025-2026'],
+    ['2026-03-15', 'Spring 2026'],
+    ['2026-06-15', 'Spring 2026'],
+    ['2026-08-15', 'Summer 2026'],
+    ['2026-10-25', 'Winter 2026-2027'],
+    ['2026-12-23', 'Winter 2026-2027'],
+  ])('on %s suggests %s', (day, name) => {
+    expect(currentSemesterOption(new Date(`${day}T12:00:00`))).toBe(name)
   })
 })
 
