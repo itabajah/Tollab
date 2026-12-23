@@ -27,10 +27,15 @@ interface Question {
 /** Answers in place of the agent, and keeps what it was asked. */
 async function fakeAgent(page: Page, answer: (question: Question) => unknown) {
   const questions: Question[] = []
-  await page.route('**/__assistant/run', async (route) => {
+  await page.route('**/__assistant/agents', (route) => route.fulfill({ json: {} }))
+  await page.route('**/__assistant/agents/study_assistant/run/stream', async (route) => {
     const question = route.request().postDataJSON() as Question
     questions.push(question)
-    await route.fulfill({ json: { status: 'completed', output: answer(question) } })
+    const result = JSON.stringify({ status: 'completed', output: answer(question) })
+    await route.fulfill({
+      contentType: 'text/event-stream',
+      body: `event: result\ndata: ${result}\n\n`,
+    })
   })
   return questions
 }

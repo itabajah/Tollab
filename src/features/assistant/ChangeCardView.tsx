@@ -21,6 +21,10 @@ function titleKey(effect: ChangeEffect): TitleKey {
     case 'examHours':
     case 'weekdayHours':
       return 'hours'
+    case 'homeworkRules':
+      return 'rules'
+    case 'minExam':
+      return 'minExam'
   }
 }
 
@@ -87,6 +91,34 @@ function Detail({ effect }: { effect: ChangeEffect }): ReactNode {
           </span>
         </>
       )
+    case 'homeworkRules': {
+      const { total, required, weight, rule } = effect
+      const facts = [
+        t.assistant.handIn(required, total),
+        weight === null ? '' : t.magen.worth(weight),
+        rule ? t.magen.ruleChoices[rule] : '',
+      ].filter(Boolean)
+      return (
+        <>
+          <bdi>{effect.name}</bdi>
+          {t.common.comma}
+          <bdi>{effect.course}</bdi>
+          {facts.map((fact) => (
+            <span key={fact} className="block">
+              {fact}
+            </span>
+          ))}
+        </>
+      )
+    }
+    case 'minExam':
+      return (
+        <>
+          <bdi>{effect.course}</bdi>
+          {': '}
+          {effect.grade}
+        </>
+      )
     case 'dayOff':
       return (
         <>
@@ -119,7 +151,7 @@ function Detail({ effect }: { effect: ChangeEffect }): ReactNode {
 export function ChangeCardView({ messageId, card }: { messageId: string; card: ChangeCard }) {
   const assistant = useAssistant()
   if (!assistant) return null
-  const { id, effect, state } = card
+  const { id, effect, state, doubt } = card
   const key = titleKey(effect)
   const deletes = card.change.type === 'delete_homework'
   const done = state === 'done'
@@ -143,6 +175,9 @@ export function ChangeCardView({ messageId, card }: { messageId: string; card: C
         </span>
         <span className="block text-sm text-ink-muted">
           <Detail effect={effect} />
+          {doubt && (done || state === 'waiting') ? (
+            <span className="block font-medium text-warning-text">{t.assistant.doubts[doubt]}</span>
+          ) : null}
         </span>
       </span>
       {state === 'waiting' ? (

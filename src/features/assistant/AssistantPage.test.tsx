@@ -1,12 +1,12 @@
-import { screen, waitFor, within } from '@testing-library/react'
-import type { AssistantQuestion } from '@/services/assistant/client'
+import { act, screen, waitFor, within } from '@testing-library/react'
+import type { AssistantClient } from '@/services/assistant/client'
 import type { Language } from '@/lib/i18n/languages'
 import { renderApp } from '../../../tests/renderApp'
 
 const add = { type: 'add_homework', course: 'algebra', title: 'Sheet 1', due_date: '2026-12-27' }
 
 function setup(language: Language = 'en', wide = true) {
-  const ask = vi.fn<(question: AssistantQuestion) => Promise<unknown>>()
+  const ask = vi.fn<AssistantClient['ask']>()
   ask.mockResolvedValue({ reply: '' }) // the daily check finds nothing
   const app = renderApp({ ask, address: '#/assistant', wide, language })
   return { ...app, ask, assistant: app.assistant! }
@@ -102,5 +102,45 @@ describe('the assistant page', () => {
     setup(language)
     expect(document.documentElement.dir).toBe('rtl')
     expect(screen.getByRole('main')).toHaveTextContent('Kotama')
+  })
+
+  it('warns about an odd date, and asks about it on its own', async () => {
+    const { ask, assistant, user, semesterNow } = await started()
+    const sheet = (title: string, due_date: string) => ({ ...add, title, due_date })
+    ask.mockResolvedValue({
+      reply: 'Found these.',
+      changes: [
+        { type: 'homework_rules', course: 'algebra', name: 'Sheet', total: 10, required: 8 },
+        sheet('Sheet 1', '2026-12-27'),
+        sheet('Sheet 2', '2026-11-08'),
+      ],
+    })
+    await act(() => assistant.send('', new File([''], 'syllabus.pdf')))
+    expect(screen.getByText('Hand in 8 of 10')).toBeVisible()
+    expect(screen.getByText('This date has passed')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Accept the 2 without a warning' }))
+    const { homework, homeworkGroups } = semesterNow().courses[1]!
+    expect(homework.map(({ title }) => title)).toEqual(['Project', 'Sheet 1'])
+    expect(homework[1]!.groupId).toBe(homeworkGroups[0]!.id)
+    await user.click(screen.getByRole('button', { name: 'Undo all 2' }))
+    expect(semesterNow().courses[1]!.homework).toHaveLength(1)
+    expect(semesterNow().courses[1]!.homeworkGroups).toHaveLength(0)
+  })
+
+  it.each([true, false])('answers over any page, with the same chat (wide: %s)', async (wide) => {
+    const { ask, assistant, open, user } = setup('en', wide)
+    await open('#/course/algebra')
+    expect(screen.queryByRole('button', { name: 'Ask the assistant' })).toBeNull()
+    act(() => assistant.turnOn())
+    await waitFor(() => expect(assistant.store.getState().busy).toBe(false))
+    await user.click(screen.getByRole('button', { name: 'Ask the assistant' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Assistant' }))
+    ask.mockResolvedValue({ reply: 'On Sunday.' })
+    await user.type(panel.getByRole('textbox'), 'when is this due?{Enter}')
+    expect(await panel.findByText('On Sunday.')).toBeVisible()
+    expect(ask.mock.lastCall![0].context).toContain('"open_course":"algebra"')
+    await open('#/assistant')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('On Sunday.')).toBeVisible()
   })
 })

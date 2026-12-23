@@ -1043,6 +1043,8 @@ export const en = {
       dayOff: 'Day without studying',
       dayOn: 'Study day again',
       hours: 'Study hours updated',
+      rules: 'Homework rules saved',
+      minExam: 'Minimum exam grade saved',
     },
     would: {
       added: 'Add homework',
@@ -1054,6 +1056,30 @@ export const en = {
       dayOff: 'Take a day off from studying',
       dayOn: 'Study on this day again',
       hours: 'Update study hours',
+      rules: 'Save homework rules',
+      minExam: 'Save the minimum exam grade',
+    },
+    ask: 'Ask the assistant',
+    syllabus: 'Add a syllabus',
+    acceptSure: (n: number) => `Accept the ${n} without a warning`,
+    undoAll: (n: number) => `Undo all ${n}`,
+    /** From the homework rules of a course. Either number can be unknown. */
+    handIn: (required: number | null, total: number | null) =>
+      required === null
+        ? total === null
+          ? ''
+          : `${total} in the semester`
+        : total === null
+          ? `Hand in at least ${required}`
+          : `Hand in ${required} of ${total}`,
+    /** Why a date looks wrong. */
+    doubts: {
+      weekday: 'The day of the week doesn’t match this date',
+      past: 'This date has passed',
+      outside: 'This date is outside the semester',
+      saturday: 'This is a Saturday',
+      inClasses: 'Classes are still on at this date',
+      order: 'Moed B should come after Moed A',
     },
     more: (hours: string) => `${hours} more`,
     less: (hours: string) => `${hours} less`,

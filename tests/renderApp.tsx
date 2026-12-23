@@ -110,7 +110,7 @@ export function renderApp({
     createAssistantController({
       session,
       storage: createMemoryStorage(),
-      client: { ask },
+      client: { ask, wake: async () => {} },
       readFile: async () => ({ images: [], cut: false }),
     })
   setMessages(MESSAGES[language])

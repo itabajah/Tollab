@@ -35,7 +35,7 @@ export default defineConfig({
       // Runs beside the other one, with its own folder and port, hence `--bypass-lock`.
       command:
         'pnpm exec vite build --outDir node_modules/.cache/dist-assistant --emptyOutDir --bypass-lock && pnpm exec vite preview --outDir node_modules/.cache/dist-assistant --port 4174 --strictPort --bypass-lock',
-      env: { VITE_ASSISTANT_URL: '/__assistant' },
+      env: { VITE_ASSISTANT_URL: '/__assistant/agents/study_assistant' },
       url: 'http://localhost:4174',
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,

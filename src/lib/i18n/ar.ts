@@ -1125,6 +1125,8 @@ export const ar: Messages = {
       dayOff: 'يوم بلا دراسة',
       dayOn: 'عاد يوم دراسة',
       hours: 'حُدّثت ساعات الدراسة',
+      rules: 'حُفظت شروط الوظائف',
+      minExam: 'حُفظت أدنى علامة في الامتحان',
     },
     would: {
       added: 'إضافة وظيفة',
@@ -1136,6 +1138,28 @@ export const ar: Messages = {
       dayOff: 'يوم بلا دراسة',
       dayOn: 'إعادة يوم الدراسة',
       hours: 'تحديث ساعات الدراسة',
+      rules: 'حفظ شروط الوظائف',
+      minExam: 'حفظ أدنى علامة في الامتحان',
+    },
+    ask: 'سؤال المساعد',
+    syllabus: 'إرفاق برنامج مساق',
+    acceptSure: (n) => `الموافقة على ما ليس عليه تحذير (${n})`,
+    undoAll: (n) => `التراجع عن الكل (${n})`,
+    handIn: (required, total) =>
+      required === null
+        ? total === null
+          ? ''
+          : `العدد في الفصل: ${total}`
+        : total === null
+          ? `يجب تسليم ${required} على الأقل`
+          : `يجب تسليم ${required} من ${total}`,
+    doubts: {
+      weekday: 'يوم الأسبوع لا يطابق التاريخ',
+      past: 'مضى هذا التاريخ',
+      outside: 'التاريخ خارج الفصل',
+      saturday: 'التاريخ يوم سبت',
+      inClasses: 'التعليم لم ينتهِ بعد في هذا التاريخ',
+      order: 'يجب أن يكون موعد ب بعد موعد أ',
     },
     more: (amount) => `زيادة ${amount}`,
     less: (amount) => `أقل بـ ${amount}`,

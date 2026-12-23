@@ -1,11 +1,14 @@
 import { z } from 'zod'
+import { DAY_NAMES } from './dateDoubt'
 import { collectExams } from './examMode'
 import { withExamDates } from './course'
+import { groupNamed, guessGroup, homeworkOf, namesGroup, saveGroup } from './homeworkGroups'
 import { isOverdue, sortHomework } from './homework'
 import { examNodeId, midtermNodeId, newId } from './ids'
 import {
   clampText,
   hhmmSchema,
+  homeworkGroupSchema,
   homeworkSchema,
   midtermSchema,
   VALIDATION_LIMITS,
@@ -35,6 +38,9 @@ const titleSchema = z
   .trim()
   .min(1)
   .transform((title) => clampText(title, VALIDATION_LIMITS.HOMEWORK_TITLE_MAX))
+/** The day of the week as the file or the student wrote it, to check the date against. */
+const writtenDay = z.enum(DAY_NAMES).optional().catch(undefined)
+const count = z.number().int().min(0).max(100)
 /** Plans are made in half hours. */
 const halfHours = (max: number) =>
   z
@@ -50,6 +56,7 @@ export const assistantChangeSchema = z.discriminatedUnion('type', [
     title: titleSchema,
     due_date: dateOrNone.default(''),
     due_time: timeOrNone.default(''),
+    day: writtenDay,
   }),
   z.object({
     type: z.literal('edit_homework'),
@@ -57,6 +64,7 @@ export const assistantChangeSchema = z.discriminatedUnion('type', [
     title: titleSchema.optional(),
     due_date: dateOrNone.optional(),
     due_time: timeOrNone.optional(),
+    day: writtenDay,
   }),
   z.object({
     type: z.literal('finish_homework'),
@@ -76,6 +84,26 @@ export const assistantChangeSchema = z.discriminatedUnion('type', [
     exam: z.string(),
     date: ymdSchema,
     start: timeOrNone.optional(),
+    day: writtenDay,
+  }),
+  z.object({
+    type: z.literal('homework_rules'),
+    course: z.string(),
+    /** The kind of homework, as its titles begin: "HW" for "HW 3". */
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .transform((name) => clampText(name, VALIDATION_LIMITS.HOMEWORK_GROUP_NAME_MAX)),
+    total: count.optional(),
+    required: count.optional(),
+    weight: z.number().min(0).max(100).optional(),
+    rule: z.enum(['magen', 'takef']).optional(),
+  }),
+  z.object({
+    type: z.literal('min_exam'),
+    course: z.string(),
+    grade: z.number().min(0).max(100),
   }),
   z.object({ type: z.literal('exam_hours'), exam: z.string(), hours: halfHours(1000) }),
   z.object({
@@ -119,12 +147,49 @@ function jsonIn(text: string): unknown {
   }
 }
 
+/** Models write null for what they don't know, which here is the same as leaving it out. */
+const withoutNulls = (item: unknown): unknown =>
+  typeof item === 'object' && item !== null && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).filter(([, value]) => value !== null))
+    : item
+
+/**
+ * The reply in an answer that is still being written, as far as it got. Only for
+ * showing: changes are read from the whole answer alone.
+ */
+export function replySoFar(text: string): string {
+  const written = /"reply"\s*:\s*"((?:[^"\\]|\\u[\da-fA-F]{4}|\\[^u])*)/.exec(text)?.[1]
+  if (!written) return ''
+  try {
+    const reply = JSON.parse(`"${written.replace(/\n/g, '\\n')}"`) as string
+    // Half of an emoji shows as a question mark until its other half arrives.
+    return clampText(reply.replace(/[\uD800-\uDBFF]$/, '').trimStart(), REPLY_MAX)
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * What a file may do by itself: what a syllabus holds. A file can carry text that
+ * tells the assistant to do something else, and nobody asked for that.
+ */
+const FROM_FILE: ReadonlySet<AssistantChange['type']> = new Set([
+  'add_homework',
+  'edit_homework',
+  'exam_date',
+  'homework_rules',
+  'min_exam',
+])
+export const isFromFile = (change: AssistantChange) => FROM_FILE.has(change.type)
+
 /** Reads what the agent sent: an object, or a text with one in it. Null when it is neither. */
 export function readAnswer(output: unknown): AssistantAnswer | null {
   const parsed = answerSchema.safeParse(typeof output === 'string' ? jsonIn(output) : output)
   if (!parsed.success) return null
   const { reply, changes, choices } = parsed.data
-  const read = changes.slice(0, CHANGES_MAX).map((item) => assistantChangeSchema.safeParse(item))
+  const read = changes
+    .slice(0, CHANGES_MAX)
+    .map((item) => assistantChangeSchema.safeParse(withoutNulls(item)))
   return {
     reply: clampText(reply.trim(), REPLY_MAX),
     changes: read.flatMap((result) => (result.success ? [result.data] : [])),
@@ -140,7 +205,6 @@ export function readAnswer(output: unknown): AssistantAnswer | null {
 // What the assistant is told
 // ---------------------------------------------------------------------------
 
-const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const DAYS_AHEAD = 14
 /** Finished homework is only sent to recognise it by name. */
 const DONE_MAX = 15
@@ -148,7 +212,7 @@ const DONE_MAX = 15
 /** Models get weekdays wrong when they work them out themselves. */
 function weekdayOf(ymd: string): string | undefined {
   const date = parseYmd(ymd)
-  return date ? WEEKDAY_NAMES[date.getDay()] : undefined
+  return date ? DAY_NAMES[date.getDay()] : undefined
 }
 
 /** Leaves out what is empty, which is most of it, to keep messages small. */
@@ -166,7 +230,13 @@ const sum = (numbers: readonly number[]) => numbers.reduce((total, n) => total +
  * The semester as the assistant sees it. Grades, marks, notes, links and
  * recordings are left out on purpose: the screen promises it.
  */
-export function assistantView(semester: Semester, now: Date, language: string) {
+export function assistantView(
+  semester: Semester,
+  now: Date,
+  language: string,
+  /** The course whose page is open. */
+  openCourse?: string,
+) {
   const today = formatYmd(now)
   const study = semesterStudy(semester, today)
   const { plan } = study
@@ -175,12 +245,13 @@ export function assistantView(semester: Semester, now: Date, language: string) {
     sum(plan.sessions.filter((s) => s.done && s.examId === examId).map((s) => s.hours))
 
   return {
-    now: `${today} ${WEEKDAY_NAMES[now.getDay()]} ${formatClock(now)}`,
+    now: `${today} ${DAY_NAMES[now.getDay()]} ${formatClock(now)}`,
     language,
     days: Array.from({ length: DAYS_AHEAD }, (_, offset) => {
       const day = addDays(now, offset)
-      return `${WEEKDAY_NAMES[day.getDay()]} ${formatYmd(day)}`
+      return `${DAY_NAMES[day.getDay()]} ${formatYmd(day)}`
     }),
+    ...(semester.courses.some(({ id }) => id === openCourse) ? { open_course: openCourse } : {}),
     semester: compact({
       name: semester.name,
       first_class_day: semester.startDate,
@@ -192,7 +263,7 @@ export function assistantView(semester: Semester, now: Date, language: string) {
         id: course.id,
         name: course.name,
         classes: course.schedule.map((slot) =>
-          [WEEKDAY_NAMES[slot.day], `${slot.start}-${slot.end}`, slot.type, slot.room]
+          [DAY_NAMES[slot.day], `${slot.start}-${slot.end}`, slot.type, slot.room]
             .filter((part) => part && part !== 'other')
             .join(' '),
         ),
@@ -216,6 +287,16 @@ export function assistantView(semester: Semester, now: Date, language: string) {
             late: isOverdue(item, now) || undefined,
           }),
         ),
+        homework_rules: course.homeworkGroups.map(({ name, total, required, weight, rule }) =>
+          compact({
+            name,
+            total: total ?? undefined,
+            required: required ?? undefined,
+            weight: weight ?? undefined,
+            rule,
+          }),
+        ),
+        min_exam: course.homeworkMinExam ?? undefined,
       }),
     ),
     exams: collectExams(semester)
@@ -272,11 +353,21 @@ export type ChangeEffect =
       date: string
       start: string
     }
+  | {
+      kind: 'homeworkRules'
+      course: string
+      name: string
+      total: number | null
+      required: number | null
+      weight: number | null
+      rule: '' | 'magen' | 'takef'
+    }
+  | { kind: 'minExam'; course: string; grade: number }
   | { kind: 'dayOff'; date: string; off: boolean; shift: StudyShift }
   | { kind: 'examHours'; exam: string; label: string; hours: number; shift: StudyShift }
   | { kind: 'weekdayHours'; weekday: number; hours: number; shift: StudyShift }
 
-export type ChangeProblem = 'notFound' | 'nothingToChange'
+export type ChangeProblem = 'notFound' | 'nothingToChange' | 'impossible'
 export type ChangeOutcome =
   { ok: true; semester: Semester; effect: ChangeEffect } | { ok: false; problem: ChangeProblem }
 
@@ -372,6 +463,13 @@ function withHomework(
   }
 }
 
+const withCourse = (semester: Semester, next: Course): Semester => ({
+  ...semester,
+  courses: semester.courses.map((course) => (course.id === next.id ? next : course)),
+})
+
+const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
 const homeworkEffect = (
   action: Extract<ChangeEffect, { kind: 'homework' }>['action'],
   course: string,
@@ -394,11 +492,17 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
     case 'add_homework': {
       const course = semester.courses.find(({ id }) => id === change.course)
       if (!course) return failed('notFound')
+      // The same syllabus added twice, for one.
+      const there = course.homework.some(
+        (item) => sameTitle(item.title, change.title) && item.dueDate === change.due_date,
+      )
+      if (there) return failed('nothingToChange')
       const homework = homeworkSchema.parse({
         id: newId(),
         title: change.title,
         dueDate: change.due_date,
         dueTime: change.due_time,
+        groupId: guessGroup(course, change.title),
       })
       return {
         ok: true,
@@ -457,11 +561,52 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
       if (same) return failed('nothingToChange')
       return {
         ok: true,
-        semester: {
-          ...semester,
-          courses: semester.courses.map((item) => (item === course ? next : item)),
-        },
+        semester: withCourse(semester, next),
         effect: { kind: 'examDate', course: course.name, exam: target.exam, date, start },
+      }
+    }
+    case 'homework_rules': {
+      const course = semester.courses.find(({ id }) => id === change.course)
+      if (!course) return failed('notFound')
+      const old = groupNamed(course, change.name)
+      const group = homeworkGroupSchema.parse({
+        ...(old ?? { id: newId(), name: change.name }),
+        total: change.total ?? old?.total ?? null,
+        required: change.required ?? old?.required ?? null,
+        weight: change.weight ?? old?.weight ?? null,
+        rule: change.rule ?? old?.rule ?? '',
+      })
+      const { name, total, required, weight, rule } = group
+      if (total !== null && required !== null && required > total) return failed('impossible')
+      const known = total !== null || required !== null || weight !== null || rule !== ''
+      const same =
+        old !== undefined &&
+        (['total', 'required', 'weight', 'rule'] as const).every((f) => old[f] === group[f])
+      if (!known || same) return failed('nothingToChange')
+      const next = structuredClone(course)
+      const members = next.homework.filter(
+        (item) => item.groupId === '' && namesGroup(item.title, name),
+      )
+      saveGroup(
+        next,
+        group,
+        new Set([...homeworkOf(next, group.id), ...members].map(({ id }) => id)),
+      )
+      return {
+        ok: true,
+        semester: withCourse(semester, next),
+        effect: { kind: 'homeworkRules', course: course.name, name, total, required, weight, rule },
+      }
+    }
+    case 'min_exam': {
+      const course = semester.courses.find(({ id }) => id === change.course)
+      if (!course) return failed('notFound')
+      const { grade } = change
+      if (course.homeworkMinExam === grade) return failed('nothingToChange')
+      return {
+        ok: true,
+        semester: withCourse(semester, { ...course, homeworkMinExam: grade }),
+        effect: { kind: 'minExam', course: course.name, grade },
       }
     }
     case 'day_off': {

@@ -1039,6 +1039,8 @@ export const he: Messages = {
       dayOff: 'יום בלי למידה',
       dayOn: 'שוב יום למידה',
       hours: 'שעות הלמידה עודכנו',
+      rules: 'כללי ההגשה נשמרו',
+      minExam: 'ציון המינימום במבחן נשמר',
     },
     would: {
       added: 'הוספה לשיעורי הבית',
@@ -1050,6 +1052,28 @@ export const he: Messages = {
       dayOff: 'יום בלי למידה',
       dayOn: 'החזרת יום הלמידה',
       hours: 'עדכון שעות הלמידה',
+      rules: 'שמירת כללי ההגשה',
+      minExam: 'שמירת ציון המינימום במבחן',
+    },
+    ask: 'שאלה לעוזר',
+    syllabus: 'צירוף סילבוס',
+    acceptSure: (n) => `אישור מה שבלי אזהרה (${n})`,
+    undoAll: (n) => `ביטול הכול (${n})`,
+    handIn: (required, total) =>
+      required === null
+        ? total === null
+          ? ''
+          : `סך הכול בסמסטר: ${total}`
+        : total === null
+          ? `חובה להגיש לפחות ${required}`
+          : `חובה להגיש ${required} מתוך ${total}`,
+    doubts: {
+      weekday: 'היום בשבוע לא מתאים לתאריך',
+      past: 'התאריך כבר עבר',
+      outside: 'התאריך מחוץ לסמסטר',
+      saturday: 'התאריך יוצא בשבת',
+      inClasses: 'בתאריך הזה עוד יש שיעורים',
+      order: 'מועד ב׳ צריך להיות אחרי מועד א׳',
     },
     more: (amount) => `עוד ${amount}`,
     less: (amount) => `פחות ${amount}`,

@@ -2,6 +2,7 @@ import {
   applyChange,
   assistantView,
   readAnswer,
+  replySoFar,
   type AssistantChange,
   type ChangeOutcome,
 } from './assistant'
@@ -56,6 +57,13 @@ describe('readAnswer', () => {
     })
     expect(answer?.changes).toEqual([{ type: 'day_off', date: '2026-12-25', off: true }])
     expect(answer?.unreadable).toBe(2)
+  })
+
+  it('takes null for something that is not known', () => {
+    const rules = { type: 'homework_rules', course: 'algo', name: 'HW', total: 10, weight: null }
+    expect(readAnswer({ reply: '', changes: [rules] })?.changes).toEqual([
+      { type: 'homework_rules', course: 'algo', name: 'HW', total: 10 },
+    ])
   })
 
   it('is null for anything else', () => {
@@ -213,5 +221,76 @@ describe('applyChange', () => {
     expect(more.semester.studyPlan.hours['algo:A']).toBe(30)
     const sunday = apply({ type: 'weekday_hours', weekday: 0, hours: 0 })
     expect(sunday.semester.studyPlan.hoursByWeekday).toEqual([0, 4, 4, 4, 4, 4, 4])
+  })
+
+  it('saves the homework rules, and which homework they are about', () => {
+    const rules: AssistantChange = {
+      type: 'homework_rules',
+      course: 'algo',
+      name: 'HW',
+      total: 10,
+      required: 8,
+      weight: 15,
+      rule: 'magen',
+    }
+    const { semester: ruled, effect } = apply(rules)
+    const { homeworkGroups, homework } = ruled.courses[0]!
+    expect(homeworkGroups).toMatchObject([{ name: 'HW', total: 10, required: 8, weight: 15 }])
+    expect(homework.every(({ groupId }) => groupId === homeworkGroups[0]!.id)).toBe(true)
+    expect(effect).toMatchObject({ kind: 'homeworkRules', course: 'Algorithms', rule: 'magen' })
+    // Known rules are filled in, not added beside.
+    const more = apply({ type: 'homework_rules', course: 'algo', name: 'hw', required: 7 }, ruled)
+    expect(more.semester.courses[0]!.homeworkGroups).toMatchObject([
+      { name: 'HW', total: 10, required: 7, weight: 15, rule: 'magen' },
+    ])
+    // New homework of that kind counts right away.
+    const added = apply(
+      { type: 'add_homework', course: 'algo', title: 'HW 3', due_date: '', due_time: '' },
+      ruled,
+    )
+    expect(added.semester.courses[0]!.homework[2]!.groupId).toBe(homeworkGroups[0]!.id)
+
+    const problem = (change: AssistantChange) => {
+      const outcome = applyChange(ruled, change, NOW)
+      return outcome.ok ? null : outcome.problem
+    }
+    expect(problem(rules)).toBe('nothingToChange')
+    expect(problem({ ...rules, required: 11 })).toBe('impossible')
+    expect(problem({ type: 'homework_rules', course: 'algo', name: 'Quiz' })).toBe(
+      'nothingToChange',
+    )
+    expect(assistantView(ruled, NOW, 'en').courses[0]).toMatchObject({
+      homework_rules: [{ name: 'HW', total: 10, required: 8, weight: 15, rule: 'magen' }],
+    })
+  })
+
+  it('saves the exam grade that homework needs', () => {
+    const { semester: next } = apply({ type: 'min_exam', course: 'algo', grade: 50 })
+    expect(next.courses[0]!.homeworkMinExam).toBe(50)
+  })
+
+  it('does not add the same homework twice', () => {
+    const outcome = applyChange(
+      semester,
+      {
+        type: 'add_homework',
+        course: 'algo',
+        title: 'hw 2 ',
+        due_date: '2026-12-28',
+        due_time: '',
+      },
+      NOW,
+    )
+    expect(outcome).toEqual({ ok: false, problem: 'nothingToChange' })
+  })
+})
+
+describe('replySoFar', () => {
+  it('is what is written of the reply, and nothing else', () => {
+    expect(replySoFar('{"re')).toBe('')
+    expect(replySoFar('{"reply": "Hi \\"yo')).toBe('Hi "yo')
+    expect(replySoFar('{"reply": "Line\\nnext\\')).toBe('Line\nnext')
+    expect(replySoFar('{"reply": "a\\u05d0\\u05')).toBe('aא')
+    expect(replySoFar('{"reply": "ok", "changes": [{"title": "x')).toBe('ok')
   })
 })

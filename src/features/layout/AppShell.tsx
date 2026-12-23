@@ -8,6 +8,7 @@ import { useRoute } from '@/hooks/useRoute'
 import { useSession } from '@/hooks/session'
 import { useAssistant, useAssistantState } from '@/hooks/assistantContext'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
+import { AskPanel } from '@/features/assistant/AskPanel'
 import { SemesterMenu } from '@/features/semesters/SemesterMenu'
 import { CloudHeaderStatus } from '@/features/sync/CloudStatus'
 import {
@@ -50,6 +51,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const wide = useMediaQuery('(min-width: 1024px)')
   const semester = useSemester()
   const route = useRoute()
+  const assistantOn = useAssistantState((state) => state.on)
+  // The chat also has a screen of its own.
+  const canAsk = assistantOn && semester !== undefined && route.screen !== 'assistant'
   const mainRef = useRef<HTMLElement>(null)
   const address = routeHref(route)
   const previous = useRef(address)
@@ -74,12 +78,18 @@ export function AppShell({ children }: { children: ReactNode }) {
       className={cn(
         'flex min-h-screen',
         !wide && 'flex-col',
-        !wide && semester && 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]',
+        // Room for the tabs, and for the button above them.
+        !wide &&
+          semester &&
+          (canAsk
+            ? 'pb-[calc(8rem+env(safe-area-inset-bottom))]'
+            : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]'),
       )}
     >
       {wide && semester ? <Sidebar /> : null}
       {main}
       {!wide && semester ? <TabBar /> : null}
+      {canAsk ? <AskPanel /> : null}
     </div>
   )
 }

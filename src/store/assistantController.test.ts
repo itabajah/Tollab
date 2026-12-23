@@ -1,5 +1,5 @@
 import { semesterSchema } from '@/domain/model'
-import { AssistantError, type AssistantQuestion } from '@/services/assistant/client'
+import { AssistantError, type AssistantClient } from '@/services/assistant/client'
 import { LockedFileError } from '@/services/assistant/readFile'
 import { forgetOwner } from '@/services/storage/accounts'
 import { STORAGE_KEYS } from '@/services/storage/keys'
@@ -30,19 +30,21 @@ function setup() {
   const { data, setData, selectSemester } = session.appStore.getState()
   setData({ ...data, semesters: [semester] })
   selectSemester('s')
-  const ask = vi.fn<(question: AssistantQuestion) => Promise<unknown>>()
+  const ask = vi.fn<AssistantClient['ask']>()
+  const wake = vi.fn(async () => {})
   const readFile = vi.fn(async () => ({
     images: [{ mimeType: 'image/jpeg', data: 'AA' }],
     cut: false,
   }))
   const open = () =>
-    createAssistantController({ session, storage, client: { ask }, readFile, now: () => now })
+    createAssistantController({ session, storage, client: { ask, wake }, readFile, now: () => now })
   const assistant = open()
   assistant.turnOn()
   return {
     storage,
     session,
     ask,
+    wake,
     readFile,
     assistant,
     open,
@@ -129,7 +131,7 @@ describe('the assistant', () => {
       ...data,
       semesters: [{ ...semester, courses: [{ ...semester.courses[0]!, homework: [] }] }],
     })
-    assistant.accept(lastMessage().id)
+    assistant.accept(lastMessage().id, lastMessage().cards![0]!.id)
     expect(lastMessage().cards![0]!.state).toBe('impossible')
   })
 
@@ -240,5 +242,73 @@ describe('the daily check', () => {
     setNow(new Date(2027, 7, 1))
     await assistant.dailyCheck()
     expect(ask).not.toHaveBeenCalled()
+  })
+})
+
+describe('answers and their changes', () => {
+  it('shows the reply while it is written, and changes nothing until it is whole', async () => {
+    const { assistant, ask, homework, state } = setup()
+    const answer = JSON.stringify({ reply: 'Added it.', changes: [add] })
+    ask.mockImplementation(async (_, onText) => {
+      onText?.(answer.slice(0, 15))
+      expect(state().writing).toBe('Added')
+      onText?.(answer)
+      expect(state().writing).toBe('Added it.')
+      expect(homework()).toEqual(['HW 1'])
+      return answer
+    })
+    await assistant.send('HW 2 is due Sunday')
+    expect(homework()).toEqual(['HW 1', 'HW 2'])
+    expect(state().writing).toBe('')
+  })
+
+  it('takes back all changes of a message at once', async () => {
+    const { assistant, ask, homework, lastMessage } = setup()
+    const renamed = { type: 'edit_homework', homework: 'h1', title: 'Sheet 1' }
+    ask.mockResolvedValue({ reply: 'Done', changes: [add, renamed] })
+    await assistant.send('two things')
+    expect(homework()).toEqual(['Sheet 1', 'HW 2'])
+    assistant.undo(lastMessage().id)
+    expect(homework()).toEqual(['HW 1'])
+    expect(lastMessage().cards!.map(({ state }) => state)).toEqual(['undone', 'undone'])
+  })
+
+  it('leaves odd dates and deleting out of "accept all"', async () => {
+    const { assistant, ask, homework, lastMessage } = setup()
+    const file = new File([''], 'syllabus.pdf')
+    const odd = { ...add, title: 'HW 3', due_date: '2026-12-28', day: 'Tuesday' }
+    ask.mockResolvedValue({ reply: 'Found', changes: [add, odd, remove] })
+    await assistant.send('Add these and delete HW 1', file)
+    assistant.accept(lastMessage().id)
+    expect(homework()).toEqual(['HW 1', 'HW 2'])
+    const [, doubtful, deleting] = lastMessage().cards!
+    expect(doubtful).toMatchObject({ state: 'waiting', doubt: 'weekday' })
+    expect(deleting!.state).toBe('waiting')
+    assistant.accept(lastMessage().id, doubtful!.id)
+    expect(homework()).toEqual(['HW 1', 'HW 2', 'HW 3'])
+  })
+
+  it('does only what a syllabus holds when a file comes without a message', async () => {
+    const { assistant, ask, lastMessage } = setup()
+    const hours = { type: 'weekday_hours', weekday: 1, hours: 0 }
+    ask.mockResolvedValue({ reply: 'Found', changes: [remove, hours, add, add] })
+    await assistant.send('', new File([''], 'syllabus.pdf'))
+    // The same homework listed twice is one.
+    expect(lastMessage().cards!.map(({ change }) => change.type)).toEqual(['add_homework'])
+    expect(lastMessage().partial).toBe(true)
+  })
+
+  it('gets the agent ready, but not again and again', () => {
+    const { assistant, wake, setNow } = setup()
+    assistant.wake()
+    assistant.wake()
+    expect(wake).toHaveBeenCalledTimes(1)
+    setNow(new Date(2026, 11, 23, 18, 6))
+    assistant.wake()
+    expect(wake).toHaveBeenCalledTimes(2)
+    assistant.turnOff()
+    setNow(new Date(2026, 11, 23, 19, 0))
+    assistant.wake()
+    expect(wake).toHaveBeenCalledTimes(2)
   })
 })

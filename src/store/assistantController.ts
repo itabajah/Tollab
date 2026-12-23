@@ -2,11 +2,14 @@ import { createStore, type StoreApi } from 'zustand/vanilla'
 import {
   applyChange,
   assistantView,
+  isFromFile,
   readAnswer,
+  replySoFar,
   type AssistantAnswer,
   type AssistantChange,
   type ChangeEffect,
 } from '@/domain/assistant'
+import { dateDoubt, type DateDoubt } from '@/domain/dateDoubt'
 import { newId } from '@/domain/ids'
 import type { Semester } from '@/domain/model'
 import { semesterPhase } from '@/domain/semesterPhase'
@@ -38,7 +41,13 @@ export interface ChangeCard {
   change: AssistantChange
   effect: ChangeEffect
   state: CardState
+  /** What looks wrong about its date. */
+  doubt?: DateDoubt
 }
+
+/** What has to be decided on its own, so "accept all" leaves it alone. */
+export const needsLook = ({ change, doubt }: ChangeCard) =>
+  doubt !== undefined || change.type === 'delete_homework'
 
 export interface ChatMessage {
   id: string
@@ -63,6 +72,8 @@ export interface AssistantState {
   on: boolean
   messages: ChatMessage[]
   busy: boolean
+  /** The reply that is being written, as far as it got. */
+  writing: string
   /** Why the last message got no answer. */
   problem: ChatProblem | null
   /** There are suggestions the student hasn't seen. */
@@ -76,15 +87,19 @@ export interface AssistantController {
   turnOff: () => void
   clear: () => void
   /** False when nothing was sent. */
-  send: (text: string, file?: File) => Promise<boolean>
+  send: (text: string, file?: File, openCourse?: string) => Promise<boolean>
   /** Asks again after a problem. */
   retry: () => Promise<boolean>
+  /** One card, or without `cardId` all that need no look of their own. */
   accept: (messageId: string, cardId?: string) => void
   skip: (messageId: string, cardId: string) => void
-  undo: (messageId: string, cardId: string) => void
+  /** One card, or without `cardId` all that can still be undone. */
+  undo: (messageId: string, cardId?: string) => void
   /** Undo works until the page is closed. */
   canUndo: (cardId: string) => boolean
   markRead: () => void
+  /** Gets the agent ready when the chat opens. */
+  wake: () => void
   /** Looks at the week once a day. Does nothing when it did today. */
   dailyCheck: () => Promise<void>
 }
@@ -103,6 +118,8 @@ export const FILE_ONLY = 'FILE'
 const MESSAGES_KEPT = 40
 /** How much of the chat goes along with a question. */
 const MESSAGES_SENT = 8
+/** The agent stays ready for a while. */
+const WAKE_EVERY_MS = 5 * 60_000
 
 /** A message as the agent gets it, with what became of its changes. */
 function chatLine({ from, text, file, cards }: ChatMessage): string {
@@ -123,7 +140,8 @@ export function createAssistantController(
   let checked = ''
   /** Goes up when the chat is replaced, so that a late answer doesn't land in another one. */
   let chat = 0
-  let last: { text: string; file: File | undefined } | null = null
+  let last: { text: string; file: File | undefined; openCourse: string | undefined } | null = null
+  let woken = -Infinity
 
   const profileId = () => session.profilesStore.getState().activeProfileId
 
@@ -139,12 +157,14 @@ export function createAssistantController(
       // Written by this app. A future form would be dropped with the key's version.
       messages: mine.messages as ChatMessage[],
       busy: false,
+      writing: '',
       problem: null,
       unread: mine.unread,
     }
   }
 
   const store = createStore<AssistantState>(opened)
+  const empty = { messages: [], busy: false, writing: '', problem: null, unread: false }
 
   const save = () => {
     const { on, messages, unread } = store.getState()
@@ -178,13 +198,15 @@ export function createAssistantController(
     const messages = [...store.getState().messages, { id: newId(), ...message }]
     set({ messages: messages.slice(-MESSAGES_KEPT) })
   }
-  const setCard = (messageId: string, cardId: string, state: CardState) =>
+  const setCard = (messageId: string, cardId: string, patch: Partial<ChangeCard>) =>
     set({
       messages: store.getState().messages.map((message) =>
         message.id === messageId && message.cards
           ? {
               ...message,
-              cards: message.cards.map((card) => (card.id === cardId ? { ...card, state } : card)),
+              cards: message.cards.map((card) =>
+                card.id === cardId ? { ...card, ...patch } : card,
+              ),
             }
           : message,
       ),
@@ -216,14 +238,17 @@ export function createAssistantController(
   }
 
   /**
-   * Asks, and puts the answer in the chat. `ask` holds back every change until
-   * the student agrees; otherwise only deleting waits.
+   * Asks, and puts the answer in the chat. What comes from a file or the daily
+   * check waits until the student agrees; otherwise only deleting does.
    */
   const question = async (
     prompt: string,
     kind: 'chat' | 'file' | 'check',
-    images: AssistantImage[] = [],
-    cut = false,
+    {
+      images = [],
+      cut = false,
+      openCourse,
+    }: { images?: AssistantImage[]; cut?: boolean; openCourse?: string | undefined } = {},
   ): Promise<boolean> => {
     const semester = semesterNow()
     if (!semester) return false
@@ -232,16 +257,28 @@ export function createAssistantController(
     const before = store.getState().messages.slice(0, kind === 'check' ? undefined : -1)
     const context = [
       'SEMESTER',
-      JSON.stringify(assistantView(semester, now(), session.language.getState().language)),
+      JSON.stringify(
+        assistantView(semester, now(), session.language.getState().language, openCourse),
+      ),
       'CHAT',
       before.slice(-MESSAGES_SENT).map(chatLine).join('\n') || '(none)',
     ].join('\n')
+
+    const showWriting = (text: string) => {
+      const writing = replySoFar(text)
+      // Not kept with the chat: only a whole answer is.
+      if (chat === started && writing !== store.getState().writing) store.setState({ writing })
+    }
 
     // Now and then the model thinks for so long that its answer comes back empty or
     // cut off. Asking once more nearly always helps, so the student needn't.
     let answer: AssistantAnswer | null = null
     for (let attempt = 0; attempt < 2 && !answer; attempt++) {
-      const output = await client.ask({ prompt, context, images })
+      const output = await client.ask(
+        { prompt, context, images },
+        // Nobody waits for the daily check.
+        kind === 'check' ? undefined : showWriting,
+      )
       // Another profile or semester is open: the answer is about data that isn't there.
       if (chat !== started) return false
       if (semesterNow()?.id !== semester.id) return false
@@ -251,16 +288,25 @@ export function createAssistantController(
     }
     if (!answer) throw new AssistantError('failed')
 
-    let partial = answer.unreadable > 0
-    const cards = answer.changes.flatMap((change): ChangeCard[] => {
+    const changes =
+      prompt === FILE_ONLY && kind === 'file' ? answer.changes.filter(isFromFile) : answer.changes
+    let partial = answer.unreadable > 0 || changes.length < answer.changes.length
+    // How it would be with all that waits, so that the same thing isn't suggested twice.
+    let planned: Semester | null = null
+    const cards = changes.flatMap((change): ChangeCard[] => {
       const id = newId()
+      const doubt = dateDoubt(planned ?? semesterNow()!, change, now())
+      const look = doubt ? { doubt } : {}
       const waits = kind !== 'chat' || change.type === 'delete_homework'
       if (!waits) {
         const effect = make(id, change)
-        if (effect) return [{ id, change, effect, state: 'done' }]
+        if (effect) return [{ id, change, effect, state: 'done', ...look }]
       } else {
-        const outcome = applyChange(semesterNow()!, change, now())
-        if (outcome.ok) return [{ id, change, effect: outcome.effect, state: 'waiting' }]
+        const outcome = applyChange(planned ?? semesterNow()!, change, now())
+        if (outcome.ok) {
+          if (kind !== 'chat') planned = outcome.semester
+          return [{ id, change, effect: outcome.effect, state: 'waiting', ...look }]
+        }
         if (outcome.problem === 'nothingToChange') return []
       }
       partial = true
@@ -286,9 +332,9 @@ export function createAssistantController(
   }
 
   /** Sends what the student wrote, which is already in the chat. */
-  const answerTo = async (text: string, file: File | undefined): Promise<boolean> => {
+  const answerTo = async ({ text, file, openCourse }: NonNullable<typeof last>) => {
     const started = chat
-    set({ busy: true, problem: null })
+    set({ busy: true, writing: '', problem: null })
     let problem: ChatProblem | null = null
     try {
       const read = file
@@ -299,14 +345,14 @@ export function createAssistantController(
         : { images: [], cut: false }
       if (
         read &&
-        !(await question(text || FILE_ONLY, file ? 'file' : 'chat', read.images, read.cut))
+        !(await question(text || FILE_ONLY, file ? 'file' : 'chat', { ...read, openCourse }))
       )
         problem = 'failed'
     } catch (error) {
       problem = error instanceof AssistantError ? error.problem : 'failed'
     }
     if (chat !== started) return true
-    set({ busy: false, problem })
+    set({ busy: false, writing: '', problem })
     return true
   }
 
@@ -319,47 +365,61 @@ export function createAssistantController(
       undos.clear()
       checked = ''
       saveAssistant(storage, { on: false, profiles: {} })
-      store.setState({ on: false, messages: [], busy: false, problem: null, unread: false })
+      store.setState({ on: false, ...empty })
     },
     clear() {
       chat += 1
       last = null
       undos.clear()
-      set({ messages: [], busy: false, problem: null, unread: false })
+      set(empty)
     },
 
-    async send(text, file) {
+    async send(text, file, openCourse) {
       const { on, busy } = store.getState()
       const said = text.trim()
       if (!on || busy || (!said && !file) || !semesterNow()) return false
       add({ from: 'student', text: said, ...(file ? { file: file.name } : {}) })
-      last = { text: said, file }
-      return answerTo(said, file)
+      last = { text: said, file, openCourse }
+      return answerTo(last)
     },
     async retry() {
       const { on, busy, messages } = store.getState()
       if (!on || busy || !last || messages.at(-1)?.from !== 'student') return false
-      return answerTo(last.text, last.file)
+      return answerTo(last)
     },
 
     accept(messageId, cardId) {
       const cards = store.getState().messages.find(({ id }) => id === messageId)?.cards ?? []
       for (const card of cards) {
-        if (card.state !== 'waiting' || (cardId !== undefined && card.id !== cardId)) continue
-        setCard(messageId, card.id, make(card.id, card.change) ? 'done' : 'impossible')
+        if (card.state !== 'waiting') continue
+        if (cardId === undefined ? needsLook(card) : card.id !== cardId) continue
+        // What was accepted before it may have changed what it does.
+        const effect = make(card.id, card.change)
+        setCard(messageId, card.id, effect ? { state: 'done', effect } : { state: 'impossible' })
       }
     },
-    skip: (messageId, cardId) => setCard(messageId, cardId, 'skipped'),
+    skip: (messageId, cardId) => setCard(messageId, cardId, { state: 'skipped' }),
     undo(messageId, cardId) {
-      const undo = undos.get(cardId)
-      if (!undo) return
-      undos.delete(cardId)
-      undo()
-      setCard(messageId, cardId, 'undone')
+      const cards = store.getState().messages.find(({ id }) => id === messageId)?.cards ?? []
+      // The last one first, since each may build on the ones before it.
+      for (const { id } of [...cards].reverse()) {
+        if (cardId !== undefined && id !== cardId) continue
+        const undo = undos.get(id)
+        if (!undo) continue
+        undos.delete(id)
+        undo()
+        setCard(messageId, id, { state: 'undone' })
+      }
     },
     canUndo: (cardId) => undos.has(cardId),
     markRead() {
       if (store.getState().unread) set({ unread: false })
+    },
+    wake() {
+      const time = now().getTime()
+      if (!store.getState().on || time - woken < WAKE_EVERY_MS) return
+      woken = time
+      void client.wake()
     },
 
     async dailyCheck() {
