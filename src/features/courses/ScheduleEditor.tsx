@@ -63,18 +63,21 @@ export function ScheduleEditor({
         )}
       </div>
 
-      <div className="flex items-end gap-2">
-        <Field label="Day">
-          {(id) => (
-            <Select id={id} value={day} onChange={(e) => setDay(Number(e.target.value))}>
-              {DAY_LABELS.map((label, value) => (
-                <option key={label} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
+      {/* Time inputs don't shrink much, so on a phone the day gets a row of its own. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 sm:flex">
+        <div className="col-span-full">
+          <Field label="Day">
+            {(id) => (
+              <Select id={id} value={day} onChange={(e) => setDay(Number(e.target.value))}>
+                {DAY_LABELS.map((label, value) => (
+                  <option key={label} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </div>
         <Field label="From">
           {(id) => (
             <Input id={id} type="time" value={start} onChange={(e) => setStart(e.target.value)} />
