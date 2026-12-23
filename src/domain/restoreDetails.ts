@@ -6,6 +6,9 @@ const DETAILS_DATA_VERSION = 4
 /** Data version that added grade types, midterms, study plans and the grade goal. */
 const PLANNING_DATA_VERSION = 5
 
+/** Data version that added what Moodle said about its deadlines. */
+const MOODLE_DATA_VERSION = 6
+
 const byId = <T extends { id: string }>(items: readonly T[]) =>
   new Map(items.map((item) => [item.id, item]))
 
@@ -79,14 +82,27 @@ function restorePlanning(old: AppData, known: AppData): AppData {
   }
 }
 
+function restoreMoodle(old: AppData, known: AppData): AppData {
+  const semesters = byId(known.semesters)
+  return {
+    ...old,
+    semesters: old.semesters.map((semester) => {
+      const { moodleItems } = semesters.get(semester.id) ?? semester
+      return { ...semester, moodleItems }
+    }),
+  }
+}
+
 /**
  * An older app drops the fields it doesn't know when it saves. That is not an
  * edit, so put back what was `known` before it, for everything the old app left
  * as it was. `version` is the data version of the app that saved `old`.
  */
 export function restoreDetails(old: AppData, known: AppData, version: number): AppData {
-  if (version >= PLANNING_DATA_VERSION) return old
-  const restored = restorePlanning(old, known)
+  if (version >= MOODLE_DATA_VERSION) return old
+  const withMoodle = restoreMoodle(old, known)
+  if (version >= PLANNING_DATA_VERSION) return withMoodle
+  const restored = restorePlanning(withMoodle, known)
   if (version >= DETAILS_DATA_VERSION) return restored
   const semesters = byId(known.semesters)
   return {

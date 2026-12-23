@@ -9,7 +9,7 @@ import {
 } from './catalog'
 import { createCatalogSource, type CatalogSource, type SemesterCalendar } from './catalogSource'
 import { fetchViaProxies } from './corsProxy'
-import { parseIcs, translateSemesterName, type ImportedClass } from './ics'
+import { isMoodleCalendar, parseIcs, translateSemesterName, type ImportedClass } from './ics'
 
 /**
  * The reading half of an import: gets the schedule and everything the Technion
@@ -76,6 +76,11 @@ export async function readCalendar(
 ): Promise<ImportedSemester> {
   if (!text.includes('BEGIN:VCALENDAR')) {
     throw new ImportReadError('This is not a calendar file.')
+  }
+  if (isMoodleCalendar(text)) {
+    throw new ImportReadError(
+      'This file is from Moodle and holds homework, not a schedule. Open it with the Moodle import.',
+    )
   }
   const calendar = parseIcs(text)
   const name =

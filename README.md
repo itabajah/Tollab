@@ -35,6 +35,7 @@ Technion coursework is scattered across Cheesefork, the SAP catalog, Panopto, an
 | 🎥 **Recordings**               | Per-course tabs with inline YouTube/Panopto previews, natural-order sorting, and bulk import from a playlist or Panopto folder.                                                                                                                                                        |
 | 📥 **One-click import**         | Open a Cheesefork calendar file or paste its link (one semester or a range). Courses are looked up in the public Technion catalog of the same semester, and a preview shows every change before it is saved.                                                                           |
 | 🎓 **Grades**                   | Your average by the Technion's rules, a target, and the grade you still need to reach it.                                                                                                                                                                                              |
+| 🎓 **Homework from Moodle**     | Open the calendar file Moodle exports and pick what to add. Opening a newer file later adds only what is new and moves changed due dates; ticks, notes and your own changes stay.                                                                                                      |
 | 📝 **Midterms**                 | Imported from the Technion catalog or typed in, and shown wherever exams show.                                                                                                                                                                                                         |
 | 🔎 **Course catalog**           | Search the semester's Technion catalog by name or number, and add a course with one group's classes and its exam dates.                                                                                                                                                                |
 | ⏱️ **Study planner**            | Say how many hours each exam needs; the sessions are spread over the days before it, missed ones move on, and today's has a timer.                                                                                                                                                     |
@@ -56,7 +57,7 @@ domain/      Pure logic — no React / zustand / firebase / DOM.
       ▲
 services/    Framework-free side effects. storage (v3 codec + export/import),
              sync (protocol / engine / backends), firebase adapters, and
-             importers (Cheesefork ICS, Technion catalog, YouTube / Panopto).
+             importers (Cheesefork ICS, Moodle ICS, Technion catalog, YouTube / Panopto).
       ▲
 store/       Zustand stores + a session controller (persistence, profiles)
              and the sync host/controller wiring.

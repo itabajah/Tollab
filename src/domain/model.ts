@@ -13,7 +13,7 @@ import { parseYmd } from '@/lib/dates'
  * that meets a higher number must not write, because it would strip the fields
  * it doesn't know. A missing `dataVersion` means 3.
  */
-export const SUPPORTED_DATA_VERSION = 5
+export const SUPPORTED_DATA_VERSION = 6
 
 /** True when a stored, cloud or exported record was written by a newer build. */
 export function isFromNewerVersion(record: unknown): boolean {
@@ -309,6 +309,21 @@ export const studyPlanSchema = z.object({
 })
 export type StudyPlanData = z.infer<typeof studyPlanSchema>
 
+/**
+ * What Moodle last said about one deadline, kept after its homework is deleted.
+ * It tells a deadline Moodle moved from one the user changed, and keeps a second
+ * import from bringing back what the user deleted or left out.
+ */
+export const moodleItemSchema = z.object({
+  /** The id of the event in Moodle's calendar. */
+  id: z.string(),
+  /** 'YYYY-MM-DD HH:MM' */
+  due: z.string().default(''),
+  /** The homework it belongs to; '' when the user left it out. */
+  homeworkId: z.string().default(''),
+})
+export type MoodleItem = z.infer<typeof moodleItemSchema>
+
 export const semesterSchema = z.object({
   id: z.string(),
   name: z.string().min(1).pipe(limitedText(VALIDATION_LIMITS.SEMESTER_NAME_MAX)),
@@ -328,6 +343,7 @@ export const semesterSchema = z.object({
   hiddenExamIds: z.array(z.string()).default([]),
   customExams: z.array(customExamSchema).default([]),
   studyPlan: studyPlanSchema.prefault({}),
+  moodleItems: z.array(moodleItemSchema).default([]),
 })
 export type Semester = z.infer<typeof semesterSchema>
 

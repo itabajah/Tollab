@@ -51,8 +51,16 @@ describe('restoreDetails', () => {
     expect(restored.semesters[0]?.courses[0]?.midterms).toHaveLength(1)
   })
 
+  it('puts back what Moodle said for a version 5 app, and only that', () => {
+    const moodleItems = [{ id: '7@moodle', due: '2027-01-01 23:59', homeworkId: '' }]
+    const before = data({ gradeType: 'passFail' }, { moodleItems })
+    const restored = restoreDetails(data({}), before, 5)
+    expect(restored.semesters[0]?.moodleItems).toEqual(moodleItems)
+    expect(restored.semesters[0]?.courses[0]?.gradeType).toBe('numeric')
+  })
+
   it('changes nothing written by this version', () => {
     const current = data({})
-    expect(restoreDetails(current, known, 5)).toBe(current)
+    expect(restoreDetails(current, known, 6)).toBe(current)
   })
 })
