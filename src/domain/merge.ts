@@ -1,5 +1,5 @@
-import { clampText, VALIDATION_LIMITS, type AppData } from '@/domain/model'
-import { DETAILS_DATA_VERSION, restoreDetails } from './restoreDetails'
+import { clampText, SUPPORTED_DATA_VERSION, VALIDATION_LIMITS, type AppData } from '@/domain/model'
+import { restoreDetails } from './restoreDetails'
 import { compareIso, mergeAppData, sameContent } from './merge3'
 
 /**
@@ -73,10 +73,11 @@ function mergeProfile(
   // Data that can't be read here says nothing about what the user wants.
   if (local.data === null) return cloud
   if (cloud.data === null) return local
-  const cloudData =
-    (options.cloudDataVersion ?? DETAILS_DATA_VERSION) < DETAILS_DATA_VERSION
-      ? restoreDetails(cloud.data, base?.data ?? local.data)
-      : cloud.data
+  const cloudData = restoreDetails(
+    cloud.data,
+    base?.data ?? local.data,
+    options.cloudDataVersion ?? SUPPORTED_DATA_VERSION,
+  )
   const data = mergeAppData(base?.data ?? null, local.data, cloudData, now, {
     remoteDeletes: options.cloudDeletes ?? true,
   })

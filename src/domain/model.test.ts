@@ -296,3 +296,52 @@ describe('new detail fields', () => {
     expect(semester.term).toBe('')
   })
 })
+
+describe('fields of the planning features', () => {
+  const load = (semester: object, more: object = {}) =>
+    appDataSchema.parse({
+      semesters: [{ id: 's', name: 'Winter 2026-2027', ...semester }],
+      lastModified: '',
+      ...more,
+    })
+
+  it('fills them in for data saved before they existed', () => {
+    const data = load({ courses: [{ id: 'c', name: 'A', color: '' }] })
+    expect(data.gradeGoal).toEqual({ target: null, priorPoints: 0, priorAverage: 0 })
+    expect(data.semesters[0]?.studyPlan).toEqual({
+      hoursByWeekday: [4, 4, 4, 4, 4, 4, 4],
+      daysOff: [],
+      hours: {},
+      sessions: [],
+    })
+    expect(data.semesters[0]?.courses[0]).toMatchObject({ gradeType: 'numeric', midterms: [] })
+  })
+
+  it('reads damaged values as unset instead of failing the profile', () => {
+    const data = load(
+      {
+        studyPlan: {
+          hoursByWeekday: [1, 2],
+          daysOff: ['nope', '2027-02-01'],
+          hours: { a: 'x' },
+          sessions: [{ id: 'x', examId: 'a', date: 'nope', hours: 2 }],
+        },
+        courses: [
+          { id: 'c', name: 'A', color: '', gradeType: 'new', midterms: [{ id: 'A', moed: 'Z' }] },
+        ],
+      },
+      { gradeGoal: { target: 900, priorPoints: -1, priorAverage: 'x' } },
+    )
+    expect(data.gradeGoal).toEqual({ target: null, priorPoints: 0, priorAverage: 0 })
+    expect(data.semesters[0]?.studyPlan).toEqual({
+      hoursByWeekday: [4, 4, 4, 4, 4, 4, 4],
+      daysOff: ['2027-02-01'],
+      hours: {},
+      sessions: [],
+    })
+    expect(data.semesters[0]?.courses[0]).toMatchObject({
+      gradeType: 'numeric',
+      midterms: [{ id: 'A', moed: 'A', date: '' }],
+    })
+  })
+})

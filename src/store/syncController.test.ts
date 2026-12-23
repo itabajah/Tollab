@@ -121,6 +121,7 @@ describe('createSyncController', () => {
               showCompleted: true,
               showWatchedRecordings: false,
             },
+            gradeGoal: { target: null, priorPoints: 0, priorAverage: 0 },
             lastModified: NOW.toISOString(),
           },
         },

@@ -13,7 +13,7 @@ import { parseYmd } from '@/lib/dates'
  * that meets a higher number must not write, because it would strip the fields
  * it doesn't know. A missing `dataVersion` means 3.
  */
-export const SUPPORTED_DATA_VERSION = 4
+export const SUPPORTED_DATA_VERSION = 5
 
 /** True when a stored, cloud or exported record was written by a newer build. */
 export function isFromNewerVersion(record: unknown): boolean {
@@ -205,6 +205,24 @@ export const examDatesSchema = z
   }))
 export type ExamDates = z.infer<typeof examDatesSchema>
 
+/** How a course's grade enters the average. */
+export const gradeTypeSchema = z
+  .enum(['numeric', 'passFail', 'excluded'])
+  .default('numeric')
+  .catch('numeric')
+export type GradeType = z.infer<typeof gradeTypeSchema>
+
+export const midtermSchema = z.object({
+  id: z.string(),
+  moed: z.enum(['A', 'B', 'C']).default('A').catch('A'),
+  date: optionalYmdSchema,
+  start: optionalHhmmSchema,
+  end: optionalHhmmSchema,
+  /** Such as which students it is for. */
+  note: limitedText(VALIDATION_LIMITS.COURSE_DETAIL_MAX).default(''),
+})
+export type Midterm = z.infer<typeof midtermSchema>
+
 export const courseSchema = z.object({
   id: z.string(),
   name: z.string().min(1).pipe(limitedText(VALIDATION_LIMITS.COURSE_NAME_MAX)),
@@ -219,7 +237,9 @@ export const courseSchema = z.object({
   // catalog fills this with the course's prose syllabus. Sized like `notes`.
   syllabus: limitedText(VALIDATION_LIMITS.NOTES_MAX).default(''),
   notes: limitedText(VALIDATION_LIMITS.NOTES_MAX).default(''),
+  gradeType: gradeTypeSchema,
   exams: examDatesSchema.prefault({}),
+  midterms: z.array(midtermSchema).default([]),
   schedule: z.array(scheduleSlotSchema).default([]).transform(withClassIds),
   homework: z.array(homeworkSchema).default([]),
   recordings: z
@@ -251,6 +271,42 @@ export type CalendarSettings = z.infer<typeof calendarSettingsSchema>
 export const examViewModeSchema = z.enum(['auto', 'semester', 'exam']).default('auto').catch('auto')
 export type ExamViewMode = z.infer<typeof examViewModeSchema>
 
+/** A list of real dates, each once, in order; anything else is dropped. */
+const ymdListSchema = z
+  .array(z.string())
+  .default([])
+  .transform((days) => [...new Set(days)].filter((day) => parseYmd(day) !== null).sort())
+
+const studyHoursSchema = z.number().min(0).max(24)
+
+export const studySessionSchema = z.object({
+  id: z.string(),
+  /** The exam's node id, as `examNodeId` makes it. */
+  examId: z.string(),
+  date: optionalYmdSchema,
+  hours: studyHoursSchema.catch(0),
+  done: z.boolean().default(false),
+})
+export type StudySession = z.infer<typeof studySessionSchema>
+
+/** What the user has time for, what each exam needs, and the sessions planned from it. */
+export const studyPlanSchema = z.object({
+  /** Sunday first. */
+  hoursByWeekday: z
+    .array(studyHoursSchema)
+    .length(7)
+    .default(() => Array<number>(7).fill(4))
+    .catch(() => Array<number>(7).fill(4)),
+  daysOff: ymdListSchema,
+  /** Total study hours per exam node id. */
+  hours: z.record(z.string(), z.number().min(0).max(1000)).default({}).catch({}),
+  sessions: z
+    .array(studySessionSchema)
+    .default([])
+    .transform((sessions) => sessions.filter((s) => s.date !== '' && s.hours > 0)),
+})
+export type StudyPlanData = z.infer<typeof studyPlanSchema>
+
 export const semesterSchema = z.object({
   id: z.string(),
   name: z.string().min(1).pipe(limitedText(VALIDATION_LIMITS.SEMESTER_NAME_MAX)),
@@ -258,10 +314,7 @@ export const semesterSchema = z.object({
   startDate: optionalYmdSchema,
   endDate: optionalYmdSchema,
   /** Dates between them without classes, in order. */
-  daysOff: z
-    .array(z.string())
-    .default([])
-    .transform((days) => [...new Set(days)].filter((day) => parseYmd(day) !== null).sort()),
+  daysOff: ymdListSchema,
   /** Technion catalog term such as '2026-201', '' = take it from the name. */
   term: z
     .string()
@@ -272,6 +325,7 @@ export const semesterSchema = z.object({
   examViewMode: examViewModeSchema,
   hiddenExamIds: z.array(z.string()).default([]),
   customExams: z.array(customExamSchema).default([]),
+  studyPlan: studyPlanSchema.prefault({}),
 })
 export type Semester = z.infer<typeof semesterSchema>
 
@@ -286,9 +340,18 @@ export const settingsSchema = z.object({
 })
 export type Settings = z.infer<typeof settingsSchema>
 
+/** The average the user aims for, and what they earned before the saved semesters. */
+export const gradeGoalSchema = z.object({
+  target: z.number().min(0).max(100).nullable().default(null).catch(null),
+  priorPoints: z.number().min(0).max(500).default(0).catch(0),
+  priorAverage: z.number().min(0).max(100).default(0).catch(0),
+})
+export type GradeGoal = z.infer<typeof gradeGoalSchema>
+
 export const appDataSchema = z.object({
   semesters: z.array(semesterSchema).default([]),
   settings: settingsSchema.prefault({}),
+  gradeGoal: gradeGoalSchema.prefault({}),
   lastModified: z.string(),
 })
 export type AppData = z.infer<typeof appDataSchema>

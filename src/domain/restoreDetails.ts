@@ -1,7 +1,10 @@
 import type { AppData, Course, ScheduleSlot, Semester } from './model'
 
 /** Data version that added class details, exam times, due times and semester dates. */
-export const DETAILS_DATA_VERSION = 4
+const DETAILS_DATA_VERSION = 4
+
+/** Data version that added grade types, midterms, study plans and the grade goal. */
+const PLANNING_DATA_VERSION = 5
 
 const byId = <T extends { id: string }>(items: readonly T[]) =>
   new Map(items.map((item) => [item.id, item]))
@@ -55,16 +58,40 @@ function restoreSemester(old: Semester, known: Semester): Semester {
   }
 }
 
-/**
- * An app from before {@link DETAILS_DATA_VERSION} drops the fields it doesn't
- * know when it saves. That is not an edit, so put back what was `known` before
- * it, for everything the old app left as it was.
- */
-export function restoreDetails(old: AppData, known: AppData): AppData {
+function restorePlanning(old: AppData, known: AppData): AppData {
   const semesters = byId(known.semesters)
   return {
     ...old,
+    gradeGoal: known.gradeGoal,
     semesters: old.semesters.map((semester) => {
+      const match = semesters.get(semester.id)
+      if (!match) return semester
+      const courses = byId(match.courses)
+      return {
+        ...semester,
+        studyPlan: match.studyPlan,
+        courses: semester.courses.map((course) => {
+          const { gradeType, midterms } = courses.get(course.id) ?? course
+          return { ...course, gradeType, midterms }
+        }),
+      }
+    }),
+  }
+}
+
+/**
+ * An older app drops the fields it doesn't know when it saves. That is not an
+ * edit, so put back what was `known` before it, for everything the old app left
+ * as it was. `version` is the data version of the app that saved `old`.
+ */
+export function restoreDetails(old: AppData, known: AppData, version: number): AppData {
+  if (version >= PLANNING_DATA_VERSION) return old
+  const restored = restorePlanning(old, known)
+  if (version >= DETAILS_DATA_VERSION) return restored
+  const semesters = byId(known.semesters)
+  return {
+    ...restored,
+    semesters: restored.semesters.map((semester) => {
       const match = semesters.get(semester.id)
       return match ? restoreSemester(semester, match) : semester
     }),

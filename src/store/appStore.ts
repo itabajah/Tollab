@@ -4,17 +4,21 @@ import { current, produce } from 'immer'
 import {
   calendarSettingsSchema,
   courseSchema,
+  gradeGoalSchema,
   semesterSchema,
   settingsSchema,
+  studyPlanSchema,
   VALIDATION_LIMITS,
   type AppData,
   type CalendarSettings,
   type Course,
+  type GradeGoal,
   type Homework,
   type HomeworkSort,
   type RecordingSort,
   type Semester,
   type Settings,
+  type StudyPlanData,
 } from '@/domain/model'
 import { createSemester, sortSemesters } from '@/domain/semester'
 import { generateCourseColor } from '@/domain/colors'
@@ -54,6 +58,8 @@ export interface AppStoreState {
   updateSemesterDates: (id: string, patch: Partial<SemesterDates>) => void
   deleteSemester: (id: string) => void
   updateSettings: (patch: Partial<Settings>) => void
+  updateGradeGoal: (patch: Partial<GradeGoal>) => void
+  updateStudyPlan: (semesterId: string, patch: Partial<StudyPlanData>) => void
   updateCalendarSettings: (semesterId: string, patch: Partial<CalendarSettings>) => void
   /** Sets the color scheme and regenerates every course color (legacy resetAllColors). */
   applyColorTheme: (colorTheme: Settings['colorTheme'], baseColorHue: number) => void
@@ -222,6 +228,26 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
             const next = readable(settingsSchema, { ...current(s.data.settings), ...patch })
             if (next === null) return
             s.data.settings = next
+            stamp(s)
+          }),
+
+        updateGradeGoal: (patch) =>
+          set((s) => {
+            const prev = current(s.data.gradeGoal)
+            const next = readable(gradeGoalSchema, { ...prev, ...patch })
+            if (next === null || deepEqual(next, prev)) return
+            s.data.gradeGoal = next
+            stamp(s)
+          }),
+
+        updateStudyPlan: (semesterId, patch) =>
+          set((s) => {
+            const semester = s.data.semesters.find((sem) => sem.id === semesterId)
+            if (!semester) return
+            const prev = current(semester.studyPlan)
+            const next = readable(studyPlanSchema, { ...prev, ...patch })
+            if (next === null || deepEqual(next, prev)) return
+            semester.studyPlan = next
             stamp(s)
           }),
 
