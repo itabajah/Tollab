@@ -44,7 +44,7 @@ export function Button({
       disabled={disabled || loading}
       {...props}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-control font-medium ease-standard transition-[background-color,border-color,color,box-shadow,transform] duration-150',
+        'inline-flex max-w-full shrink-0 items-center justify-center gap-1.5 rounded-control font-medium ease-standard transition-[background-color,border-color,color,box-shadow,transform] duration-150',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface',
         'active:scale-[0.98] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none disabled:active:scale-100',
         variantClasses[variant],

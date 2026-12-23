@@ -24,7 +24,7 @@ export function ChoiceCards<T extends string>({
   return (
     <fieldset>
       <legend className="label-caps mb-1.5 text-ink-muted">{legend}</legend>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(4.75rem,1fr))] gap-2">
         {choices.map((choice) => (
           <label
             key={choice.value}

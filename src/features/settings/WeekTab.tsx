@@ -52,7 +52,7 @@ export function WeekTab() {
       <p className="text-body text-ink-muted">
         What the Week screen shows in <bdi>{semester.name}</bdi>.
       </p>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-3">
         {hourField(
           'Day starts at',
           startHour,
@@ -69,7 +69,7 @@ export function WeekTab() {
 
       <fieldset>
         <legend className="label-caps mb-1.5 text-ink-muted">Days</legend>
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(2rem,1fr))] gap-1.5">
           {DAY_LABELS.map((label, day) => {
             const shown = visibleDays.includes(day)
             // The week needs at least one day.

@@ -65,6 +65,7 @@ for (const [what, width, fontSize] of [
       '/#/exams',
       '/#/courses',
       '/#/course/c1',
+      '/#/import',
     ]) {
       await page.goto(address)
       await page.addStyleTag({ content: `html { font-size: ${fontSize} }` })

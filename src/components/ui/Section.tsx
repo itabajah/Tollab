@@ -57,7 +57,7 @@ export function TextButton({ className, ...props }: ButtonHTMLAttributes<HTMLBut
       type="button"
       {...props}
       className={cn(
-        'min-h-11 text-sm font-medium text-ink underline underline-offset-[3px] hover:no-underline',
+        'min-h-11 text-start text-sm font-medium text-ink underline underline-offset-[3px] hover:no-underline',
         className,
       )}
     />

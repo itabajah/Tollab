@@ -5,7 +5,7 @@ import { AppearanceTab } from './AppearanceTab'
 import { WeekTab } from './WeekTab'
 
 const tabTrigger =
-  'rounded-xs border border-transparent px-2.5 py-1.5 sm:px-3 text-body text-ink-muted transition-colors hover:text-ink data-[state=active]:border-line data-[state=active]:bg-inset data-[state=active]:text-ink'
+  'min-h-11 rounded-xs border border-transparent px-2.5 py-1.5 sm:px-3 text-body text-ink-muted transition-colors hover:text-ink data-[state=active]:border-line data-[state=active]:bg-inset data-[state=active]:text-ink'
 
 export type SettingsTab = 'profile' | 'appearance' | 'week'
 
@@ -23,7 +23,7 @@ export function SettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange} title="Settings" wide>
       <Tabs.Root defaultValue={initialTab}>
         <Tabs.List
-          className="mb-4 flex gap-1 border-b border-line pb-2"
+          className="mb-4 flex flex-wrap gap-1 border-b border-line pb-2"
           aria-label="Settings sections"
         >
           <Tabs.Trigger value="profile" className={tabTrigger}>
