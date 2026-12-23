@@ -69,7 +69,10 @@ function unescapeIcsText(value: string): string {
   return value.replace(/\\([\\;,nN])/g, (_, ch: string) => (ch === 'n' || ch === 'N' ? '\n' : ch))
 }
 
-interface IcsEvent {
+export interface IcsEvent {
+  uid: string
+  /** The course's short name in a Moodle file. */
+  categories: string
   summary: string
   description: string
   location: string
@@ -79,7 +82,10 @@ interface IcsEvent {
   exdates: string[]
 }
 
-function collectEvents(lines: string[]): { events: IcsEvent[]; calendarName: string } {
+/** Moodle writes its name in the file, and its events mean something else than Cheesefork's. */
+export const isMoodleCalendar = (text: string) => /^PRODID.*moodle/im.test(text)
+
+export function collectEvents(lines: string[]): { events: IcsEvent[]; calendarName: string } {
   const events: IcsEvent[] = []
   let calendarName = ''
   let current: IcsEvent | null = null
@@ -97,6 +103,8 @@ function collectEvents(lines: string[]): { events: IcsEvent[]; calendarName: str
 
     if (key === 'BEGIN' && value === 'VEVENT' && current === null) {
       current = {
+        uid: '',
+        categories: '',
         summary: '',
         description: '',
         location: '',
@@ -113,7 +121,9 @@ function collectEvents(lines: string[]): { events: IcsEvent[]; calendarName: str
       events.push(current)
       current = null
     } else if (current !== null && nestedDepth === 0) {
-      if (key === 'SUMMARY') current.summary = unescapeIcsText(value)
+      if (key === 'UID') current.uid = value
+      else if (key === 'CATEGORIES') current.categories = unescapeIcsText(value).trim()
+      else if (key === 'SUMMARY') current.summary = unescapeIcsText(value)
       else if (key === 'DESCRIPTION') current.description = unescapeIcsText(value)
       else if (key === 'LOCATION') current.location = unescapeIcsText(value)
       else if (key === 'DTSTART') current.dtstart = value
