@@ -6,7 +6,7 @@ import {
 } from '@/domain/model'
 import { newId } from '@/domain/ids'
 import { DEFAULT_PROFILE_NAME } from '@/domain/merge'
-import { mergeAppData } from '@/domain/merge3'
+import { mergeAppData, sameContent } from '@/domain/merge3'
 import { deepEqual } from '@/lib/deepEqual'
 import {
   loadActiveProfileId,
@@ -70,6 +70,12 @@ export interface Session {
   switchProfile: (id: string) => void
   importProfile: (parsed: ParsedImport) => { profileId: string; name: string }
   buildExport: () => ExportFileV3
+  /**
+   * Runs an edit and returns a function that takes it back. Undo reverts only
+   * what this edit changed: anything edited or synced since then stays. It
+   * returns false when there is nothing left to take back.
+   */
+  undoable: (edit: () => void) => () => boolean
   /** Safety copies of saved data that could not be read, for the user to download. */
   unreadableCopies: () => UnreadableCopy[]
   /** Picks up what another tab of the same browser saved, keeping this tab's own edits. */
@@ -373,6 +379,31 @@ export function createSession(options: SessionOptions): Session {
       const name = uniqueProfileName(base)
       const meta = addProfile(name, parsed.data)
       return { profileId: meta.id, name: meta.name }
+    },
+
+    undoable(edit) {
+      const profileId = profilesStore.getState().activeProfileId
+      const { data: before, currentSemesterId } = appStore.getState()
+      edit()
+      const { data: after } = appStore.getState()
+      let done = after === before
+
+      return () => {
+        if (done || profilesStore.getState().activeProfileId !== profileId) return false
+        done = true
+        // The state after the edit is the common ancestor: going back to `before`
+        // is one change to it, and everything that happened since is the other.
+        const { data } = appStore.getState()
+        const restored = mergeAppData(after, data, before, now())
+        if (sameContent(restored, data)) return false
+        appStore.getState().setData({ ...restored, lastModified: now().toISOString() })
+        const reselect =
+          currentSemesterId !== null &&
+          !after.semesters.some((s) => s.id === currentSemesterId) &&
+          restored.semesters.some((s) => s.id === currentSemesterId)
+        if (reselect) appStore.getState().selectSemester(currentSemesterId)
+        return true
+      }
     },
 
     buildExport() {
