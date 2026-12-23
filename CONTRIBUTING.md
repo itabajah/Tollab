@@ -23,7 +23,7 @@ runs, in order: **typecheck → lint (zero warnings) → format check → covera
 pnpm test           # unit + component tests (Vitest)
 pnpm test:watch     # watch mode
 pnpm test:coverage  # with per-layer coverage floors
-pnpm e2e            # Playwright (Chromium) — builds + previews first
+pnpm e2e            # Playwright (Chromium) on the built app: run `pnpm build` first
 pnpm lint           # ESLint (--max-warnings 0)
 pnpm format         # Prettier --write
 ```

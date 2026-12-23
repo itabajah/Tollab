@@ -8,12 +8,12 @@ What you need today, your week, your whole semester on one map, and a page for e
 
 [**Live at tollab.co.il →**](https://tollab.co.il)
 
-[![CI](https://github.com/itabajah/Tollab/actions/workflows/ci.yml/badge.svg)](https://github.com/itabajah/Tollab/actions/workflows/ci.yml)
+[![CI](https://github.com/itabajah/Tollab/actions/workflows/deploy.yml/badge.svg)](https://github.com/itabajah/Tollab/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 [![React 19](https://img.shields.io/badge/React-19-black.svg)](https://react.dev)
-[![Vite 7](https://img.shields.io/badge/Vite-7-black.svg)](https://vite.dev)
+[![Vite 8](https://img.shields.io/badge/Vite-8-black.svg)](https://vite.dev)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-black.svg)](https://www.typescriptlang.org)
-[![tests](https://img.shields.io/badge/tests-930%2B-black.svg)](#testing--quality)
+[![tests](https://img.shields.io/badge/tests-1%2C250%2B-black.svg)](#testing--quality)
 [![coverage ~96%](https://img.shields.io/badge/coverage-~96%25-black.svg)](#testing--quality)
 
 </div>
@@ -83,20 +83,20 @@ UI action → store mutation (stamps lastModified) → 250ms debounce → localS
 RTDB change → echo-suppressed → three-way merge with local → applied to the UI
 ```
 
-One Realtime Database node per user (`tollab/users/<uid>/data`) holds every profile. Merges compare this browser's data and the cloud's with the last copy both agreed on, item by item: changes to different items are all kept, a deletion on one device reaches the others, and an edit beats a deletion. If both sides changed the same field, the newer profile wins. Uploads are compare-and-swap, so a device never overwrites a cloud copy it hasn't seen.
+One Realtime Database node per user (`tollab/users/<uid>/data`) holds every profile. Merges compare this browser's data and the cloud's with the last copy both agreed on, item by item: changes to different items are all kept, a deletion on one device reaches the others, and an edit beats a deletion. What an older version of the app drops when it saves is put back (`domain/olderApp.ts`). If both sides changed the same field, the newer profile wins. Uploads are compare-and-swap, so a device never overwrites a cloud copy it hasn't seen.
 
 ## Tech stack
 
 | Area       | Choice                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| Build / UI | **Vite 7**, **React 19**, **TypeScript** (strict + `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) |
+| Build / UI | **Vite 8**, **React 19**, **TypeScript** (strict + `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) |
 | Styling    | **Tailwind CSS v4** (CSS-first `@theme`), design tokens, light/dark via `[data-theme]`                       |
 | State      | **Zustand v5** + **immer**; pure domain kept React-free                                                      |
 | Validation | **Zod v4** — domain model → types, storage codec, import/export, cloud payload                               |
-| Cloud      | **Firebase v11** (Auth + Realtime Database), sign-in with Google                                             |
+| Cloud      | **Firebase v13** (Auth + Realtime Database), sign-in with Google                                             |
 | Primitives | **Radix UI**                                                                                                 |
-| Testing    | **Vitest** (unit + jsdom component), **Playwright** E2E, **MSW** for network mocks                           |
-| Tooling    | **ESLint 9** flat config (lint-enforced boundaries) + **Prettier**, **pnpm**, Node ≥ 22                      |
+| Testing    | **Vitest** (unit + jsdom component), **Playwright** E2E                                                      |
+| Tooling    | **ESLint 10** flat config (lint-enforced boundaries) + **Prettier**, **pnpm**, Node ≥ 22                     |
 
 ## Getting started
 
@@ -110,7 +110,7 @@ Common scripts:
 ```bash
 pnpm test           # unit + component tests
 pnpm test:coverage  # with per-layer coverage gates
-pnpm e2e            # Playwright (builds + previews first)
+pnpm e2e            # Playwright on the built app (run `pnpm build` first)
 pnpm verify         # typecheck + lint + format:check + coverage + build (the CI gate)
 ```
 
@@ -120,10 +120,10 @@ Cloud sync is optional. Without `VITE_FIREBASE_*` env vars the app keeps everyth
 
 ## Testing & quality
 
-Quality is gated in CI on every push and PR:
+Quality is gated in CI on every PR, and again before every publish:
 
-- **1,080 unit & component tests** at **~96% line coverage**, with **per-layer coverage floors** (strictest in `domain/`, looser in `features/`) that fail the build if breached.
-- **Playwright** end-to-end suite (Chromium) covering the shell, onboarding, and course flows.
+- **More than 1,250 unit & component tests** at **~96% line coverage**, with **per-layer coverage floors** (strictest in `domain/`, looser in `features/`) that fail the build if breached.
+- **Playwright** end-to-end suite (Chromium) covering onboarding, courses, imports, saving, phones and all three languages.
 - `pnpm verify` runs **typecheck → lint (zero warnings) → format check → coverage → build**, and CI additionally enforces a **450 KB gzipped bundle budget**.
 - Enforced architecture: `domain → services → store → features` import boundaries are checked by ESLint, not convention.
 
@@ -138,7 +138,7 @@ Tollab is a personal, per-user app; your schedule lives in your browser and (opt
 
 ## Deployment
 
-GitHub Actions builds `dist/` and publishes to **GitHub Pages** (custom domain via `public/CNAME`). Firebase web config is injected at build time from repository secrets (the Firebase web API key is a public client identifier — access control rests on the RTDB rules + Google Auth, not the key). The deploy workflow is `workflow_dispatch`-only until cutover, to protect the live site.
+GitHub Actions builds `dist/` and publishes to **GitHub Pages** (custom domain via `public/CNAME`). Firebase web config is injected at build time from repository secrets (the Firebase web API key is a public client identifier — access control rests on the RTDB rules + Google Auth, not the key). Every merge into `main` publishes by itself once all checks pass; if a check fails or a Firebase setting is missing, the site stays as it was. The workflow can also be started by hand from the Actions tab.
 
 Realtime Database rules live in `database.rules.json` (referenced by `firebase.json`): deny-by-default with per-user isolation and a payload-shape check. Deploy them with the manual **Deploy Firebase Database Rules** workflow (needs `FIREBASE_TOKEN` + `FIREBASE_PROJECT_ID`) or locally via `npx firebase-tools deploy --only database`.
 
