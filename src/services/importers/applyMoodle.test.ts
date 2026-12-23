@@ -43,7 +43,8 @@ describe('applyMoodle', () => {
 
   it.each([
     ['234247', 'algo'],
-    ['02340247.202601', 'algo'],
+    ['02340247.200', 'algo'],
+    ['02340247.201', ''],
     ['234247 - Algorithms', 'algo'],
     ['אלגוריתמים 1', 'algo'],
     ['calculus', 'calc'],

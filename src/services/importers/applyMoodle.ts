@@ -4,6 +4,7 @@ import {
   canonicalCourseNumber,
   splitCourseNumber,
 } from '@/domain/courseIdentity'
+import { semesterTerm } from '@/domain/semester'
 import type { MoodleEvent } from './moodle'
 
 /**
@@ -62,13 +63,16 @@ const dueOf = ({ dueDate, dueTime }: Due) => `${dueDate} ${dueTime}`.trim()
 const homeworkIdOf = (event: MoodleEvent) => `moodle-${event.id}`
 
 /**
- * The course a Moodle short name means. It usually holds the course number,
- * sometimes followed by the term ("02340247.202601").
+ * The course a Moodle short name means. The Technion's are the course number and
+ * the part of the year, "02340247.200": 200 is winter, 201 spring, 202 summer.
  */
-function findCourse(category: string, courses: readonly Course[]): string {
-  const numbers = (category.match(/(?<!\d)\d{6,8}(?!\d)/g) ?? [])
-    .filter((n, i) => i === 0 || !/^20\d{2}0[1-3]$/.test(n))
-    .map(canonicalCourseNumber)
+function findCourse(category: string, semester: Semester): string {
+  const { courses } = semester
+  const part = /\.(20[0-2])$/.exec(category)?.[1]
+  const term = semesterTerm(semester)
+  // The same course in another semester has other homework.
+  if (part && term && !term.endsWith(`-${part}`)) return ''
+  const numbers = (category.match(/(?<!\d)\d{6,8}(?!\d)/g) ?? []).map(canonicalCourseNumber)
   const named = courses.map((course) => ({ id: course.id, ...splitCourseNumber(course) }))
   const byNumber = named.filter(
     (c) => c.number && numbers.includes(canonicalCourseNumber(c.number)),
@@ -150,7 +154,7 @@ export function applyMoodle(
   const groups = [...byCategory].map(([category, group]): MoodleGroup => {
     // A course the user chose for this category in an earlier import.
     const before = group.map((event) => linked(event)?.courseId).find(Boolean)
-    const courseId = choices.courses?.[category] ?? before ?? findCourse(category, semester.courses)
+    const courseId = choices.courses?.[category] ?? before ?? findCourse(category, semester)
     const course = semester.courses.find((c) => c.id === courseId)
     return {
       category,

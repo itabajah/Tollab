@@ -51,6 +51,18 @@ describe('MoodleImport', () => {
     expect(titles(app, 1)).toContain('Sheet 10')
   })
 
+  it('keeps events that may not be homework out of the way', async () => {
+    const app = renderApp({
+      semester: winter({ courses: [{ ...courses[0]!, number: '02340123' }] }),
+    })
+    await openFile(app)
+    await screen.findByRole('checkbox', { name: /תרגיל 4/ })
+    expect(screen.queryByRole('checkbox', { name: /שעת קבלה/ })).toBeNull()
+    expect(screen.getByText('Not listed: 1 opening time and 3 repeating meetings.')).toBeVisible()
+    await app.user.click(screen.getAllByRole('button', { name: 'Show 1 other event' })[0]!)
+    expect(screen.getByRole('checkbox', { name: /שעת קבלה/ })).not.toBeChecked()
+  })
+
   it('changes nothing when cancelled', async () => {
     const app = renderApp({ semester: semester() })
     const before = app.semesterNow()
