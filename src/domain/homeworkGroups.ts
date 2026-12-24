@@ -92,6 +92,10 @@ export function guessGroup(course: Grouped, title: string): string {
   )
 }
 
+/** The group with this name, however it is written: "HW" and "hw" are the same. */
+export const groupNamed = (course: Grouped, name: string) =>
+  course.homeworkGroups.find((group) => kindOf(group.name) === kindOf(name))
+
 /** The course's group, or undefined for homework that counts under none. */
 export const groupById = (course: Grouped, id: string) =>
   course.homeworkGroups.find((group) => group.id === id)

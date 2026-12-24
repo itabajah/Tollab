@@ -113,6 +113,8 @@ export function claimStorage(storage: StorageLike, uid: string): boolean {
     return true
   }
 
+  // Another person may be signing in: the chat is not theirs, and neither is the choice to use it.
+  storage.removeItem(STORAGE_KEYS.ASSISTANT)
   // Only for this account's profiles. Its last cloud copy covers it when it returns.
   storage.removeItem(STORAGE_KEYS.LAST_SAVED)
   // When another tab began this switch, the live data is no longer whole, but the stash is.
@@ -144,6 +146,7 @@ export function forgetOwner(storage: StorageLike): void {
   storage.removeItem(STORAGE_KEYS.LAST_SAVED)
   storage.removeItem(STORAGE_KEYS.SELECTED_SEMESTER)
   storage.removeItem(STORAGE_KEYS.STUDY_TIMER)
+  storage.removeItem(STORAGE_KEYS.ASSISTANT)
   storage.removeItem(syncBaseKey(owner))
   storage.removeItem(STORAGE_KEYS.SYNC_OWNER)
 }

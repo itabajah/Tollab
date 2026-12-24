@@ -85,6 +85,11 @@ jobs:
           # `https://<worker>.workers.dev/?url={url}` — as EITHER a repo Variable
           # or a Secret (the `||` picks up whichever you used).
           VITE_CORS_PROXY: ${{ vars.VITE_CORS_PROXY || secrets.VITE_CORS_PROXY }}
+          # The assistant talks to the server in workers/assistant/, which runs at
+          # this address. To publish the site without the assistant, add the
+          # repository variable VITE_ASSISTANT_URL with the value `off` and run
+          # this workflow again. Another address there replaces this one.
+          VITE_ASSISTANT_URL: ${{ vars.VITE_ASSISTANT_URL != 'off' && (vars.VITE_ASSISTANT_URL || 'https://tollab-assistant.tollab-app.workers.dev') || '' }}
 
       - name: Verify deployable artifact
         run: |

@@ -24,6 +24,7 @@ import { useNow } from '@/hooks/useNow'
 import { useSemester } from '@/hooks/useSemester'
 import { useStyle } from '@/hooks/session'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
+import { AssistantButton, AssistantNote } from '@/features/assistant/TodayLinks'
 import { NoCourses } from '@/features/courses/NoCourses'
 import { GradesSection } from '@/features/grades/GradesSection'
 import { HomeworkRow } from '@/features/homework/HomeworkRow'
@@ -62,6 +63,7 @@ export function TodayPage() {
         {week ? t.today.dateAndWeek(date, week.number) : date}
       </h1>
       <div className="-my-2 -me-3 ms-auto flex">
+        <AssistantButton className={onBlock} />
         <ThemeButton className={onBlock} />
         <button
           type="button"
@@ -107,6 +109,7 @@ export function TodayPage() {
           <div>
             <HeadlineBlock head={head} now={now} todo={todo} top={top} />
             <div className="flex flex-col gap-6 px-5 pt-5 lg:px-0">
+              <AssistantNote />
               <DayPlan semester={semester} head={head} now={now} todo={todo} />
             </div>
           </div>
@@ -140,7 +143,12 @@ function TilesToday({
   const next =
     head.kind === 'exam' ? undefined : upcomingExams(semester, now).find((e) => e.days > 0)
   const block = <HeadlineBlock head={head} now={now} todo={todo} />
-  const plan = <DayPlan semester={semester} head={head} now={now} todo={todo} />
+  const plan = (
+    <>
+      <AssistantNote />
+      <DayPlan semester={semester} head={head} now={now} todo={todo} />
+    </>
+  )
   if (top) {
     return (
       <div className="flex flex-col gap-3 px-3 pt-3">

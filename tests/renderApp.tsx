@@ -4,8 +4,13 @@ import type { z } from 'zod'
 import App from '@/App'
 import { semesterSchema, type courseSchema } from '@/domain/model'
 import { Providers } from '@/features/app/Providers'
+import type { AssistantClient } from '@/services/assistant/client'
 import { createMemoryStorage } from '@/services/storage/localStore'
+import { createAssistantController } from '@/store/assistantController'
 import { createSession } from '@/store/session'
+import { createSyncController } from '@/store/syncController'
+import type { AuthService } from '@/services/firebase/auth'
+import { createFakeBackend } from '@/services/sync/fakeBackend'
 import { setMessages } from '@/lib/i18n'
 import { ar } from '@/lib/i18n/ar'
 import { en } from '@/lib/i18n/en'
@@ -80,6 +85,10 @@ export function renderApp({
   semester = winter() as ReturnType<typeof winter> | null,
   /** The network; offline unless a test needs it. */
   fetch = (() => Promise.reject(new Error('offline'))) as typeof globalThis.fetch,
+  /** What the assistant answers; there is no assistant without it. */
+  ask = null as AssistantClient['ask'] | null,
+  /** The Google sign-in. With it, the assistant answers only who is signed in. */
+  auth = null as AuthService | null,
 } = {}) {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -101,11 +110,29 @@ export function renderApp({
     setData({ ...data, semesters: [semester] })
     selectSemester(semester.id)
   }
+  const assistant =
+    ask &&
+    createAssistantController({
+      session,
+      storage: createMemoryStorage(),
+      client: { ask, wake: async () => {} },
+      readFile: async () => ({ images: [], cut: false }),
+      needsSignIn: auth !== null,
+    })
+  const syncController =
+    auth &&
+    createSyncController({
+      session,
+      storage: createMemoryStorage(),
+      clientId: 'c',
+      auth,
+      createBackend: () => createFakeBackend(),
+    })
   setMessages(MESSAGES[language])
   session.language.setState({ language })
   const user = userEvent.setup()
   render(
-    <Providers session={session}>
+    <Providers session={session} assistant={assistant} syncController={syncController}>
       <App />
     </Providers>,
   )
@@ -115,5 +142,5 @@ export function renderApp({
       window.dispatchEvent(new HashChangeEvent('hashchange'))
     })
   const semesterNow = () => session.appStore.getState().data.semesters[0]!
-  return { user, session, open, semesterNow }
+  return { user, session, assistant, open, semesterNow }
 }

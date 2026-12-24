@@ -20,6 +20,10 @@ import '@/styles/theme.css'
 import '@/styles/styles.css'
 import { createSession, UnreadableDataError } from '@/store/session'
 import { createProblemReporter } from '@/store/problemReporter'
+import { createAssistantController, type AssistantController } from '@/store/assistantController'
+import { createAssistantClient } from '@/services/assistant/client'
+import { createPasses } from '@/services/assistant/passes'
+import { readFile } from '@/services/assistant/readFile'
 import { createSyncController, type SyncController } from '@/store/syncController'
 import { ensureClientId } from '@/services/storage/localStore'
 import { firebaseConfigFromEnv } from '@/services/firebase/config'
@@ -76,6 +80,33 @@ if (firebaseConfig) {
   cloud.auth.onChange((user) => problems.setUser(user?.uid ?? null))
 }
 
+// The assistant is optional too. Its gate on another site answers only students
+// who are signed in with Google, so without cloud sync there is no way to use it.
+let assistant: AssistantController | null = null
+if (import.meta.env.VITE_ASSISTANT_URL) {
+  const url: string = import.meta.env.VITE_ASSISTANT_URL
+  const ownServer = url.startsWith('/')
+  const { auth, passes: marks } = cloud ?? {}
+  if (ownServer || (auth && marks)) {
+    const passes =
+      ownServer || !auth || !marks
+        ? null
+        : createPasses(marks, () => auth.currentUser()?.uid ?? null)
+    assistant = createAssistantController({
+      session,
+      storage,
+      client: createAssistantClient({
+        url,
+        ...(passes ? { pass: passes.get } : {}),
+        onLeft: (left) => assistant?.store.setState({ left }),
+      }),
+      readFile,
+      needsSignIn: !ownServer,
+      onTurnOff: () => void passes?.revoke().catch(() => {}),
+    })
+  }
+}
+
 // Apply the persisted theme and style before first paint to avoid a flash of wrong ones.
 document.documentElement.dataset.theme = shownTheme(
   session.appStore.getState().data.settings,
@@ -89,14 +120,18 @@ const flushAll = () => {
   session.flush()
   void syncController?.flush()
 }
+const syncFromOtherTab = () => {
+  session.syncFromOtherTab()
+  assistant?.syncFromOtherTab()
+}
 window.addEventListener('beforeunload', flushAll)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) flushAll()
-  else session.syncFromOtherTab() // a frozen tab misses storage events
+  else syncFromOtherTab() // a frozen tab misses storage events
 })
 // Fired only for changes made by other tabs.
 window.addEventListener('storage', (event) => {
-  if (event.key === null || event.key.startsWith('tollab:v3:')) session.syncFromOtherTab()
+  if (event.key === null || event.key.startsWith('tollab:v3:')) syncFromOtherTab()
 })
 
 // The other languages load on demand. Waiting keeps the page from starting in English.
@@ -106,7 +141,7 @@ showDirection(session.language.getState().language)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary onError={(error) => problems.report('crash', error)}>
-      <Providers session={session} syncController={syncController}>
+      <Providers session={session} syncController={syncController} assistant={assistant}>
         <App />
       </Providers>
     </ErrorBoundary>

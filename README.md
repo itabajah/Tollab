@@ -13,7 +13,7 @@ What you need today, your week, your whole semester on one map, and a page for e
 [![React 19](https://img.shields.io/badge/React-19-black.svg)](https://react.dev)
 [![Vite 8](https://img.shields.io/badge/Vite-8-black.svg)](https://vite.dev)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-black.svg)](https://www.typescriptlang.org)
-[![tests](https://img.shields.io/badge/tests-1%2C300%2B-black.svg)](#testing--quality)
+[![tests](https://img.shields.io/badge/tests-1%2C500%2B-black.svg)](#testing--quality)
 [![coverage ~96%](https://img.shields.io/badge/coverage-~96%25-black.svg)](#testing--quality)
 
 </div>
@@ -37,6 +37,7 @@ Technion coursework is scattered across Cheesefork, the SAP catalog, Panopto, an
 | ☀️ **Today**                    | Opens first, in the color of the class you are in: room, time left, the rest of the day, and all open homework. In the exam period it turns to the next exam. With a playful quip.                                                                                                     |
 | 🎥 **Recordings**               | Per-course tabs with inline YouTube/Panopto previews, natural-order sorting, and bulk import from a playlist or Panopto folder.                                                                                                                                                        |
 | 📥 **Import screen**            | One place for a Cheesefork calendar (file or link, one semester or a range), updates from the public Technion catalog, and homework from Moodle. A preview shows every change before it is saved.                                                                                      |
+| ✨ **Assistant**                | Optional. Tell it what changed, or give it a syllabus as a PDF or a photo, and it adds homework, exam dates and study time. What comes from a file waits until you accept it, and every change can be undone until the page is closed. Needs a Google sign-in.                         |
 | 📊 **Statistics**               | Homework done and late, the weeks ahead, recordings, study hours, and what moves your average.                                                                                                                                                                                         |
 | 🎨 **Six styles**               | Six looks to choose from in Settings, each in light and dark.                                                                                                                                                                                                                          |
 | 💾 **Backup**                   | Save every profile to one file and open it in another browser. Opening one adds its profiles and never replaces yours.                                                                                                                                                                 |
@@ -126,9 +127,9 @@ Cloud sync is optional. Without `VITE_FIREBASE_*` env vars the app keeps everyth
 
 Quality is gated in CI on every PR, and again before every publish:
 
-- **More than 1,300 unit & component tests** at **~96% line coverage**, with **per-layer coverage floors** (strictest in `domain/`, looser in `features/`) that fail the build if breached.
+- **More than 1,500 unit & component tests** at **~96% line coverage**, with **per-layer coverage floors** (strictest in `domain/`, looser in `features/`) that fail the build if breached.
 - **Playwright** end-to-end suite (Chromium) covering onboarding, courses, imports, saving, phones and all three languages.
-- `pnpm verify` runs **typecheck → lint (zero warnings) → format check → coverage → build**, and CI additionally enforces a **450 KB gzipped bundle budget**.
+- `pnpm verify` runs **typecheck → lint (zero warnings) → format check → coverage → build**, and CI additionally enforces a **450 KB gzipped bundle budget**. The reader for PDFs given to the assistant is not counted, because it is only downloaded when one is added.
 - Enforced architecture: `domain → services → store → features` import boundaries are checked by ESLint, not convention.
 
 ## Privacy & data handling
@@ -137,6 +138,7 @@ Tollab is a personal, per-user app; your schedule lives in your browser and (opt
 
 - **Cloud sync** is scoped per user by Realtime Database rules — each account can read/write only `tollab/users/<uid>/data`.
 - **Problem reports**: when the app crashes, or saving or syncing keeps failing, for someone who is signed in, it stores an error code, the place in the app's code, the build and the time under `tollab/problems/<uid>/<kind>`. Never an error's message, which could quote data. Only the project's owner can read them, in the Firebase console. They start working once the rules in `database.rules.json` are live; until then the database refuses them, and nothing else changes.
+- **The assistant** is optional and only exists in a build with `VITE_ASSISTANT_URL`, which the published site has ([how to switch it off](workers/assistant/README.md#switch-the-assistant-off)). It is off until a student agrees to a page that says what is sent and to whom. Their question, the files they add and their semester (without grades, notes and links) go through the [gate](workers/assistant/), which answers only students signed in with Google and counts their messages, to Kotama, which runs the agent, and to the company that makes the AI model. The gate gets a pass that proves who is asking and opens nothing, [never the sign-in itself](workers/assistant/README.md#how-it-knows-who-is-asking). All of them are named in `src/lib/assistantCompanies.ts`; change them there when the agent changes, and everyone is asked again.
 - **Content Security Policy**: `build/csp.ts` lists every site the built app may load from or connect to. Add new ones there, or the browser blocks them.
 - **Imports** (Cheesefork ICS, YouTube playlists, Panopto folders) run through a CORS proxy because those hosts don't send permissive CORS headers. In development this is a same-origin dev-server proxy restricted to the specific import hosts. In production, point `VITE_CORS_PROXY` at your own [Cloudflare Worker](workers/cors-proxy/) — a free, host-allowlisted proxy you control; a link you paste to import then transits only that. If it isn't configured, imports fall back to free **public** proxies, which are unreliable (they rot without notice) and mean your link transits a third party — so configuring your own proxy is strongly recommended. Catalog enrichment fetches the public Technion dataset from GitHub directly (no proxy).
 

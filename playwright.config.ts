@@ -15,7 +15,13 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
-      testIgnore: 'cloud.spec.ts',
+      testIgnore: ['assistant.spec.ts', 'cloud.spec.ts'],
+    },
+    {
+      // The assistant is only in a build that has its address.
+      name: 'assistant',
+      use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:4174' },
+      testMatch: 'assistant.spec.ts',
     },
     {
       // Signing in is only in a build that has Firebase settings. These are made up.
@@ -30,6 +36,15 @@ export default defineConfig({
       url: 'http://localhost:4173',
       reuseExistingServer: !process.env.CI,
       timeout: 30_000,
+    },
+    {
+      // Runs beside the other one, with its own folder and port, hence `--bypass-lock`.
+      command:
+        'pnpm exec vite build --outDir node_modules/.cache/dist-assistant --emptyOutDir --bypass-lock && pnpm exec vite preview --outDir node_modules/.cache/dist-assistant --port 4174 --strictPort --bypass-lock',
+      env: { VITE_ASSISTANT_URL: '/__assistant/agents/study_assistant' },
+      url: 'http://localhost:4174',
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
     },
     {
       command:

@@ -35,16 +35,25 @@ jobs:
       - name: Unit & component tests (coverage-gated)
         run: pnpm test:coverage
 
+      # With the assistant in it, like the published site. Any address will do.
       - name: Build
         run: pnpm build
+        env:
+          VITE_ASSISTANT_URL: https://assistant.example
 
-      - name: Bundle size gate (gzipped assets < 450 KB)
+      # The PDF reader (pdf-*.js) is left out: it is only downloaded when a student
+      # gives the assistant a PDF, never when the site opens.
+      - name: Bundle size gate (gzipped assets < 450 KB, without the PDF reader)
         run: |
-          total=$(find dist/assets \( -name '*.js' -o -name '*.css' \) -exec sh -c 'gzip -c "$1" | wc -c' _ {} \; | awk '{s+=$1} END {print s}')
+          total=$(find dist/assets \( -name '*.js' -o -name '*.css' \) ! -name 'pdf-*.js' -exec sh -c 'gzip -c "$1" | wc -c' _ {} \; | awk '{s+=$1} END {print s}')
           kb=$((total / 1024))
           echo "Total gzipped assets: ${kb} KB"
           if [ "$kb" -gt 450 ]; then
             echo "::error::Bundle ${kb}KB exceeds the 450KB gzip budget"
+            exit 1
+          fi
+          if grep -q 'assets/pdf-' dist/index.html; then
+            echo "::error::The PDF reader is downloaded when the site opens"
             exit 1
           fi
 

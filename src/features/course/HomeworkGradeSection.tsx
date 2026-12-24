@@ -50,7 +50,7 @@ export function HomeworkGradeSection({ course, now }: { course: Course; now: Dat
             ) : null}
           </li>
         ))}
-        {groups.length > 0 ? (
+        {groups.length > 0 || homeworkMinExam !== null ? (
           <li>
             {forms.has(MIN_EXAM) ? (
               <MinExamForm course={course} onClose={() => forms.close(MIN_EXAM)} />

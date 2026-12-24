@@ -24,6 +24,7 @@ function fakeSdk(initial: AuthUser | null) {
       signIn: async () => set(USER),
       signOut: async () => set(null),
     },
+    passes: { open: async () => user?.uid ?? null, close: vi.fn(async () => {}) },
     createBackend: () => createFakeBackend(),
     sendProblem: vi.fn(async () => {}),
   }
@@ -108,5 +109,18 @@ describe('createLazyCloud', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('downloads nothing for a pass when the browser is known to be signed out', async () => {
+    const { cloud, load } = setup({ marker: '0' })
+    await expect(cloud.passes.open('m')).resolves.toBeNull()
+    await cloud.passes.close()
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('opens a pass in a signed-in browser without waiting for a quiet moment', async () => {
+    const { cloud, load } = setup({ marker: '1', user: USER })
+    await expect(cloud.passes.open('m')).resolves.toBe('u1')
+    expect(load).toHaveBeenCalledTimes(1)
   })
 })

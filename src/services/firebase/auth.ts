@@ -21,6 +21,8 @@ export interface AuthService {
   prepare?(): void
   signIn(): Promise<void>
   signOut(): Promise<void>
+  /** The id of who is signed in, once that is known. Never hand out the sign-in itself. */
+  signedInId?(): Promise<string | null>
 }
 
 function toAuthUser(user: { uid: string; email: string | null } | null): AuthUser | null {
@@ -39,6 +41,11 @@ export function createFirebaseAuth(app: FirebaseApp): AuthService {
     },
     signOut: async () => {
       await signOut(auth)
+    },
+    signedInId: async () => {
+      // Right after opening, Firebase still has to look up who was signed in.
+      await auth.authStateReady()
+      return auth.currentUser?.uid ?? null
     },
   }
 }

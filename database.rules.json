@@ -22,6 +22,19 @@
         }
       },
 
+      "assistantPasses": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com'",
+          ".validate": "newData.hasChildren()",
+          "$mark": {
+            ".read": "data.child('at').val() > now - 900000",
+            ".validate": "$mark.matches(/^[A-Za-z0-9_-]{43}$/) && newData.hasChildren(['at'])",
+            "at": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
+
       "problems": {
         "$uid": {
           "$kind": {

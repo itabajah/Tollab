@@ -13,6 +13,7 @@ Tollab is a client-side, per-user web app. A few things that look like findings 
 - **User-provided links** (recording video/slide URLs, homework links) are gated to `http(s)` before being rendered as clickable anchors, so a `javascript:` URL can't execute; embed origins are matched against a Panopto/Technion host allow-list before being placed in an `iframe`.
 
 - **Problem reports** (`tollab/problems/<uid>/<kind>`) are write-only for users: each account can overwrite its own few fixed records, with length limits, and nobody can read them through the app. They hold an error code, a place in the code, the build and the time.
+- **The assistant's server** (`workers/assistant/`) may be run by someone other than the owner of the Firebase project, so it never gets a student's Firebase token, which opens all their data. It gets a [pass](workers/assistant/README.md#how-it-knows-who-is-asking) that only proves who is asking. Entries under `tollab/assistantPasses/` can be read without signing in, but only one at a time by someone who knows its 256-bit hash, and they hold nothing but a time. ESLint refuses code that reads the token.
 - **The Content Security Policy** is a `<meta>` tag, because GitHub Pages can't send headers. It allows inline styles, which the dialog library needs, and scripts from the project's own Firebase database region, which the database falls back to where web sockets are blocked. It can't include `frame-ancestors`, which browsers ignore in a `<meta>` tag.
 
 ## Data storage
