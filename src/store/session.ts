@@ -25,7 +25,7 @@ import {
   type StorageLike,
 } from '@/services/storage/localStore'
 import { loadSyncOwner } from '@/services/storage/accounts'
-import { profileKey } from '@/services/storage/keys'
+import { profileKey, STORAGE_KEYS } from '@/services/storage/keys'
 import { openingLanguage } from '@/services/storage/language'
 import { createLanguageStore, type LanguageStore } from './languageStore'
 import { createStyleStore, type StyleStore } from './styleStore'
@@ -170,7 +170,12 @@ export function createSession(options: SessionOptions): Session {
       const orphaned = activeId !== null && inspectProfile(storage, activeId).status !== 'missing'
       const id = orphaned ? activeId! : newId()
       profiles = [{ id, name: DEFAULT_PROFILE_NAME }]
-      persist(() => saveProfiles(storage, profiles))
+      persist(() => {
+        // Contents before the list: another tab must not find a profile without them.
+        const empty = createEmptyAppData(now().toISOString())
+        if (!orphaned) saveProfileData(storage, id, empty, empty.lastModified)
+        saveProfiles(storage, profiles)
+      })
     }
     if (activeId === null || !profiles.some((p) => p.id === activeId)) {
       activeId = profiles[0]!.id
@@ -194,7 +199,8 @@ export function createSession(options: SessionOptions): Session {
   /**
    * Reads a profile that is about to become active. Unreadable data opens as
    * empty, so its bytes are either copied aside first (damaged) or protected
-   * from every later save (newer build, or no room for the copy).
+   * from every later save (newer build, or no room for the copy). Missing data
+   * opens as empty too, but nothing is saved: it may be on its way from another tab.
    */
   const openProfile = (id: string): AppData => {
     saveBlock = null
@@ -204,14 +210,10 @@ export function createSession(options: SessionOptions): Session {
       return stored.data
     }
     const empty = createEmptyAppData(now().toISOString())
-    if (stored.status === 'missing') {
-      persist(() => saveProfileData(storage, id, empty, empty.lastModified))
-      markSeen(id, empty)
-      return empty
-    }
     markSeen(id, empty)
     // The profile opens empty, which must not look like the user emptied it.
     forgetSyncBase()
+    if (stored.status === 'missing') return empty
     const error = new UnreadableDataError(stored.status)
     const copied =
       stored.status === 'damaged' &&
@@ -351,10 +353,8 @@ export function createSession(options: SessionOptions): Session {
     const meta: ProfileMeta = { id: newId(), name }
     const nextProfiles = [...profilesStore.getState().profiles, meta]
     profilesStore.getState().setProfiles(nextProfiles)
-    persist(() => {
-      saveProfiles(storage, nextProfiles)
-      saveProfileData(storage, meta.id, data, data.lastModified)
-    })
+    persist(() => saveProfileData(storage, meta.id, data, data.lastModified))
+    persist(() => saveProfiles(storage, nextProfiles))
     saveBlock = null
     markSeen(meta.id, data)
     activateProfile(meta.id, data)
@@ -403,7 +403,12 @@ export function createSession(options: SessionOptions): Session {
       writePending()
       reloadRegistry()
       const remaining = profilesStore.getState().profiles.filter((p) => p.id !== id)
-      persist(() => deleteProfileData(storage, id))
+      // Out of the list before its contents go, or another tab would find it empty.
+      persist(() => {
+        if (remaining.length > 0) saveProfiles(storage, remaining)
+        else storage.removeItem(STORAGE_KEYS.PROFILES)
+        deleteProfileData(storage, id)
+      })
       saveSelectedSemester(storage, id, null)
 
       if (remaining.length === 0) {
@@ -411,8 +416,8 @@ export function createSession(options: SessionOptions): Session {
         const empty = createEmptyAppData(now().toISOString())
         profilesStore.getState().setProfiles([meta])
         persist(() => {
-          saveProfiles(storage, [meta])
           saveProfileData(storage, meta.id, empty, empty.lastModified)
+          saveProfiles(storage, [meta])
         })
         saveBlock = null
         markSeen(meta.id, empty)
@@ -422,7 +427,6 @@ export function createSession(options: SessionOptions): Session {
       }
 
       profilesStore.getState().setProfiles(remaining)
-      persist(() => saveProfiles(storage, remaining))
       if (profilesStore.getState().activeProfileId === id) {
         const next = remaining[0]!
         activateProfile(next.id, openProfile(next.id))

@@ -261,6 +261,17 @@ describe('sync between devices', () => {
     expect(semesters(phone.session).sort()).toEqual(['Spring 2026', 'Winter 2026-2027'])
   })
 
+  it('restores missing local data from the cloud instead of deleting it there', async () => {
+    const { cloud, laptop, phone } = await twoSyncedDevices()
+    laptop.close()
+    laptop.storage.removeItem(profileKey(phone.session.profilesStore.getState().activeProfileId))
+    const reopened = device('laptop', cloud, laptop.storage)
+    await reopened.controller.signIn()
+    await settle()
+    expect(semesters(reopened.session)).toEqual(['Spring 2026'])
+    expect(semesters(phone.session)).toEqual(['Spring 2026'])
+  })
+
   it('ends up with one of each class when both import the same schedule offline', async () => {
     const { laptop, phone } = await twoSyncedDevices()
     const lesson = { start: '10:30', end: '12:30', title: '', room: 'Taub 2', lecturer: '' }

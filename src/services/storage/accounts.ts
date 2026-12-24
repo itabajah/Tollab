@@ -18,9 +18,18 @@ function liveKeys(storage: StorageLike): string[] {
 
 type Stored = Record<string, string | null>
 
+/**
+ * Other tabs see the changes one by one. The list of profiles goes first and comes
+ * back last, so none of them finds a profile listed whose contents aren't there.
+ */
 function replaceKeys(storage: StorageLike, old: Stored, next: Stored): void {
+  const list = STORAGE_KEYS.PROFILES
+  storage.removeItem(list)
   for (const key of Object.keys(old)) storage.removeItem(key)
-  for (const [key, raw] of Object.entries(next)) if (raw !== null) storage.setItem(key, raw)
+  for (const [key, raw] of Object.entries(next)) {
+    if (raw !== null && key !== list) storage.setItem(key, raw)
+  }
+  if (typeof next[list] === 'string') storage.setItem(list, next[list])
 }
 
 /**
