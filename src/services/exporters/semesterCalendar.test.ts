@@ -43,6 +43,12 @@ const semester = (more: object = {}) =>
   })
 
 describe('semesterCalendar', () => {
+  it('leaves out a class that ends when it starts', () => {
+    const s = semester()
+    s.courses[0]!.schedule[0]!.end = s.courses[0]!.schedule[0]!.start
+    expect(semesterCalendar(s, ALL).weekly.map(({ uid }) => uid)).toEqual(['c-t'])
+  })
+
   it('exports each class with its own room, else the room of the course', () => {
     const { weekly } = semesterCalendar(semester(), ALL)
     expect(weekly).toMatchObject([
