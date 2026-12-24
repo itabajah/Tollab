@@ -20,7 +20,7 @@ import {
   type Settings,
   type StudyPlanData,
 } from '@/domain/model'
-import { createSemester, sortSemesters } from '@/domain/semester'
+import { createSemester, semesterTerm, sortSemesters } from '@/domain/semester'
 import { generateCourseColor } from '@/domain/colors'
 import { courseDetailFields, moveCourseInList, type CourseInput } from '@/domain/course'
 import { moveHomeworkAmongVisible, nextLinkLabel } from '@/domain/homework'
@@ -200,6 +200,8 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
             const semester = s.data.semesters.find((sem) => sem.id === id)
             if (!semester || semester.name === trimmed) return
             semester.name = trimmed
+            // The catalog follows the season and year of the name, when it has them.
+            semester.term &&= semesterTerm({ name: trimmed, term: '' }) ?? semester.term
             stamp(s)
           }),
 
