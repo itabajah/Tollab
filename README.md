@@ -13,10 +13,12 @@ What you need today, your week, your whole semester on one map, and a page for e
 [![React 19](https://img.shields.io/badge/React-19-black.svg)](https://react.dev)
 [![Vite 8](https://img.shields.io/badge/Vite-8-black.svg)](https://vite.dev)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-black.svg)](https://www.typescriptlang.org)
-[![tests](https://img.shields.io/badge/tests-1%2C250%2B-black.svg)](#testing--quality)
+[![tests](https://img.shields.io/badge/tests-1%2C450%2B-black.svg)](#testing--quality)
 [![coverage ~96%](https://img.shields.io/badge/coverage-~96%25-black.svg)](#testing--quality)
 
 </div>
+
+![Today: the next class, the rest of the day, open homework and the week](docs/pictures/today.png)
 
 ---
 
@@ -35,6 +37,9 @@ Technion coursework is scattered across Cheesefork, the SAP catalog, Panopto, an
 | ☀️ **Today**                    | Opens first, in the color of the class you are in: room, time left, the rest of the day, and all open homework. In the exam period it turns to the next exam. With a playful quip.                                                                                                     |
 | 🎥 **Recordings**               | Per-course tabs with inline YouTube/Panopto previews, natural-order sorting, and bulk import from a playlist or Panopto folder.                                                                                                                                                        |
 | 📥 **Import screen**            | One place for a Cheesefork calendar (file or link, one semester or a range), updates from the public Technion catalog, and homework from Moodle. A preview shows every change before it is saved.                                                                                      |
+| ✨ **Assistant**                | Optional. Tell it what changed, or give it a syllabus as a PDF or a photo, and it suggests homework, exam dates and study time. Nothing is saved until you accept it, and every change can be undone. Needs a Google sign-in.                                                          |
+| 📊 **Statistics**               | Homework done and late, the weeks ahead, and how much of each course's homework grade is safe.                                                                                                                                                                                         |
+| 🎨 **Six styles**               | Six looks to choose from in Settings, each in light and dark.                                                                                                                                                                                                                          |
 | 💾 **Backup**                   | Save every profile to one file and open it in another browser. Opening one adds its profiles and never replaces yours.                                                                                                                                                                 |
 | 🎓 **Grades**                   | Your average by the Technion's rules, a target, and the grade you still need to reach it.                                                                                                                                                                                              |
 | 🎓 **Homework from Moodle**     | Open the calendar file Moodle exports and pick what to add. Opening a newer file later adds only what is new and moves changed due dates; ticks, notes and your own changes stay.                                                                                                      |
@@ -122,7 +127,7 @@ Cloud sync is optional. Without `VITE_FIREBASE_*` env vars the app keeps everyth
 
 Quality is gated in CI on every PR, and again before every publish:
 
-- **More than 1,250 unit & component tests** at **~96% line coverage**, with **per-layer coverage floors** (strictest in `domain/`, looser in `features/`) that fail the build if breached.
+- **More than 1,450 unit & component tests** at **~96% line coverage**, with **per-layer coverage floors** (strictest in `domain/`, looser in `features/`) that fail the build if breached.
 - **Playwright** end-to-end suite (Chromium) covering onboarding, courses, imports, saving, phones and all three languages.
 - `pnpm verify` runs **typecheck → lint (zero warnings) → format check → coverage → build**, and CI additionally enforces a **450 KB gzipped bundle budget**. The reader for PDFs given to the assistant is not counted, because it is only downloaded when one is added.
 - Enforced architecture: `domain → services → store → features` import boundaries are checked by ESLint, not convention.
