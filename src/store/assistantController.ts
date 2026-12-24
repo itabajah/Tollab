@@ -90,6 +90,8 @@ export interface AssistantController {
   store: StoreApi<AssistantState>
   /** It answers only students who are connected with Google. */
   needsSignIn: boolean
+  /** Takes over what another tab did: turned it off, cleared the chat, said more. */
+  syncFromOtherTab: () => void
   /** The student agrees to what the privacy screen says. */
   turnOn: () => void
   /** Also forgets the chat. */
@@ -148,6 +150,7 @@ export function createAssistantController(
   const now = options.now ?? (() => new Date())
   const undos = new Map<string, () => boolean>()
   let checked = ''
+  let cleared = ''
   /** Goes up when the chat is replaced, so that a late answer doesn't land in another one. */
   let chat = 0
   let last: { text: string; file: File | undefined; openCourse: string | undefined } | null = null
@@ -155,14 +158,22 @@ export function createAssistantController(
 
   const profileId = () => session.profilesStore.getState().activeProfileId
 
-  const saved = (): { on: boolean; restUntil: number; chat: SavedChat } => {
-    const { on, agreed, restUntil, profiles } = loadAssistant(storage)
+  const saved = (): { on: boolean; restUntil: number; chat: SavedChat; mark: string } => {
+    const { on: turnedOn, agreed, restUntil, turnedOff, profiles } = loadAssistant(storage)
     const chat = profiles[profileId()] ?? emptyChat()
-    return { on: on && agreed === CONSENT, restUntil, chat }
+    const on = turnedOn && agreed === CONSENT
+    return { on, restUntil, chat, mark: [on, turnedOff, chat.cleared].join() }
   }
+  /**
+   * Whether it was on and which chat it was, as this tab last saw it in storage.
+   * Compared with storage and not with the state: a full storage takes nothing in.
+   */
+  let seen = ''
   const opened = (): AssistantState => {
-    const { on, restUntil, chat: mine } = saved()
+    const { on, restUntil, chat: mine, mark } = saved()
     checked = mine.checked
+    cleared = mine.cleared
+    seen = mark
     return {
       on,
       // Written by this app. A future form would be dropped with the key's version.
@@ -179,6 +190,25 @@ export function createAssistantController(
   const store = createStore<AssistantState>(opened)
   const empty = { messages: [], busy: false, writing: '', problem: null, unread: false }
 
+  let open = profileId()
+  const reopen = () => {
+    open = profileId()
+    chat += 1
+    last = null
+    undos.clear()
+    store.setState(opened())
+  }
+  /**
+   * Starts over from storage when the chat this tab has is no longer the one there:
+   * the assistant was turned off or the chat cleared in another tab. Needed before
+   * anything is sent or saved, since a tab may not have heard of it yet.
+   */
+  const catchUp = (): boolean => {
+    if (profileId() === open && saved().mark === seen) return false
+    reopen()
+    return true
+  }
+
   const save = () => {
     const { on, messages, unread, restUntil } = store.getState()
     const all = loadAssistant(storage)
@@ -188,27 +218,23 @@ export function createAssistantController(
       agreed: on ? CONSENT : '',
       // Another tab may know of a later time.
       restUntil: Math.max(restUntil, all.restUntil),
+      turnedOff: all.turnedOff,
       profiles: {
         ...Object.fromEntries(Object.entries(all.profiles).filter(([id]) => known.has(id))),
-        [profileId()]: { messages, checked, unread },
+        [profileId()]: { messages, checked, unread, cleared },
       },
     })
+    seen = saved().mark
   }
   const set = (patch: Partial<AssistantState>) => {
+    // What it would change is gone, and saving would bring it back.
+    if (catchUp()) return
     store.setState(patch)
     save()
   }
 
-  let open = profileId()
-  session.profilesStore.subscribe(() => {
-    // Another profile, or another account's data under the same one.
-    if (profileId() === open && saved().on === store.getState().on) return
-    open = profileId()
-    chat += 1
-    last = null
-    undos.clear()
-    store.setState(opened())
-  })
+  // Another profile, or another account's data under the same one.
+  session.profilesStore.subscribe(catchUp)
 
   const add = (message: Omit<ChatMessage, 'id'>) => {
     const messages = [...store.getState().messages, { id: newId(), ...message }]
@@ -317,6 +343,7 @@ export function createAssistantController(
         kind === 'check' ? undefined : showWriting,
       )
       // Another profile or semester is open: the answer is about data that isn't there.
+      catchUp()
       if (chat !== started) return false
       if (semesterNow()?.id !== semester.id) return false
       answer = readAnswer(output)
@@ -376,6 +403,9 @@ export function createAssistantController(
             return null
           })
         : { images: [], cut: false }
+      // Turned off or cleared while the file was being read: nothing is sent.
+      catchUp()
+      if (chat !== started) return true
       if (
         read &&
         !(await question(text || FILE_ONLY, file ? 'file' : 'chat', { ...read, openCourse }))
@@ -392,23 +422,50 @@ export function createAssistantController(
   return {
     store,
     needsSignIn: options.needsSignIn ?? false,
-    turnOn: () => set({ on: true }),
+    syncFromOtherTab() {
+      if (catchUp()) return
+      const { busy, messages } = store.getState()
+      // An answer is on its way: it goes under what this tab has.
+      if (busy) return
+      const { restUntil, chat: mine } = saved()
+      checked = mine.checked
+      const theirs = mine.messages as ChatMessage[]
+      // Only its own question can be asked again here.
+      if (theirs.at(-1)?.id !== messages.at(-1)?.id) last = null
+      store.setState({ messages: theirs, unread: mine.unread, restUntil })
+    },
+    turnOn() {
+      catchUp()
+      set({ on: true })
+    },
     turnOff() {
       chat += 1
       last = null
       undos.clear()
       checked = ''
-      saveAssistant(storage, { on: false, agreed: '', restUntil: restUntil(), profiles: {} })
+      cleared = ''
+      saveAssistant(storage, {
+        on: false,
+        agreed: '',
+        restUntil: restUntil(),
+        turnedOff: newId(),
+        profiles: {},
+      })
       store.setState({ on: false, ...empty })
+      seen = saved().mark
     },
     clear() {
+      catchUp()
       chat += 1
       last = null
       undos.clear()
-      set(empty)
+      cleared = newId()
+      store.setState(empty)
+      save()
     },
 
     async send(text, file, openCourse) {
+      catchUp()
       const { on, busy } = store.getState()
       const said = text.trim()
       if (!on || busy || (!said && !file) || !semesterNow()) return false
@@ -417,12 +474,14 @@ export function createAssistantController(
       return answerTo(last)
     },
     async retry() {
+      catchUp()
       const { on, busy, messages } = store.getState()
       if (!on || busy || !last || messages.at(-1)?.from !== 'student') return false
       return answerTo(last)
     },
 
     accept(messageId, cardId) {
+      catchUp()
       const cards = store.getState().messages.find(({ id }) => id === messageId)?.cards ?? []
       for (const card of cards) {
         if (card.state !== 'waiting') continue
@@ -438,6 +497,7 @@ export function createAssistantController(
     },
     skip: (messageId, cardId) => setCard(messageId, cardId, { state: 'skipped' }),
     undo(messageId, cardId) {
+      catchUp()
       const cards = store.getState().messages.find(({ id }) => id === messageId)?.cards ?? []
       // The last one first, since each may build on the ones before it.
       for (const { id } of [...cards].reverse()) {
@@ -454,6 +514,7 @@ export function createAssistantController(
       if (store.getState().unread) set({ unread: false })
     },
     wake() {
+      catchUp()
       const time = now().getTime()
       if (!store.getState().on || isResting() || time - woken < WAKE_EVERY_MS) return
       woken = time
@@ -461,6 +522,7 @@ export function createAssistantController(
     },
 
     async dailyCheck() {
+      catchUp()
       const { on, busy } = store.getState()
       const semester = semesterNow()
       if (!on || busy || !semester || semester.courses.length === 0 || isResting()) return

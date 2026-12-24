@@ -107,3 +107,25 @@ test('the daily check suggests on Today, and the chat survives a reload', async 
     true,
   )
 })
+
+test('turning it off in one tab turns it off in the other, and forgets the chat', async ({
+  page,
+  context,
+}) => {
+  await fakeAgent(page, () => ({ reply: 'Hello.' }))
+  await page.goto('/#/assistant')
+  await page.getByRole('button', { name: 'Agree and turn on' }).click()
+  await page.getByRole('textbox').fill('a secret')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByText('Hello.').last()).toBeVisible()
+
+  const other = await context.newPage()
+  await other.goto('/#/assistant')
+  await expect(other.getByText('a secret')).toBeVisible()
+  await page.getByRole('button', { name: 'Assistant options' }).click()
+  await page.getByRole('menuitem', { name: 'Turn off the assistant' }).click()
+  await expect(other.getByRole('button', { name: 'Agree and turn on' })).toBeVisible()
+  await expect(other.getByText('a secret')).toHaveCount(0)
+  const saved = await other.evaluate(() => JSON.stringify({ ...localStorage }))
+  expect(saved).not.toContain('a secret')
+})

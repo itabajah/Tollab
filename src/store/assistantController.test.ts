@@ -385,3 +385,115 @@ describe('answers and their changes', () => {
     expect(open().store.getState().on).toBe(true)
   })
 })
+
+describe('two tabs', () => {
+  function twoTabs() {
+    const app = setup()
+    app.ask.mockResolvedValue({ reply: 'Hello', changes: [add] })
+    const kept = () => app.storage.getItem(STORAGE_KEYS.ASSISTANT)!
+    return { ...app, kept }
+  }
+
+  // With and without the other tab having heard of it: a frozen one hasn't.
+  it.each([true, false])('turns off in both (told: %s)', async (told) => {
+    const { assistant, ask, wake, open, kept } = twoTabs()
+    await assistant.send('a secret')
+    const other = open()
+    assistant.turnOff()
+    if (told) {
+      other.syncFromOtherTab()
+      expect(other.store.getState()).toMatchObject({ on: false, messages: [] })
+    }
+    expect(await other.send('more')).toBe(false)
+    expect(await other.retry()).toBe(false)
+    other.wake()
+    await other.dailyCheck()
+    other.markRead()
+    expect(other.store.getState()).toMatchObject({ on: false, messages: [] })
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(wake).not.toHaveBeenCalled()
+    expect(JSON.parse(kept()).on).toBe(false)
+    expect(kept()).not.toContain('a secret')
+  })
+
+  it.each([true, false])('clears the chat in both (told: %s)', async (told) => {
+    const { assistant, open, kept, ask } = twoTabs()
+    await assistant.send('a secret')
+    const other = open()
+    assistant.clear()
+    if (told) other.syncFromOtherTab()
+    await other.send('more')
+    expect(kept()).not.toContain('a secret')
+    expect(ask.mock.lastCall![0].context).not.toContain('a secret')
+    expect(other.store.getState().messages.map(({ text }) => text)).toEqual(['more', 'Hello'])
+  })
+
+  it('notices that it was turned off and on again in between', async () => {
+    const { assistant, open, kept } = twoTabs()
+    await assistant.send('a secret')
+    const other = open()
+    assistant.turnOff()
+    assistant.turnOn()
+    await other.send('more')
+    expect(kept()).not.toContain('a secret')
+  })
+
+  it('drops an answer that comes after another tab turned it off', async () => {
+    const { assistant, ask, open, homework, kept } = twoTabs()
+    let answer: (output: unknown) => void = () => {}
+    ask.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const asked = assistant.send('a secret')
+    open().turnOff()
+    answer({ reply: 'Hello', changes: [add] })
+    await asked
+    expect(homework()).toEqual(['HW 1'])
+    expect(assistant.store.getState()).toMatchObject({ on: false, busy: false, messages: [] })
+    expect(kept()).not.toContain('a secret')
+  })
+
+  it.each(['this tab', 'another tab'])(
+    'doesn’t send a file that was still being read when %s turned it off',
+    async (where) => {
+      const { assistant, ask, open, readFile } = twoTabs()
+      let read: () => void = () => {}
+      readFile.mockReturnValue(
+        new Promise((resolve) => (read = () => resolve({ images: [], cut: false }))),
+      )
+      const sent = assistant.send('', new File([''], 'syllabus.pdf'))
+      ;(where === 'this tab' ? assistant : open()).turnOff()
+      read()
+      await sent
+      expect(ask).not.toHaveBeenCalled()
+      expect(assistant.store.getState()).toMatchObject({ on: false, busy: false })
+    },
+  )
+
+  it('shows what was said in the other tab, and turns on there too', async () => {
+    const { assistant, open } = twoTabs()
+    assistant.turnOff()
+    const other = open()
+    assistant.turnOn()
+    other.syncFromOtherTab()
+    expect(other.store.getState().on).toBe(true)
+    await assistant.send('Hi')
+    other.syncFromOtherTab()
+    expect(other.store.getState().messages).toEqual(assistant.store.getState().messages)
+    await other.send('And?')
+    assistant.syncFromOtherTab()
+    expect(assistant.store.getState().messages).toHaveLength(4)
+  })
+
+  it('works for as long as the page is open when the storage takes nothing in', async () => {
+    const { assistant, ask, storage, state } = twoTabs()
+    assistant.turnOff()
+    vi.spyOn(storage, 'setItem').mockImplementation(() => {
+      throw new DOMException('x', 'QuotaExceededError')
+    })
+    assistant.turnOn()
+    await assistant.send('Hi')
+    await assistant.send('Hi again')
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(state()).toMatchObject({ on: true, problem: null })
+    expect(state().messages).toHaveLength(4)
+  })
+})

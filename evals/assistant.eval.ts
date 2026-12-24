@@ -74,6 +74,7 @@ async function ask({
     on: true,
     agreed: CONSENT,
     restUntil: 0,
+    turnedOff: '',
     profiles: { [activeProfileId]: { ...emptyChat(), messages: chat } },
   })
   const assistant = createAssistantController({
