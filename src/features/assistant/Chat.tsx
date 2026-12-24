@@ -6,14 +6,16 @@ import { useAssistant, useAssistantState } from '@/hooks/assistantContext'
 import { useNow } from '@/hooks/useNow'
 import { useRoute } from '@/hooks/useRoute'
 import { useConnect } from '@/features/sync/useConnect'
+import { cn } from '@/lib/cn'
 import { formatClock } from '@/lib/dates'
 import { t } from '@/lib/i18n'
 import { textDirection } from '@/lib/textDirection'
 import { needsLook, type ChatMessage, type ChatProblem } from '@/store/assistantController'
 import { ChangeCardView } from './ChangeCardView'
+import { PHONE_SIZE } from './phoneSize'
 
 const CHIP =
-  'min-h-9 rounded-full bg-inset px-3.5 py-1.5 text-start text-sm text-ink transition-colors hover:bg-line'
+  'min-h-11 lg:min-h-9 rounded-full bg-inset px-3.5 py-1.5 text-start text-sm text-ink transition-colors hover:bg-line'
 
 /** From here on it is worth knowing how many messages are left today. */
 const FEW_LEFT = 5
@@ -21,6 +23,10 @@ const FEW_LEFT = 5
 /** Whether asking the same again could help. */
 const canRetry = (problem: ChatProblem, resting: boolean) =>
   !['file', 'locked', 'limit', 'siteLimit'].includes(problem) && !(problem === 'resting' && resting)
+
+/** Nothing the student did or can do anything about: said calmly, not in red. */
+const isCalm = (problem: ChatProblem) =>
+  ['resting', 'limit', 'siteLimit', 'busy', 'signIn'].includes(problem)
 
 /** What was said, and the field to say more. It fills its screen, or a panel over another one. */
 export function Chat({ inPanel = false }: { inPanel?: boolean }) {
@@ -30,6 +36,7 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
   )
   const { connect, connecting } = useConnect()
   const resting = useNow().getTime() < restUntil
+  const usedUp = problem === 'limit' || problem === 'siteLimit'
   const route = useRoute()
   const openCourse = route.screen === 'course' ? route.courseId : undefined
   const [file, setFile] = useState<File | null>(null)
@@ -79,7 +86,10 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
       {problem ? (
         <div
           role="alert"
-          className="mt-4 flex flex-wrap items-center gap-3 text-body text-error-text"
+          className={cn(
+            'mt-4 flex flex-wrap items-center gap-3 text-body',
+            isCalm(problem) ? 'text-ink-muted' : 'text-error-text',
+          )}
         >
           <span>
             {t.assistant.problems[problem]}
@@ -90,13 +100,14 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
           {problem === 'signIn' ? (
             <Button
               size="sm"
+              className={PHONE_SIZE}
               loading={connecting}
               onClick={() => void connect().then((done) => done && assistant.retry())}
             >
               {t.sync.signIn}
             </Button>
           ) : last?.from === 'student' && canRetry(problem, resting) ? (
-            <Button size="sm" onClick={() => void assistant.retry()}>
+            <Button size="sm" className={PHONE_SIZE} onClick={() => void assistant.retry()}>
               {t.assistant.retry}
             </Button>
           ) : null}
@@ -105,25 +116,27 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
     </>
   )
 
-  const chips = busy ? null : (
-    <div className="flex flex-wrap gap-2">
-      {(choices.length > 0 ? choices : [t.assistant.urgent, t.assistant.plan]).map((text) => (
-        <button
-          key={text}
-          type="button"
-          onClick={() => void assistant.send(text, undefined, openCourse)}
-          className={CHIP}
-        >
-          <bdi>{text}</bdi>
-        </button>
-      ))}
-      {choices.length === 0 ? (
-        <button type="button" onClick={() => picker.current?.click()} className={CHIP}>
-          {t.assistant.syllabus}
-        </button>
-      ) : null}
-    </div>
-  )
+  // Not while they can't lead to an answer.
+  const chips =
+    busy || resting || usedUp ? null : (
+      <div className="flex flex-wrap gap-2">
+        {(choices.length > 0 ? choices : [t.assistant.urgent, t.assistant.plan]).map((text) => (
+          <button
+            key={text}
+            type="button"
+            onClick={() => void assistant.send(text, undefined, openCourse)}
+            className={CHIP}
+          >
+            <bdi>{text}</bdi>
+          </button>
+        ))}
+        {choices.length === 0 ? (
+          <button type="button" onClick={() => picker.current?.click()} className={CHIP}>
+            {t.assistant.syllabus}
+          </button>
+        ) : null}
+      </div>
+    )
 
   const composer = (
     <>
@@ -148,7 +161,7 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
           setFile(null)
         }}
       />
-      {left !== null && left <= FEW_LEFT ? (
+      {left !== null && left <= FEW_LEFT && !usedUp ? (
         <p className="mt-1.5 text-sm text-ink-muted">{t.assistant.left(left)}</p>
       ) : null}
     </>
@@ -171,7 +184,7 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
   return (
     <>
       {said}
-      <div className="mt-5">{chips}</div>
+      {chips ? <div className="mt-5">{chips}</div> : null}
       <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] mt-4 bg-surface pt-1 pb-3 lg:bottom-0">
         {composer}
       </div>
@@ -230,14 +243,18 @@ function Message({ message }: { message: ChatMessage }) {
         <Button
           variant="primary"
           size="sm"
-          className="self-start"
+          className={cn('self-start', PHONE_SIZE)}
           onClick={() => assistant.accept(id)}
         >
           {sure === waiting.length ? t.assistant.acceptAll(sure) : t.assistant.acceptSure(sure)}
         </Button>
       ) : null}
       {undoable > 1 ? (
-        <Button size="sm" className="self-start" onClick={() => assistant.undo(id)}>
+        <Button
+          size="sm"
+          className={cn('self-start', PHONE_SIZE)}
+          onClick={() => assistant.undo(id)}
+        >
           {t.assistant.undoAll(undoable)}
         </Button>
       ) : null}

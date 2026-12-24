@@ -523,7 +523,7 @@ export function createAssistantController(
 
     async dailyCheck() {
       catchUp()
-      const { on, busy } = store.getState()
+      const { on, busy, problem } = store.getState()
       const semester = semesterNow()
       if (!on || busy || !semester || semester.courses.length === 0 || isResting()) return
       if (semesterPhase(semester, now()) === 'over') return
@@ -533,7 +533,9 @@ export function createAssistantController(
       const before = checked
       const started = chat
       checked = today
-      set({ busy: true })
+      // A new day has new messages.
+      const usedUp = problem === 'limit' || problem === 'siteLimit'
+      set({ busy: true, left: null, ...(usedUp ? { problem: null } : {}) })
       try {
         await question(DAILY_CHECK, 'check')
       } catch (error) {

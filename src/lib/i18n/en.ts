@@ -1034,7 +1034,7 @@ export const en = {
     clear: 'Clear chat',
     chat: 'Chat with the assistant',
     you: 'You',
-    placeholder: 'Ask, or say what to change',
+    placeholder: 'Ask, or say what’s new',
     send: 'Send',
     addFile: 'Add a PDF or a photo',
     thinking: 'Thinking…',

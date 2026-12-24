@@ -118,8 +118,11 @@ describe('when no answer comes', () => {
     await say('Hi')
     expect(screen.getByRole('alert')).toHaveTextContent('Try again after 11:22.')
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    // It couldn't answer the suggestions either.
+    expect(screen.queryByRole('button', { name: 'Plan my week' })).toBeNull()
     act(() => assistant.store.setState({ restUntil: Date.now() - 1 }))
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Plan my week' })).toBeVisible()
   })
 
   it('offers no retry once the day is used up, and says how many are left before', async () => {
@@ -131,8 +134,9 @@ describe('when no answer comes', () => {
     ask.mockRejectedValue(new AssistantError('limit'))
     await say('Hi')
     expect(screen.getByRole('alert')).toHaveTextContent('You can write again tomorrow')
-    expect(screen.getByText('No messages left today')).toBeVisible()
+    expect(screen.queryByText('No messages left today')).toBeNull() // the message says it
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Plan my week' })).toBeNull()
   })
 })
 

@@ -361,11 +361,15 @@ describe('answers and their changes', () => {
   })
 
   it('knows that nothing is left once the day is used up', async () => {
-    const { assistant, ask, state } = setup()
+    const { assistant, ask, state, setNow } = setup()
     ask.mockRejectedValue(new AssistantError('limit'))
     await assistant.send('Hi')
     expect(ask).toHaveBeenCalledTimes(1)
     expect(state()).toMatchObject({ problem: 'limit', left: 0 })
+    ask.mockResolvedValue({ reply: '' })
+    setNow(new Date(2026, 11, 24, 8, 0))
+    await assistant.dailyCheck()
+    expect(state()).toMatchObject({ problem: null, left: null })
   })
 
   it('asks for a new yes when what was agreed to has changed, and keeps the chat', async () => {

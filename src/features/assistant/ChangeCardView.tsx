@@ -8,6 +8,7 @@ import { formatDay, formatDuration } from '@/lib/dates'
 import { t } from '@/lib/i18n'
 import { courseHref, routeHref } from '@/lib/route'
 import type { ChangeCard } from '@/store/assistantController'
+import { PHONE_SIZE } from './phoneSize'
 
 type TitleKey = keyof typeof t.assistant.did
 
@@ -194,7 +195,11 @@ export function ChangeCardView({ messageId, card }: { messageId: string; card: C
       >
         <span className="block text-body font-semibold text-ink">
           {href ? (
-            <a href={href} className="underline decoration-line-strong underline-offset-4">
+            <a
+              href={href}
+              // On a phone the link reaches past its line, far enough for a thumb.
+              className="underline decoration-line-strong underline-offset-4 max-lg:-my-3.5 max-lg:inline-block max-lg:py-3.5"
+            >
               {t.assistant.did[key]}
             </a>
           ) : done ? (
@@ -214,18 +219,24 @@ export function ChangeCardView({ messageId, card }: { messageId: string; card: C
         <span className="flex gap-1">
           <Button
             size="sm"
+            className={PHONE_SIZE}
             variant={deletes ? 'danger' : 'secondary'}
             onClick={() => assistant.accept(messageId, id)}
           >
             {deletes ? t.common.delete : t.assistant.accept}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => assistant.skip(messageId, id)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className={PHONE_SIZE}
+            onClick={() => assistant.skip(messageId, id)}
+          >
             {deletes ? t.assistant.keep : t.assistant.skip}
           </Button>
         </span>
       ) : done ? (
         assistant.canUndo(id) ? (
-          <Button size="sm" onClick={() => assistant.undo(messageId, id)}>
+          <Button size="sm" className={PHONE_SIZE} onClick={() => assistant.undo(messageId, id)}>
             {t.common.undo}
           </Button>
         ) : null

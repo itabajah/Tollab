@@ -5,7 +5,8 @@ import { useConnect } from '@/features/sync/useConnect'
 import { AGENT_HOST, MODEL_COMPANY } from '@/lib/assistantCompanies'
 import { t } from '@/lib/i18n'
 
-const LINK = 'text-ink underline underline-offset-[3px] hover:no-underline'
+const LINK =
+  'inline-flex min-h-11 items-center lg:min-h-0 text-ink underline underline-offset-[3px] hover:no-underline'
 
 /** What is sent to the assistant, what isn't, and who gets it. */
 export function WhatIsSent() {
@@ -30,7 +31,7 @@ export function WhatIsSent() {
           <li>{texts.host(AGENT_HOST.name)}</li>
           <li>{texts.model(MODEL_COMPANY.name)}</li>
         </ul>
-        <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <p className="mt-1.5 flex flex-wrap gap-x-4 text-sm lg:gap-y-1">
           {[AGENT_HOST, MODEL_COMPANY].map(({ name, privacy }) => (
             <a key={name} href={privacy} target="_blank" rel="noreferrer" className={LINK}>
               {texts.policy(name)}
