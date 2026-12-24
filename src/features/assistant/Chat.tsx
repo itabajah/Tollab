@@ -43,11 +43,13 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
   const said = (
     <>
       <p className="mt-1 text-sm text-ink-muted">{t.assistant.sees}</p>
-      <ol role="log" aria-label={t.assistant.chat} className="mt-6 flex flex-col gap-4">
-        {messages.map((message) => (
-          <Message key={message.id} message={message} />
-        ))}
-      </ol>
+      <div role="log" aria-label={t.assistant.chat} className="mt-6">
+        <ol className="flex flex-col gap-4">
+          {messages.map((message) => (
+            <Message key={message.id} message={message} />
+          ))}
+        </ol>
+      </div>
       {writing ? (
         // Read out once it is whole, as a message of the chat.
         <div aria-hidden="true" className="mt-4">
