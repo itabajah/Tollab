@@ -44,3 +44,12 @@ test('the calendar file downloads', async ({ page }) => {
   await page.getByRole('button', { name: 'Save calendar file' }).click()
   expect((await download).suggestedFilename()).toBe('tollab-Winter-2026-2027.ics')
 })
+
+test('a link to an exam shows that exam, far down its course', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 500 })
+  await page.clock.install({ time: new Date(2026, 11, 23, 11, 0) })
+  await page.goto('/#/exams')
+  await page.locator('a[href="#/course/c1/midterm/m1"]').first().click()
+  const exams = page.getByRole('region', { name: 'Exams' })
+  await expect(exams.getByText(/24 Dec/)).toBeInViewport()
+})
