@@ -86,6 +86,28 @@ describe('the assistant', () => {
     expect(open().store.getState().on).toBe(false)
   })
 
+  it('makes a suggestion in the semester it was made for, whichever is open', async () => {
+    const { assistant, ask, session, lastMessage } = setup()
+    ask.mockResolvedValue({
+      reply: 'Free Friday?',
+      changes: [
+        { type: 'day_off', date: '2026-12-25' },
+        { type: 'weekday_hours', weekday: 0, hours: 5 },
+      ],
+    })
+    await assistant.dailyCheck()
+    session.appStore.getState().addSemester('Spring')
+    assistant.accept(lastMessage().id)
+
+    const [spring, winter] = ['Spring', 'Winter'].map(
+      (name) => session.appStore.getState().data.semesters.find((s) => s.name === name)!.studyPlan,
+    )
+    expect(winter).toMatchObject({ daysOff: ['2026-12-25'] })
+    expect(winter!.hoursByWeekday[0]).toBe(5)
+    expect(spring!.daysOff).toEqual([])
+    expect(spring!.hoursByWeekday[0]).not.toBe(5)
+  })
+
   it('makes a change right away, and takes it back', async () => {
     const { assistant, ask, homework, lastMessage } = setup()
     ask.mockResolvedValue({ reply: 'Added', changes: [add] })

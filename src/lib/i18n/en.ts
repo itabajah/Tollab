@@ -1022,7 +1022,7 @@ export const en = {
     sees: 'Sees your courses, homework, exams and study plan. Not your grades.',
     introTitle: 'Tell it what changed, and it organizes the rest',
     intro:
-      'Ask about your semester, or say what is new. It adds homework and exam dates and updates your study plan. You can also give it a syllabus as a PDF or a photo. Every change can be undone.',
+      'Ask about your semester, or say what is new. It adds homework and exam dates and updates your study plan. You can also give it a syllabus as a PDF or a photo. Every change can be undone until you close Tollab.',
     daily: 'Once a day, when you open Tollab, it looks at the week ahead and suggests changes.',
     turnOn: 'Agree and turn on',
     decline: 'Not now',

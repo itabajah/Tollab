@@ -43,6 +43,8 @@ export interface ChangeCard {
   change: AssistantChange
   effect: ChangeEffect
   state: CardState
+  /** The semester it is about. Missing in chats from before it was kept. */
+  semesterId?: string
   /** What looks wrong about its date. */
   doubt?: DateDoubt
 }
@@ -260,9 +262,11 @@ export function createAssistantController(
     return data.semesters.find(({ id }) => id === currentSemesterId)
   }
 
-  /** Makes a change in the open semester, if it can be made. */
-  const make = (cardId: string, change: AssistantChange): ChangeOutcome => {
-    const semester = semesterNow()
+  /** Makes a change in its semester, if it can be made. Another one may be open by now. */
+  const make = (cardId: string, change: AssistantChange, semesterId?: string): ChangeOutcome => {
+    const semester = semesterId
+      ? session.appStore.getState().data.semesters.find(({ id }) => id === semesterId)
+      : semesterNow()
     if (!semester) return { ok: false, problem: 'notFound' }
     const outcome = applyChange(semester, change, now())
     if (!outcome.ok) return outcome
@@ -365,13 +369,14 @@ export function createAssistantController(
       const waits = kind !== 'chat' || change.type === 'delete_homework'
       const outcome = waits
         ? applyChange(planned ?? semesterNow()!, change, now())
-        : make(id, change)
+        : make(id, change, semester.id)
       if (!outcome.ok) {
         if (outcome.problem !== 'nothingToChange') partial = true
         return []
       }
       if (kind !== 'chat') planned = outcome.semester
-      return [{ id, change, effect: outcome.effect, state: waits ? 'waiting' : 'done', ...look }]
+      const state = waits ? 'waiting' : 'done'
+      return [{ id, change, effect: outcome.effect, state, semesterId: semester.id, ...look }]
     })
 
     if (!answer.reply && cards.length === 0) {
@@ -489,7 +494,7 @@ export function createAssistantController(
         if (card.state !== 'waiting') continue
         if (cardId === undefined ? needsLook(card) : card.id !== cardId) continue
         // What was accepted before it may have changed what it does.
-        const outcome = make(card.id, card.change)
+        const outcome = make(card.id, card.change, card.semesterId)
         setCard(
           messageId,
           card.id,
