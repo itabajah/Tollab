@@ -443,11 +443,24 @@ describe('sync between devices', () => {
       const { laptop } = await signedIn()
       laptop.session.studyTimer.getState().start({
         profileId: laptop.firstProfile,
-        semesterId: 's',
+        semesterId: laptop.session.appStore.getState().data.semesters[0]!.id,
         session: { id: 'x', examId: 'e', date: '2026-07-04', hours: 1 },
       })
       expect(await laptop.controller.signOutAndForget()).toBe('timing')
       expect(semesters(laptop.session)).toEqual(['Spring 2026'])
+    })
+
+    it.each([
+      ['another account', () => ({ profileId: 'gone', semesterId: 's' })],
+      [
+        'a deleted semester',
+        (d: ReturnType<typeof device>) => ({ profileId: d.firstProfile, semesterId: 'gone' }),
+      ],
+    ])('doesn’t wait for a study session of %s, which nobody can stop', async (_, target) => {
+      const { laptop } = await twoSyncedDevices()
+      const session = { id: 'x', examId: 'e', date: '2026-07-04', hours: 1 }
+      laptop.session.studyTimer.getState().start({ ...target(laptop), session })
+      expect(await laptop.controller.signOutAndForget()).toBe('removed')
     })
   })
 })

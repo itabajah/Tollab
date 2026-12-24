@@ -115,7 +115,14 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     }
   }
 
-  const isTiming = () => session.studyTimer.getState().timer !== null
+  /** A timer whose semester is gone, or belongs to another account, is on no screen to stop. */
+  const isTiming = () => {
+    const { timer } = session.studyTimer.getState()
+    const { profiles, activeProfileId } = session.profilesStore.getState()
+    if (!timer || !profiles.some((p) => p.id === timer.profileId)) return false
+    const { semesters } = session.appStore.getState().data
+    return timer.profileId !== activeProfileId || semesters.some((s) => s.id === timer.semesterId)
+  }
 
   /** Whether this browser still holds exactly what the cloud was confirmed to hold. */
   const isUnchanged = (uid: string, confirmed: CloudPayload): boolean => {
