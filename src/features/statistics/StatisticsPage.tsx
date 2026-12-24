@@ -21,9 +21,10 @@ import { EmptyNote, Section } from '@/components/ui/Section'
 import { BackIcon } from '@/components/ui/icons'
 import { GroupProgress } from '@/features/course/GroupProgress'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
+import { hoursText } from '@/features/study/useStudyActions'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
-import { formatDuration, formatYmd } from '@/lib/dates'
+import { formatYmd } from '@/lib/dates'
 import { t } from '@/lib/i18n'
 import { courseHref, examHref, routeHref } from '@/lib/route'
 
@@ -303,7 +304,7 @@ function Study({ hours }: { hours: ReturnType<typeof studyHours> }) {
             name={examTitle(exam)}
             href={examHref(exam)}
             color={exam.color}
-            value={t.statistics.of(formatDuration(done * 60), formatDuration(planned * 60))}
+            value={t.statistics.of(done > 0 ? hoursText(done) : '0', hoursText(planned))}
             bar={{ value: done, max: planned }}
           />
         ))}
