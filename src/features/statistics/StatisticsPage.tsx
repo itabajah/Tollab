@@ -18,8 +18,8 @@ import { useNow } from '@/hooks/useNow'
 import { useSemester } from '@/hooks/useSemester'
 import { Meter } from '@/components/ui/Meter'
 import { EmptyNote, Section } from '@/components/ui/Section'
-import { BackIcon } from '@/components/ui/icons'
 import { GroupProgress } from '@/features/course/GroupProgress'
+import { BackLink } from '@/features/layout/BackLink'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
 import { hoursText } from '@/features/study/useStudyActions'
 import { cn } from '@/lib/cn'
@@ -72,13 +72,7 @@ export function StatisticsPage() {
 
   return (
     <Page>
-      <a
-        href={routeHref({ screen: 'courses' })}
-        aria-label={t.course.backToCourses}
-        className="-ms-3 -mt-3 flex size-11 items-center justify-center rounded-control text-ink hover:bg-inset"
-      >
-        <BackIcon />
-      </a>
+      <BackLink href={routeHref({ screen: 'courses' })}>{t.import.backToCourses}</BackLink>
       <PageHeader title={t.menu.statistics} />
       {parts.length === 0 ? (
         <EmptyNote>{t.statistics.empty}</EmptyNote>

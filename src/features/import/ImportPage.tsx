@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import { useSemester } from '@/hooks/useSemester'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
-import { BackIcon } from '@/components/ui/icons'
+import { BackLink } from '@/features/layout/BackLink'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
 import { t } from '@/lib/i18n'
 import { routeHref } from '@/lib/route'
@@ -22,13 +22,9 @@ export function ImportPage() {
       <div className="mx-auto max-w-2xl">
         {/* The sidebar is the way back in a wide window, once there is one. */}
         {wide && semester ? null : (
-          <a
-            href={routeHref({ screen: semester ? 'courses' : 'today' })}
-            className="-ms-2 mb-1 inline-flex min-h-11 items-center gap-1 rounded-control pe-2 text-body text-ink"
-          >
-            <BackIcon />
+          <BackLink href={routeHref({ screen: semester ? 'courses' : 'today' })}>
             {semester ? t.import.backToCourses : t.common.back}
-          </a>
+          </BackLink>
         )}
         <PageHeader title={t.import.title} />
         <p className="mt-2 mb-6 text-ink-muted">{t.import.intro}</p>
