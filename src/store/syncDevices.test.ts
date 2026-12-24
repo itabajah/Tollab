@@ -272,6 +272,28 @@ describe('sync between devices', () => {
     expect(semesters(phone.session)).toEqual(['Spring 2026'])
   })
 
+  it('deletes everywhere what was added and deleted again while offline', async () => {
+    const { laptop, phone } = await twoSyncedDevices()
+    const add = (d: typeof laptop, title: string) =>
+      d.session.appStore.getState().addHomework('c1', title, '')
+    laptop.goOffline()
+    add(laptop, 'Mistake')
+    await settle()
+    add(phone, 'From phone')
+    await settle()
+
+    // The first edit is still on its way out when this one is made.
+    const mistake = laptop.session.appStore
+      .getState()
+      .data.semesters[0]!.courses[0]!.homework.find((h) => h.title === 'Mistake')!
+    laptop.session.appStore.getState().removeHomework('c1', mistake.id)
+    await settle()
+    laptop.goOnline()
+    await settle()
+    expect(homework(laptop.session)).toEqual(['From phone'])
+    expect(homework(phone.session)).toEqual(['From phone'])
+  })
+
   it('ends up with one of each class when both import the same schedule offline', async () => {
     const { laptop, phone } = await twoSyncedDevices()
     const lesson = { start: '10:30', end: '12:30', title: '', room: 'Taub 2', lecturer: '' }

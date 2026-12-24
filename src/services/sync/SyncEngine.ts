@@ -89,6 +89,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   let pushAgain = false
   /** Counts remote updates, to notice one that arrived while a push was under way. */
   let remoteUpdates = 0
+  /** The write that the latest of them came from. */
+  let latestRemote: string | null = null
 
   const retryLater = (action: () => Promise<void>) => {
     if (retryTimer !== null) clearTimeout(retryTimer)
@@ -177,12 +179,14 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     // The outcome of the latest run of the update callback.
     let merged: CloudPayload = local
     let cloud: CloudPayload = EMPTY
+    let parent: string | null = null
     let unreadable: 'newer' | 'damaged' | null = null
     const change = (raw: unknown): CloudRecordV3 | undefined => {
       const read = readCloudRecord(raw)
       unreadable = read.status === 'newer' || read.status === 'damaged' ? read.status : null
       if (unreadable !== null) return undefined
       const current = read.status === 'ok' ? read.record : null
+      parent = current?.writeId ?? null
       merged = mergePayloads(local, current?.payload ?? EMPTY, now(), {
         base,
         cloudDeletes: current !== null && current.parentWriteId !== null,
@@ -204,8 +208,10 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     }
     // Edits made while the write was under way are measured against what was sent.
     absorb(merged, local, true)
-    // If a remote update came in meanwhile, it already recorded a base.
-    if (updatesBefore === remoteUpdates) host.saveBase(cloud)
+    // A remote update that came in after this write already recorded a newer base.
+    // One that came before it is the write this one was built on.
+    const isLatest = updatesBefore === remoteUpdates || (parent !== null && latestRemote === parent)
+    if (isLatest) host.saveBase(cloud)
     setStatus('synced')
   }
 
@@ -253,6 +259,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       read.record.clientId === clientId && read.record.dataVersion >= SUPPORTED_DATA_VERSION
     if (isOwn && !resuming) return
     remoteUpdates += 1
+    latestRemote = read.record.writeId
     try {
       if (absorbRecord(read.record)) void push()
       else if (pushing === null) setStatus('synced')
