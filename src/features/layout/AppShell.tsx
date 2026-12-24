@@ -143,7 +143,7 @@ function TabBar() {
 }
 
 const sideLink =
-  'flex min-h-10 items-center gap-2.5 rounded-control px-3 text-body text-ink transition-colors hover:bg-line/70 aria-[current=page]:bg-line aria-[current=page]:font-semibold'
+  'flex min-h-10 items-center gap-2.5 rounded-control px-3 text-body text-ink transition-colors hover:bg-line/70 aria-[current=page]:bg-line aria-[current=page]:font-semibold [&>svg]:shrink-0'
 
 /** Shrunk, it is a strip of icons that keeps every link; the names show beside them. */
 function Sidebar() {
@@ -278,9 +278,11 @@ function Sidebar() {
             className={cn(link, 'relative min-w-0', small ? 'w-full' : 'flex-1')}
           >
             <GearIcon {...(small ? { width: 20, height: 20 } : {})} />
-            <span className={small ? 'sr-only' : 'flex-1 text-start'}>{t.common.settings}</span>
-            <span className={cn('flex', small && 'absolute end-1.5 top-1.5')}>
-              <CloudHeaderStatus small={small} />
+            <span className={small ? undefined : 'flex min-w-0 flex-col items-start text-start'}>
+              <span className={small ? 'sr-only' : undefined}>{t.common.settings}</span>
+              <span className={cn('flex', small && 'absolute end-1.5 top-1.5')}>
+                <CloudHeaderStatus small={small} />
+              </span>
             </span>
           </button>
           <ThemeButton className="text-ink hover:bg-line/70" />

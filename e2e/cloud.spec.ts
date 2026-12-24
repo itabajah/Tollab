@@ -83,3 +83,18 @@ test('signing in with Google works under the security policy', async ({ page }) 
   await expect(page.getByText('me@example.com')).toBeVisible()
   expect(blocked).toEqual([])
 })
+
+for (const language of ['en', 'he', 'ar']) {
+  test(`the icons of the side menu keep their shape in ${language}`, async ({ page }) => {
+    await fakeGoogle(page)
+    await page.addInitScript((value) => localStorage.setItem('tollab:v3:language', value), language)
+    await seedProfile(page, [semester])
+    await page.goto('/')
+    const icons = page.getByRole('complementary').locator('svg:visible')
+    await expect(icons).not.toHaveCount(0)
+    const sizes = await icons.evaluateAll((all) =>
+      all.map((icon) => icon.getBoundingClientRect()).map(({ width, height }) => [width, height]),
+    )
+    for (const [width, height] of sizes) expect(width).toBeCloseTo(height!, 0)
+  })
+}
