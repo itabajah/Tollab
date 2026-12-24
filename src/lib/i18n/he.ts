@@ -1069,6 +1069,7 @@ export const he: Messages = {
     accept: 'אישור',
     acceptAll: (n) => `אישור הכול (${n})`,
     skip: 'דילוג',
+    insteadOf: 'במקום {before}',
     keep: 'להשאיר',
     undone: 'בוטל',
     skipped: 'דילגתם',

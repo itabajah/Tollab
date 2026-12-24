@@ -19,6 +19,7 @@ import {
   type Semester,
 } from './model'
 import { semesterStudy } from './studyPlan'
+import { parseQuickAdd } from './quickAdd'
 import { addDays, formatClock, formatYmd, parseYmd } from '@/lib/dates'
 
 /**
@@ -182,6 +183,30 @@ const FROM_FILE: ReadonlySet<AssistantChange['type']> = new Set([
 ])
 export const isFromFile = (change: AssistantChange) => FROM_FILE.has(change.type)
 
+/**
+ * Whether a change made after a file was sent may still come from that file. The
+ * agent remembers what it read, so asking for it in a later message is no different.
+ * A date the student wrote in this very message is theirs, and so is what no
+ * syllabus says, such as which homework is done.
+ */
+export function mayBeFromFile(
+  change: AssistantChange,
+  message: string,
+  courses: readonly Course[],
+  now: Date,
+): boolean {
+  if (!isFromFile(change) && change.type !== 'day_off') return false
+  const [date, time] =
+    'due_date' in change
+      ? [change.due_date, change.due_time]
+      : 'date' in change
+        ? [change.date, 'start' in change ? change.start : '']
+        : ['', '']
+  if (!date) return true
+  const said = parseQuickAdd(message, courses, now)
+  return date !== said.dueDate || (!!time && time !== said.dueTime)
+}
+
 /** Reads what the agent sent: an object, or a text with one in it. Null when it is neither. */
 export function readAnswer(output: unknown): AssistantAnswer | null {
   const parsed = answerSchema.safeParse(typeof output === 'string' ? jsonIn(output) : output)
@@ -343,6 +368,13 @@ interface InCourse {
   itemId?: string
 }
 
+/** What it replaces. Only what is different, and missing when nothing was there. */
+interface Replaced {
+  title?: string
+  date?: string
+  time?: string
+}
+
 /** What a change did, or would do, for the card that shows it. */
 export type ChangeEffect =
   | ({
@@ -352,6 +384,7 @@ export type ChangeEffect =
       title: string
       dueDate: string
       dueTime: string
+      was?: Replaced
     } & InCourse)
   | ({
       kind: 'examDate'
@@ -359,6 +392,7 @@ export type ChangeEffect =
       exam: 'A' | 'B' | 'midterm'
       date: string
       start: string
+      was?: Replaced
     } & InCourse)
   | ({
       kind: 'homeworkRules'
@@ -439,7 +473,13 @@ function withExam(course: Course, target: ExamTarget, date: string, start: strin
     const midterms = old
       ? course.midterms.map((item) => (item === old ? next : item))
       : [...course.midterms, next]
-    return { course: { ...course, midterms }, start: time, same, itemId: next.id }
+    return {
+      course: { ...course, midterms },
+      start: time,
+      same,
+      itemId: next.id,
+      was: replacedDate([old?.date ?? '', old?.start ?? ''], [date, time]),
+    }
   }
   const { exam } = target
   const { moedA, moedB } = course.exams
@@ -454,7 +494,15 @@ function withExam(course: Course, target: ExamTarget, date: string, start: strin
     [`moed${exam}End`]: time === moved[`moed${exam}Start`] ? moved[`moed${exam}End`] : '',
   }
   const same = course.exams[`moed${exam}`] === date && course.exams[`moed${exam}Start`] === time
-  return { course: { ...course, exams }, start: time, same }
+  return {
+    course: { ...course, exams },
+    start: time,
+    same,
+    was: replacedDate(
+      [course.exams[`moed${exam}`], course.exams[`moed${exam}Start`]],
+      [date, time],
+    ),
+  }
 }
 
 function withHomework(
@@ -491,6 +539,14 @@ const homeworkEffect = (
   dueDate,
   dueTime,
 })
+
+/** The date and the time go together: "Sunday, 12:00" says more than "12:00". */
+function replacedDate(old: [string, string], next: [string, string]): Replaced {
+  const [date, time] = old
+  const isSame = date === next[0] && time === next[1]
+  return isSame || !date ? {} : { date, ...(time ? { time } : {}) }
+}
+const wasOf = (was: Replaced) => (Object.keys(was).length > 0 ? { was } : {})
 
 /**
  * The semester with one change made. Nothing is guessed: an id that isn't in the
@@ -549,11 +605,17 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
         semester: withHomework(semester, course.id, (list) =>
           list.map((item) => (item.id === homework.id ? next : item)),
         ),
-        effect: homeworkEffect(
-          change.type === 'edit_homework' ? 'edited' : change.done ? 'finished' : 'reopened',
-          course,
-          next,
-        ),
+        effect: {
+          ...homeworkEffect(
+            change.type === 'edit_homework' ? 'edited' : change.done ? 'finished' : 'reopened',
+            course,
+            next,
+          ),
+          ...wasOf({
+            ...(next.title === homework.title ? {} : { title: homework.title }),
+            ...replacedDate([homework.dueDate, homework.dueTime], [next.dueDate, next.dueTime]),
+          }),
+        },
       }
     }
     case 'delete_homework': {
@@ -573,7 +635,8 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
       const target = examTarget(course, change.exam, change.date)
       if (!target) return failed('notFound')
       const { date } = change
-      const { course: next, start, same, itemId } = withExam(course, target, date, change.start)
+      const moved = withExam(course, target, date, change.start)
+      const { course: next, start, same, itemId } = moved
       if (same) return failed('nothingToChange')
       return {
         ok: true,
@@ -586,6 +649,7 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
           exam: target.exam,
           date,
           start,
+          ...wasOf(moved.was),
         },
       }
     }

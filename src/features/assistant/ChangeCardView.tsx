@@ -6,6 +6,7 @@ import { useAssistant } from '@/hooks/assistantContext'
 import { cn } from '@/lib/cn'
 import { formatDay, formatDuration } from '@/lib/dates'
 import { t } from '@/lib/i18n'
+import { fill } from '@/lib/i18n/fill'
 import { courseHref, routeHref } from '@/lib/route'
 import type { ChangeCard } from '@/store/assistantController'
 import { PHONE_SIZE } from './phoneSize'
@@ -75,6 +76,39 @@ function Shift({ shift }: { shift: StudyShift }) {
   )
 }
 
+function When({ date, time }: { date: string; time?: string | undefined }) {
+  return (
+    <>
+      {formatDay(date)}
+      {time ? (
+        <>
+          {t.common.comma}
+          <bdi>{time}</bdi>
+        </>
+      ) : null}
+    </>
+  )
+}
+
+/** What the change replaces, so that the student can tell a wrong date from a new one. */
+function Before({ was }: { was: Extract<ChangeEffect, { kind: 'homework' }>['was'] }) {
+  if (!was) return null
+  const { title, date, time } = was
+  return (
+    <span className="block">
+      {fill(t.assistant.insteadOf, {
+        before: (
+          <>
+            {title ? <bdi>{title}</bdi> : null}
+            {title && date ? t.common.comma : null}
+            {date ? <When date={date} time={time} /> : null}
+          </>
+        ),
+      })}
+    </span>
+  )
+}
+
 function Detail({ effect }: { effect: ChangeEffect }): ReactNode {
   switch (effect.kind) {
     case 'homework':
@@ -85,15 +119,12 @@ function Detail({ effect }: { effect: ChangeEffect }): ReactNode {
           <bdi>{effect.course}</bdi>
           {effect.dueDate ? (
             <span className="block">
-              {formatDay(effect.dueDate)}
-              {effect.dueTime ? (
-                <>
-                  {t.common.comma}
-                  <bdi>{effect.dueTime}</bdi>
-                </>
-              ) : null}
+              <When date={effect.dueDate} time={effect.dueTime} />
             </span>
+          ) : effect.was?.date ? (
+            <span className="block">{t.homework.noDueDate}</span>
           ) : null}
+          <Before was={effect.was} />
         </>
       )
     case 'examDate':
@@ -103,14 +134,9 @@ function Detail({ effect }: { effect: ChangeEffect }): ReactNode {
           {t.common.comma}
           {effect.exam === 'midterm' ? t.exam.midterm : t.exam.moed(effect.exam)}
           <span className="block">
-            {formatDay(effect.date)}
-            {effect.start ? (
-              <>
-                {t.common.comma}
-                <bdi>{effect.start}</bdi>
-              </>
-            ) : null}
+            <When date={effect.date} time={effect.start} />
           </span>
+          <Before was={effect.was} />
         </>
       )
     case 'homeworkRules': {

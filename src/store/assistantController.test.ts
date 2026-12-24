@@ -340,6 +340,60 @@ describe('answers and their changes', () => {
     expect(homework()).toEqual(['HW 1', 'HW 2', 'HW 3'])
   })
 
+  it('still asks when a later message wants what the file said', async () => {
+    const { assistant, ask, homework, lastMessage } = setup()
+    const due = (title: string, due_date: string, more = {}) => ({
+      ...add,
+      title,
+      due_date,
+      ...more,
+    })
+    ask.mockResolvedValue({ reply: 'What should I add?', changes: [] })
+    await assistant.send('Look at this', new File([''], 'syllabus.pdf'))
+
+    ask.mockResolvedValue({
+      reply: 'Here they are',
+      changes: [
+        due('HW 2', '2026-12-29'),
+        { type: 'exam_date', course: 'algo', exam: 'A', date: '2027-02-10' },
+        { type: 'min_exam', course: 'algo', grade: 55 },
+        { type: 'day_off', date: '2027-01-01' },
+        { type: 'finish_homework', homework: 'h1' },
+      ],
+    })
+    await assistant.send('Yes, add them, and I finished HW 1')
+    expect(lastMessage().cards!.map(({ state }) => state)).toEqual([
+      'waiting',
+      'waiting',
+      'waiting',
+      'waiting',
+      'done',
+    ])
+    expect(homework()).toEqual(['HW 1'])
+    const sent = (n: number) => ask.mock.calls[n]![0].context
+    expect(sent(0)).not.toContain('confirm')
+    expect(sent(1)).toContain('need to confirm')
+
+    // What the student writes is done at once, but only with their own day and time.
+    ask.mockResolvedValue({
+      reply: 'Added',
+      changes: [
+        due('HW 3', '2026-12-27'),
+        due('HW 4', '2026-12-27', { due_time: '23:59' }),
+        due('HW 5', '2026-12-28'),
+      ],
+    })
+    await assistant.send('HW 3, 4 and 5 are due on Sunday')
+    expect(homework()).toEqual(['HW 1', 'HW 3'])
+    assistant.accept(lastMessage().id)
+    expect(homework()).toEqual(['HW 1', 'HW 3', 'HW 4', 'HW 5'])
+
+    assistant.clear()
+    ask.mockResolvedValue({ reply: 'Added', changes: [due('HW 6', '2026-12-30')] })
+    await assistant.send('add HW 6')
+    expect(homework()).toContain('HW 6')
+  })
+
   it('does only what a syllabus holds when a file comes without a message', async () => {
     const { assistant, ask, lastMessage } = setup()
     const hours = { type: 'weekday_hours', weekday: 1, hours: 0 }

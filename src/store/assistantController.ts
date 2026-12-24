@@ -3,6 +3,7 @@ import {
   applyChange,
   assistantView,
   isFromFile,
+  mayBeFromFile,
   readAnswer,
   replySoFar,
   type AssistantAnswer,
@@ -130,6 +131,9 @@ export interface AssistantControllerOptions {
 export const DAILY_CHECK = 'DAILY_CHECK'
 /** The message when a file is sent without one. */
 export const FILE_ONLY = 'FILE'
+/** Told to the agent in the chat after a file, or it would write that it is done. */
+const CONFIRMS_FILE =
+  'Tollab asks the student to confirm every change that may come from the file above, so write that they need to confirm it, never that it was made.'
 const MESSAGES_KEPT = 40
 /** How much of the chat goes along with a question. */
 const MESSAGES_SENT = 8
@@ -307,7 +311,8 @@ export function createAssistantController(
 
   /**
    * Asks, and puts the answer in the chat. What comes from a file or the daily
-   * check waits until the student agrees; otherwise only deleting does.
+   * check waits until the student agrees, also when a later message asks for what
+   * the file said; otherwise only deleting does.
    */
   const question = async (
     prompt: string,
@@ -323,6 +328,7 @@ export function createAssistantController(
     const started = chat
     // The question itself is the prompt, not part of what came before it.
     const before = store.getState().messages.slice(0, kind === 'check' ? undefined : -1)
+    const afterFile = kind === 'chat' && before.some(({ file }) => file !== undefined)
     const context = [
       'SEMESTER',
       JSON.stringify(
@@ -330,6 +336,7 @@ export function createAssistantController(
       ),
       'CHAT',
       before.slice(-MESSAGES_SENT).map(chatLine).join('\n') || '(none)',
+      ...(afterFile ? [CONFIRMS_FILE] : []),
     ].join('\n')
 
     const showWriting = (text: string) => {
@@ -366,7 +373,10 @@ export function createAssistantController(
       const id = newId()
       const doubt = dateDoubt(planned ?? semesterNow()!, change, now())
       const look = doubt ? { doubt } : {}
-      const waits = kind !== 'chat' || change.type === 'delete_homework'
+      const waits =
+        kind !== 'chat' ||
+        change.type === 'delete_homework' ||
+        (afterFile && mayBeFromFile(change, prompt, semester.courses, now()))
       const outcome = waits
         ? applyChange(planned ?? semesterNow()!, change, now())
         : make(id, change, semester.id)
@@ -374,7 +384,11 @@ export function createAssistantController(
         if (outcome.problem !== 'nothingToChange') partial = true
         return []
       }
-      if (kind !== 'chat') planned = outcome.semester
+      if (waits && (kind !== 'chat' || afterFile)) planned = outcome.semester
+      else if (planned) {
+        const both = applyChange(planned, change, now())
+        if (both.ok) planned = both.semester
+      }
       const state = waits ? 'waiting' : 'done'
       return [{ id, change, effect: outcome.effect, state, semesterId: semester.id, ...look }]
     })

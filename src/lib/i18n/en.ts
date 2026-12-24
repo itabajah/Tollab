@@ -1075,6 +1075,8 @@ export const en = {
     accept: 'Accept',
     acceptAll: (n: number) => `Accept all ${n}`,
     skip: 'Skip',
+    /** On a card, under the new date: what it replaces. */
+    insteadOf: 'Instead of {before}',
     keep: 'Keep it',
     undone: 'Undone',
     skipped: 'Skipped',

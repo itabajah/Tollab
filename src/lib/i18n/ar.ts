@@ -1163,6 +1163,7 @@ export const ar: Messages = {
     accept: 'موافقة',
     acceptAll: (n) => `الموافقة على الكل (${n})`,
     skip: 'تخطٍّ',
+    insteadOf: 'بدلًا من {before}',
     keep: 'إبقاؤها',
     undone: 'تم التراجع',
     skipped: 'تم التخطي',

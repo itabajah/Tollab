@@ -284,3 +284,31 @@ describe('the assistant page', () => {
     expect(screen.getByText('On Sunday.')).toBeVisible()
   })
 })
+
+describe('a card of the assistant', () => {
+  it('shows the date that is replaced', async () => {
+    const { ask, say } = await started()
+    ask.mockResolvedValue({
+      reply: 'Changed them.',
+      changes: [
+        { type: 'edit_homework', homework: 'soon', due_date: '2026-12-29', due_time: '15:00' },
+        { type: 'edit_homework', homework: 'late', due_date: '', title: 'Sheet 8b' },
+        { type: 'edit_homework', homework: 'nodate', due_date: '2026-12-30' },
+        { type: 'exam_date', course: 'calc', exam: 'A', date: '2027-02-09' },
+        { type: 'exam_date', course: 'algebra', exam: 'B', date: '2027-03-10' },
+      ],
+    })
+    await say('new dates')
+    const cards = screen
+      .getAllByRole('listitem')
+      .map((item) => item.textContent)
+      .filter((text) => /^(Homework|Exam)/.test(text))
+    expect(cards).toEqual([
+      expect.stringMatching(/Tue 29 Dec, 15:00Instead of Thu 24 Dec, 12:00/),
+      expect.stringMatching(/No due dateInstead of Sheet 8, Tue 22 Dec/),
+      expect.not.stringContaining('Instead'),
+      expect.stringMatching(/Tue 9 FebInstead of Sun 7 Feb/),
+      expect.not.stringContaining('Instead'),
+    ])
+  })
+})
