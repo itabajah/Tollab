@@ -42,6 +42,10 @@ export function createFirebaseAuth(app: FirebaseApp): AuthService {
     signOut: async () => {
       await signOut(auth)
     },
-    idToken: async () => (await auth.currentUser?.getIdToken()) ?? null,
+    idToken: async () => {
+      // Right after opening, Firebase still has to look up who was signed in.
+      await auth.authStateReady()
+      return (await auth.currentUser?.getIdToken()) ?? null
+    },
   }
 }

@@ -65,21 +65,24 @@ if (firebaseConfig) {
   cloud.auth.onChange((user) => problems.setUser(user?.uid ?? null))
 }
 
-// The assistant is optional too. An address on another site is asked with the
-// student's Google sign-in, so without cloud sync there is no way to use it.
+// The assistant is optional too. Its gate on another site answers only students
+// who are signed in with Google, so without cloud sync there is no way to use it.
 let assistant: AssistantController | null = null
 if (import.meta.env.VITE_ASSISTANT_URL) {
   const url: string = import.meta.env.VITE_ASSISTANT_URL
   const auth = cloud?.auth
-  if (url.startsWith('/') || auth) {
+  const ownServer = url.startsWith('/')
+  if (ownServer || auth) {
     assistant = createAssistantController({
       session,
       storage,
       client: createAssistantClient({
         url,
-        ...(url.startsWith('/') ? {} : { token: async () => (await auth?.idToken?.()) ?? null }),
+        ...(ownServer ? {} : { token: async () => (await auth?.idToken?.()) ?? null }),
+        onLeft: (left) => assistant?.store.setState({ left }),
       }),
       readFile,
+      needsSignIn: !ownServer,
     })
   }
 }

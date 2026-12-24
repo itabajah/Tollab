@@ -14,6 +14,7 @@ import { dateDoubt, type DateDoubt } from '@/domain/dateDoubt'
 import { newId } from '@/domain/ids'
 import type { Semester } from '@/domain/model'
 import { semesterPhase } from '@/domain/semesterPhase'
+import { CONSENT } from '@/lib/assistantCompanies'
 import { formatYmd } from '@/lib/dates'
 import {
   AssistantError,
@@ -69,7 +70,7 @@ export interface ChatMessage {
 export type ChatProblem = AssistantProblem | 'file' | 'locked'
 
 export interface AssistantState {
-  /** The student turned it on. Nothing is sent before that. */
+  /** The student agreed to what is sent and to whom. Nothing is sent before that. */
   on: boolean
   messages: ChatMessage[]
   busy: boolean
@@ -79,10 +80,17 @@ export interface AssistantState {
   problem: ChatProblem | null
   /** There are suggestions the student hasn't seen. */
   unread: boolean
+  /** How many messages are left today, once that is known. */
+  left: number | null
+  /** Until when the agent is left alone, because it is stuck. In milliseconds, or 0. */
+  restUntil: number
 }
 
 export interface AssistantController {
   store: StoreApi<AssistantState>
+  /** It answers only students who are connected with Google. */
+  needsSignIn: boolean
+  /** The student agrees to what the privacy screen says. */
   turnOn: () => void
   /** Also forgets the chat. */
   turnOff: () => void
@@ -110,6 +118,7 @@ export interface AssistantControllerOptions {
   storage: StorageLike
   client: AssistantClient
   readFile: (file: File) => Promise<ReadFile>
+  needsSignIn?: boolean
   now?: () => Date
 }
 
@@ -146,12 +155,13 @@ export function createAssistantController(
 
   const profileId = () => session.profilesStore.getState().activeProfileId
 
-  const saved = (): { on: boolean; chat: SavedChat } => {
-    const { on, profiles } = loadAssistant(storage)
-    return { on, chat: profiles[profileId()] ?? emptyChat() }
+  const saved = (): { on: boolean; restUntil: number; chat: SavedChat } => {
+    const { on, agreed, restUntil, profiles } = loadAssistant(storage)
+    const chat = profiles[profileId()] ?? emptyChat()
+    return { on: on && agreed === CONSENT, restUntil, chat }
   }
   const opened = (): AssistantState => {
-    const { on, chat: mine } = saved()
+    const { on, restUntil, chat: mine } = saved()
     checked = mine.checked
     return {
       on,
@@ -161,6 +171,8 @@ export function createAssistantController(
       writing: '',
       problem: null,
       unread: mine.unread,
+      left: null,
+      restUntil,
     }
   }
 
@@ -168,11 +180,14 @@ export function createAssistantController(
   const empty = { messages: [], busy: false, writing: '', problem: null, unread: false }
 
   const save = () => {
-    const { on, messages, unread } = store.getState()
+    const { on, messages, unread, restUntil } = store.getState()
     const all = loadAssistant(storage)
     const known = new Set(session.profilesStore.getState().profiles.map(({ id }) => id))
     saveAssistant(storage, {
       on,
+      agreed: on ? CONSENT : '',
+      // Another tab may know of a later time.
+      restUntil: Math.max(restUntil, all.restUntil),
       profiles: {
         ...Object.fromEntries(Object.entries(all.profiles).filter(([id]) => known.has(id))),
         [profileId()]: { messages, checked, unread },
@@ -187,7 +202,7 @@ export function createAssistantController(
   let open = profileId()
   session.profilesStore.subscribe(() => {
     // Another profile, or another account's data under the same one.
-    if (profileId() === open && loadAssistant(storage).on === store.getState().on) return
+    if (profileId() === open && saved().on === store.getState().on) return
     open = profileId()
     chat += 1
     last = null
@@ -238,6 +253,27 @@ export function createAssistantController(
     return outcome
   }
 
+  /** The agent only recovers when nobody asks it anything, not even to get ready. */
+  const restUntil = () => Math.max(store.getState().restUntil, saved().restUntil)
+  const isResting = () => now().getTime() < restUntil()
+
+  const ask: AssistantClient['ask'] = async (...question) => {
+    if (isResting()) {
+      // Another tab may have been the one to find out.
+      set({ restUntil: restUntil() })
+      throw new AssistantError('resting')
+    }
+    try {
+      return await client.ask(...question)
+    } catch (error) {
+      if (error instanceof AssistantError) {
+        if (error.problem === 'resting') set({ restUntil: now().getTime() + error.restMs })
+        if (error.problem === 'limit') set({ left: 0 })
+      }
+      throw error
+    }
+  }
+
   /**
    * Asks, and puts the answer in the chat. What comes from a file or the daily
    * check waits until the student agrees; otherwise only deleting does.
@@ -275,7 +311,7 @@ export function createAssistantController(
     // cut off. Asking once more nearly always helps, so the student needn't.
     let answer: AssistantAnswer | null = null
     for (let attempt = 0; attempt < 2 && !answer; attempt++) {
-      const output = await client.ask(
+      const output = await ask(
         { prompt, context, images },
         // Nobody waits for the daily check.
         kind === 'check' ? undefined : showWriting,
@@ -355,13 +391,14 @@ export function createAssistantController(
 
   return {
     store,
+    needsSignIn: options.needsSignIn ?? false,
     turnOn: () => set({ on: true }),
     turnOff() {
       chat += 1
       last = null
       undos.clear()
       checked = ''
-      saveAssistant(storage, { on: false, profiles: {} })
+      saveAssistant(storage, { on: false, agreed: '', restUntil: restUntil(), profiles: {} })
       store.setState({ on: false, ...empty })
     },
     clear() {
@@ -418,7 +455,7 @@ export function createAssistantController(
     },
     wake() {
       const time = now().getTime()
-      if (!store.getState().on || time - woken < WAKE_EVERY_MS) return
+      if (!store.getState().on || isResting() || time - woken < WAKE_EVERY_MS) return
       woken = time
       void client.wake()
     },
@@ -426,7 +463,7 @@ export function createAssistantController(
     async dailyCheck() {
       const { on, busy } = store.getState()
       const semester = semesterNow()
-      if (!on || busy || !semester || semester.courses.length === 0) return
+      if (!on || busy || !semester || semester.courses.length === 0 || isResting()) return
       if (semesterPhase(semester, now()) === 'over') return
       const today = formatYmd(now())
       // Read again: another tab may have done it.

@@ -1,5 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
-import type { AssistantClient } from '@/services/assistant/client'
+import { AGENT_HOST, MODEL_COMPANY } from '@/lib/assistantCompanies'
+import { AssistantError, type AssistantClient } from '@/services/assistant/client'
+import type { AuthService } from '@/services/firebase/auth'
 import type { Language } from '@/lib/i18n/languages'
 import { renderApp } from '../../../tests/renderApp'
 
@@ -14,7 +16,7 @@ function setup(language: Language = 'en', wide = true) {
 
 async function started(language?: Language) {
   const app = setup(language)
-  await app.user.click(screen.getByRole('button', { name: 'Turn on the assistant' }))
+  await app.user.click(screen.getByRole('button', { name: 'Agree and turn on' }))
   await waitFor(() => expect(app.assistant.store.getState().busy).toBe(false))
   const say = async (text: string) => {
     await app.user.type(screen.getByRole('textbox'), `${text}{Enter}`)
@@ -23,12 +25,123 @@ async function started(language?: Language) {
   return { ...app, say }
 }
 
+describe('what the student agrees to', () => {
+  it.each(['en', 'he', 'ar'] as const)(
+    'names both companies and their policies in %s',
+    (language) => {
+      setup(language)
+      for (const { name, privacy } of [AGENT_HOST, MODEL_COMPANY]) {
+        expect(screen.getAllByText(new RegExp(name)).length).toBeGreaterThan(1)
+        expect(screen.getByRole('link', { name: new RegExp(name) })).toHaveAttribute(
+          'href',
+          privacy,
+        )
+      }
+    },
+  )
+
+  it('takes no for an answer', async () => {
+    const { ask, user, assistant } = setup()
+    await user.click(screen.getByRole('button', { name: 'Not now' }))
+    expect(window.location.hash).toBe('#/today')
+    expect(assistant.store.getState().on).toBe(false)
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('can be read again later', async () => {
+    const { user } = await started()
+    await user.click(screen.getByRole('button', { name: 'Assistant options' }))
+    await user.click(screen.getByRole('menuitem', { name: 'What is sent, and to whom' }))
+    expect(within(screen.getByRole('dialog')).getByText(/Your name, email, grades/)).toBeVisible()
+  })
+})
+
+describe('the assistant for signed-in students', () => {
+  const USER = { uid: 'u1', email: 'me@technion.ac.il' }
+
+  function setupWithSignIn(signIn: (done: () => void) => Promise<void>) {
+    let email: typeof USER | null = null
+    const listeners = new Set<(user: typeof USER | null) => void>()
+    const auth: AuthService = {
+      currentUser: () => email,
+      onChange: (listener) => {
+        listeners.add(listener)
+        listener(email)
+        return () => listeners.delete(listener)
+      },
+      signIn: () =>
+        signIn(() => {
+          email = USER
+          listeners.forEach((listener) => listener(email))
+        }),
+      signOut: async () => {},
+    }
+    const ask = vi.fn<AssistantClient['ask']>().mockResolvedValue({ reply: '' })
+    const app = renderApp({ ask, auth, address: '#/assistant', wide: true })
+    return { ...app, ask, assistant: app.assistant! }
+  }
+
+  it('connects with Google before anything is turned on', async () => {
+    const { user, ask } = setupWithSignIn(async (done) => done())
+    expect(screen.getByText(/you will be asked to connect/)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Agree and turn on' }))
+    expect(await screen.findByRole('textbox')).toBeVisible()
+    await waitFor(() => expect(ask).toHaveBeenCalled())
+  })
+
+  it('stays off when the student closes the Google window', async () => {
+    const closed = Object.assign(new Error('x'), { code: 'auth/popup-closed-by-user' })
+    const { user, ask, assistant } = setupWithSignIn(() => Promise.reject(closed))
+    await user.click(screen.getByRole('button', { name: 'Agree and turn on' }))
+    expect(screen.getByRole('button', { name: 'Agree and turn on' })).toBeEnabled()
+    expect(assistant.store.getState().on).toBe(false)
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('offers to connect when the sign-in is gone, and asks again', async () => {
+    const { user, ask, assistant } = setupWithSignIn(async (done) => done())
+    act(() => assistant.turnOn())
+    await waitFor(() => expect(assistant.store.getState().busy).toBe(false))
+    ask.mockRejectedValueOnce(new AssistantError('signIn'))
+    await user.type(screen.getByRole('textbox'), 'Hi{Enter}')
+    const alert = await screen.findByRole('alert')
+    ask.mockResolvedValue({ reply: 'Hello' })
+    await user.click(within(alert).getByRole('button', { name: /Google/ }))
+    expect(await screen.findByText('Hello')).toBeVisible()
+  })
+})
+
+describe('when no answer comes', () => {
+  it('says when to try a stuck agent again, and only then offers it', async () => {
+    const { ask, say, assistant } = await started()
+    ask.mockRejectedValue(new AssistantError('resting', 21 * 60_000))
+    await say('Hi')
+    expect(screen.getByRole('alert')).toHaveTextContent('Try again after 11:22.')
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    act(() => assistant.store.setState({ restUntil: Date.now() - 1 }))
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible()
+  })
+
+  it('offers no retry once the day is used up, and says how many are left before', async () => {
+    const { ask, say, assistant } = await started()
+    act(() => assistant.store.setState({ left: 6 }))
+    expect(screen.queryByText(/left today/)).toBeNull()
+    act(() => assistant.store.setState({ left: 1 }))
+    expect(screen.getByText('1 message left today')).toBeVisible()
+    ask.mockRejectedValue(new AssistantError('limit'))
+    await say('Hi')
+    expect(screen.getByRole('alert')).toHaveTextContent('You can write again tomorrow')
+    expect(screen.getByText('No messages left today')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+})
+
 describe('the assistant page', () => {
   it('says what is sent, and sends nothing before it is turned on', async () => {
     const { ask, user } = setup()
     expect(screen.getByRole('heading', { name: 'What is sent' })).toBeVisible()
     expect(ask).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'Turn on the assistant' }))
+    await user.click(screen.getByRole('button', { name: 'Agree and turn on' }))
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
     expect(screen.getByRole('textbox')).toBeVisible()
   })

@@ -16,6 +16,10 @@ const profileSchema = z.object({
 const savedSchema = z.object({
   /** The student turned it on. Nothing is sent before that. */
   on: z.boolean().default(false),
+  /** The version of what they agreed to, see `CONSENT`. */
+  agreed: z.string().default(''),
+  /** Until when the agent is to be left alone, in milliseconds. */
+  restUntil: z.number().default(0),
   profiles: z.record(z.string(), profileSchema).default({}),
 })
 export type SavedAssistant = z.infer<typeof savedSchema>
@@ -27,7 +31,7 @@ export function loadAssistant(storage: StorageLike): SavedAssistant {
   try {
     return savedSchema.parse(JSON.parse(storage.getItem(STORAGE_KEYS.ASSISTANT) ?? '{}'))
   } catch {
-    return { on: false, profiles: {} }
+    return savedSchema.parse({})
   }
 }
 

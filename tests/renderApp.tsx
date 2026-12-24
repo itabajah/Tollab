@@ -8,6 +8,9 @@ import type { AssistantClient } from '@/services/assistant/client'
 import { createMemoryStorage } from '@/services/storage/localStore'
 import { createAssistantController } from '@/store/assistantController'
 import { createSession } from '@/store/session'
+import { createSyncController } from '@/store/syncController'
+import type { AuthService } from '@/services/firebase/auth'
+import { createFakeBackend } from '@/services/sync/fakeBackend'
 import { setMessages } from '@/lib/i18n'
 import { ar } from '@/lib/i18n/ar'
 import { en } from '@/lib/i18n/en'
@@ -84,6 +87,8 @@ export function renderApp({
   fetch = (() => Promise.reject(new Error('offline'))) as typeof globalThis.fetch,
   /** What the assistant answers; there is no assistant without it. */
   ask = null as AssistantClient['ask'] | null,
+  /** The Google sign-in. With it, the assistant answers only who is signed in. */
+  auth = null as AuthService | null,
 } = {}) {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -112,12 +117,22 @@ export function renderApp({
       storage: createMemoryStorage(),
       client: { ask, wake: async () => {} },
       readFile: async () => ({ images: [], cut: false }),
+      needsSignIn: auth !== null,
+    })
+  const syncController =
+    auth &&
+    createSyncController({
+      session,
+      storage: createMemoryStorage(),
+      clientId: 'c',
+      auth,
+      createBackend: () => createFakeBackend(),
     })
   setMessages(MESSAGES[language])
   session.language.setState({ language })
   const user = userEvent.setup()
   render(
-    <Providers session={session} assistant={assistant}>
+    <Providers session={session} assistant={assistant} syncController={syncController}>
       <App />
     </Providers>,
   )

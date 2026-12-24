@@ -3,19 +3,33 @@ import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { CloseIcon, FileIcon, Spinner } from '@/components/ui/icons'
 import { useAssistant, useAssistantState } from '@/hooks/assistantContext'
+import { useNow } from '@/hooks/useNow'
 import { useRoute } from '@/hooks/useRoute'
+import { useConnect } from '@/features/sync/useConnect'
+import { formatClock } from '@/lib/dates'
 import { t } from '@/lib/i18n'
 import { textDirection } from '@/lib/textDirection'
-import { needsLook, type ChatMessage } from '@/store/assistantController'
+import { needsLook, type ChatMessage, type ChatProblem } from '@/store/assistantController'
 import { ChangeCardView } from './ChangeCardView'
 
 const CHIP =
   'min-h-9 rounded-full bg-inset px-3.5 py-1.5 text-start text-sm text-ink transition-colors hover:bg-line'
 
+/** From here on it is worth knowing how many messages are left today. */
+const FEW_LEFT = 5
+
+/** Whether asking the same again could help. */
+const canRetry = (problem: ChatProblem, resting: boolean) =>
+  !['file', 'locked', 'limit', 'siteLimit'].includes(problem) && !(problem === 'resting' && resting)
+
 /** What was said, and the field to say more. It fills its screen, or a panel over another one. */
 export function Chat({ inPanel = false }: { inPanel?: boolean }) {
   const assistant = useAssistant()!
-  const { messages, busy, writing, problem, unread } = useAssistantState((state) => state)
+  const { messages, busy, writing, problem, unread, left, restUntil } = useAssistantState(
+    (state) => state,
+  )
+  const { connect, connecting } = useConnect()
+  const resting = useNow().getTime() < restUntil
   const route = useRoute()
   const openCourse = route.screen === 'course' ? route.courseId : undefined
   const [file, setFile] = useState<File | null>(null)
@@ -67,8 +81,21 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
           role="alert"
           className="mt-4 flex flex-wrap items-center gap-3 text-body text-error-text"
         >
-          {t.assistant.problems[problem]}
-          {problem !== 'file' && problem !== 'locked' && last?.from === 'student' ? (
+          <span>
+            {t.assistant.problems[problem]}
+            {problem === 'resting' && resting
+              ? ` ${t.assistant.tryAfter(formatClock(new Date(restUntil + 60_000)))}`
+              : null}
+          </span>
+          {problem === 'signIn' ? (
+            <Button
+              size="sm"
+              loading={connecting}
+              onClick={() => void connect().then((done) => done && assistant.retry())}
+            >
+              {t.sync.signIn}
+            </Button>
+          ) : last?.from === 'student' && canRetry(problem, resting) ? (
             <Button size="sm" onClick={() => void assistant.retry()}>
               {t.assistant.retry}
             </Button>
@@ -121,6 +148,9 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
           setFile(null)
         }}
       />
+      {left !== null && left <= FEW_LEFT ? (
+        <p className="mt-1.5 text-sm text-ink-muted">{t.assistant.left(left)}</p>
+      ) : null}
     </>
   )
 

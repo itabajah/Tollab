@@ -13,6 +13,8 @@ const noAssistant = createStore<AssistantState>(() => ({
   writing: '',
   problem: null,
   unread: false,
+  left: null,
+  restUntil: 0,
 }))
 
 export function AssistantProvider({

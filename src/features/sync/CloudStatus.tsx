@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSyncController, useSyncState } from '@/hooks/syncContext'
 import { useToast } from '@/components/ui/Toast'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
@@ -7,6 +7,7 @@ import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { useSession } from '@/hooks/session'
 import { cn } from '@/lib/cn'
 import { t, type Messages } from '@/lib/i18n'
+import { useConnect } from './useConnect'
 
 type Status = keyof Messages['sync']['status']
 
@@ -39,16 +40,6 @@ function StatusDot({ status }: { status: Status }) {
   )
 }
 
-const errorCode = (error: unknown) => (error as { code?: string } | null)?.code
-
-const isPopupBlocked = (error: unknown) => errorCode(error) === 'auth/popup-blocked'
-
-/** A Google auth popup the user simply dismissed — not a real failure. */
-function isPopupCancel(error: unknown): boolean {
-  const code = errorCode(error)
-  return code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request'
-}
-
 /** The live sync state in a few words; nothing in a build without cloud sync. */
 export function CloudHeaderStatus({ small = false }: { small?: boolean }) {
   const status = useSyncState((s) => s.status)
@@ -72,7 +63,7 @@ export function CloudStatus() {
   const confirm = useConfirm()
   const [pending, setPending] = useState(false)
   const [leaving, setLeaving] = useState(false)
-  useEffect(() => controller?.prepareSignIn(), [controller])
+  const { connect, connecting } = useConnect()
 
   if (!controller || status === 'unavailable') {
     return <p className="text-xs text-ink-faint">{t.sync.unavailable}</p>
@@ -81,20 +72,6 @@ export function CloudStatus() {
   const signedIn = email !== null
   const label = t.sync.status[status]
   const help = helpFor(status)
-
-  const connect = async () => {
-    setPending(true)
-    try {
-      await controller.signIn()
-    } catch (error) {
-      // A dismissed popup is a deliberate cancel, not an error worth alarming over.
-      if (!isPopupCancel(error)) {
-        toast.error(isPopupBlocked(error) ? t.sync.popupBlocked : t.sync.noGoogle)
-      }
-    } finally {
-      setPending(false)
-    }
-  }
 
   const replaceCloud = async () => {
     const ok = await confirm({
@@ -182,7 +159,7 @@ export function CloudStatus() {
           {t.sync.disconnect}
         </Button>
       ) : (
-        <Button variant="primary" loading={pending} onClick={() => void connect()}>
+        <Button variant="primary" loading={connecting} onClick={() => void connect()}>
           {t.sync.signIn}
         </Button>
       )}

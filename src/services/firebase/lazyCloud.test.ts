@@ -23,6 +23,7 @@ function fakeSdk(initial: AuthUser | null) {
       },
       signIn: async () => set(USER),
       signOut: async () => set(null),
+      idToken: async () => (user ? 'proof' : null),
     },
     createBackend: () => createFakeBackend(),
     sendProblem: vi.fn(async () => {}),
@@ -108,5 +109,17 @@ describe('createLazyCloud', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('downloads nothing for a sign-in proof when the browser is known to be signed out', async () => {
+    const { cloud, load } = setup({ marker: '0' })
+    await expect(cloud.auth.idToken?.()).resolves.toBeNull()
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('gets the sign-in proof of a signed-in browser without waiting for a quiet moment', async () => {
+    const { cloud, load } = setup({ marker: '1', user: USER })
+    await expect(cloud.auth.idToken?.()).resolves.toBe('proof')
+    expect(load).toHaveBeenCalledTimes(1)
   })
 })

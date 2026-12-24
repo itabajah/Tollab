@@ -20,18 +20,32 @@ const answer = (body: unknown, status = 200) =>
 const question = { prompt: 'Hi', context: 'SEMESTER' }
 
 describe('createAssistantClient', () => {
-  it('sends the question with the student’s sign-in and returns the output', async () => {
+  it('sends the gate the question as a form, with the student’s sign-in', async () => {
     const fetch = answer({ status: 'completed', output: { reply: 'Hello' } })
     const client = createAssistantClient({
-      url: 'https://a.test/x',
+      url: 'https://gate.test',
       token: async () => 'tok',
       fetch,
     })
     const images = [{ mimeType: 'image/jpeg', data: 'AAAA' }]
     await expect(client.ask({ ...question, images })).resolves.toEqual({ reply: 'Hello' })
     const [url, init] = fetch.mock.calls[0]!
-    expect(url).toBe('https://a.test/x/run/stream')
-    expect(init?.headers).toMatchObject({ Authorization: 'Bearer tok', 'X-Kotama-Auth': 'bearer' })
+    expect(url).toBe('https://gate.test/ask')
+    expect(init?.headers).toEqual({ Authorization: 'Bearer tok' })
+    const form = init?.body as FormData
+    expect([form.get('prompt'), form.get('context')]).toEqual(['Hi', 'SEMESTER'])
+    const [page, ...more] = form.getAll('file') as File[]
+    expect(more).toEqual([])
+    expect(page).toMatchObject({ type: 'image/jpeg', size: 3 })
+  })
+
+  it('asks the site’s own server as Kotama wants it, without a sign-in', async () => {
+    const fetch = answer({ status: 'completed', output: 'x' })
+    const images = [{ mimeType: 'image/jpeg', data: 'AAAA' }]
+    await createAssistantClient({ url: '/agents/x', fetch }).ask({ ...question, images })
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url).toBe('/agents/x/run/stream')
+    expect(init?.headers).toEqual({ 'Content-Type': 'application/json' })
     expect(JSON.parse(init?.body as string)).toMatchObject({
       user_prompt: 'Hi',
       user_context: 'SEMESTER',
@@ -39,10 +53,24 @@ describe('createAssistantClient', () => {
     })
   })
 
-  it('sends no sign-in to the site’s own server', async () => {
-    const fetch = answer({ status: 'completed', output: 'x' })
-    await createAssistantClient({ url: '/__assistant', fetch }).ask(question)
-    expect(fetch.mock.calls[0]![1]?.headers).toEqual({ 'Content-Type': 'application/json' })
+  it('tells how many messages are left', async () => {
+    const onLeft = vi.fn()
+    const body = event('result', { status: 'completed', output: 'x' })
+    const headers = { 'X-Messages-Left': '4' }
+    const fetch = async () => new Response(body, { headers })
+    await createAssistantClient({ url: '/a', fetch, onLeft }).ask(question)
+    expect(onLeft).toHaveBeenCalledWith(4)
+  })
+
+  it.each([
+    ['the gate', 503, '{"error":"resting","seconds":60}', 60_000],
+    ['the agent itself', 400, '{"detail":"Vault JWT has expired"}', 21 * 60_000],
+  ])('says for how long a stuck agent has to rest, told by %s', async (_, status, body, restMs) => {
+    const client = createAssistantClient({
+      url: '/a',
+      fetch: async () => new Response(body, { status }),
+    })
+    await expect(client.ask(question)).rejects.toMatchObject({ problem: 'resting', restMs })
   })
 
   it('passes on the answer as it is written, without what the model thinks', async () => {
@@ -63,9 +91,12 @@ describe('createAssistantClient', () => {
 
   it('gets the agent ready, and never fails at that', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.reject(new TypeError('x')))
-    const url = 'https://a.test/agents/x'
-    await createAssistantClient({ url, token: async () => 'tok', fetch }).wake()
-    expect(fetch.mock.calls[0]![0]).toBe('https://a.test/agents')
+    await createAssistantClient({ url: '/agents/x', fetch }).wake()
+    const gate = { url: 'https://gate.test', token: async () => 'tok', fetch }
+    await createAssistantClient(gate).wake()
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/agents', 'https://gate.test/wake'])
+    await createAssistantClient({ ...gate, token: async () => null }).wake()
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   it('asks nothing when no one is signed in', async () => {
@@ -80,6 +111,8 @@ describe('createAssistantClient', () => {
     ['a timeout', () => Promise.reject(new DOMException('x', 'TimeoutError')), 'failed'],
     ['a refused sign-in', answer({}, 401), 'signIn'],
     ['too many questions', answer({}, 429), 'busy'],
+    ['a used up day', async () => Response.json({ limit: 'student' }, { status: 429 }), 'limit'],
+    ['a used up site', async () => Response.json({ limit: 'site' }, { status: 429 }), 'siteLimit'],
     ['a server fault', answer({}, 500), 'failed'],
     ['a run that failed', answer({ status: 'error' }), 'failed'],
     ['an answer that is not events', async () => new Response('<html>'), 'failed'],

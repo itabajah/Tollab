@@ -1,3 +1,4 @@
+import { CONSENT } from '@/lib/assistantCompanies'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { setMessages } from '@/lib/i18n'
 import { ar } from '@/lib/i18n/ar'
@@ -71,6 +72,8 @@ async function ask({
   const { activeProfileId } = session.profilesStore.getState()
   saveAssistant(storage, {
     on: true,
+    agreed: CONSENT,
+    restUntil: 0,
     profiles: { [activeProfileId]: { ...emptyChat(), messages: chat } },
   })
   const assistant = createAssistantController({

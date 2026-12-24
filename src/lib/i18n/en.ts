@@ -1007,10 +1007,28 @@ export const en = {
     intro:
       'Ask about your semester, or say what is new. It adds homework and exam dates and updates your study plan. You can also give it a syllabus as a PDF or a photo. Every change can be undone.',
     daily: 'Once a day, when you open Tollab, it looks at the week ahead and suggests changes.',
-    sentTitle: 'What is sent',
-    sent: 'Your courses, homework, exams and study plan, what you write here and the files you add go to Kotama, which runs the assistant, and to the AI company it uses.',
-    notSent: 'Grades, notes and links are never sent. Nothing is sent until you turn it on.',
-    turnOn: 'Turn on the assistant',
+    turnOn: 'Agree and turn on',
+    decline: 'Not now',
+    /** Before the first use. The names of the companies come from `assistantCompanies.ts`. */
+    privacy: {
+      title: 'What is sent, and to whom',
+      before: 'Nothing is sent before you agree.',
+      sent: 'What is sent',
+      semester: 'Your courses, classes, homework and how it counts, exams and study plan',
+      chat: 'Everything you write in the chat',
+      files: 'The files you add, with everything in them',
+      notSent: 'What is not sent',
+      kept: 'Your name, email, grades, notes and links in Tollab. But if you write them in the chat, or they are in a file you add, they are sent like everything else.',
+      who: 'Who gets it',
+      host: (company: string) => `${company} runs the assistant and keeps a copy of the chats.`,
+      model: (company: string) =>
+        `${company} makes the AI model that reads them and writes the answers.`,
+      policy: (company: string) => `Privacy policy of ${company}`,
+      deleting:
+        'Tollab itself keeps the chat only on this device. Clearing it, or turning the assistant off, deletes it here but not at these companies.',
+      connect:
+        'The assistant answers only students who are connected with Google, so you will be asked to connect. Your semesters are then also saved in the cloud.',
+    },
     turnOff: 'Turn off the assistant',
     options: 'Assistant options',
     clear: 'Clear chat',
@@ -1087,10 +1105,20 @@ export const en = {
     partial: 'Some of the changes couldn’t be made.',
     cut: 'Only the first 5 pages were read.',
     retry: 'Try again',
+    tryAfter: (time: string) => `Try again after ${time}.`,
+    left: (n: number) =>
+      n === 0
+        ? 'No messages left today'
+        : n === 1
+          ? '1 message left today'
+          : `${n} messages left today`,
     problems: {
       offline: 'Couldn’t reach the assistant. Check your connection.',
-      signIn: 'The assistant works once you are connected with Google, in Settings.',
+      signIn: 'The assistant answers only students who are connected with Google.',
       busy: 'The assistant is busy right now. Try again in a minute.',
+      limit: 'You have used all of today’s messages. You can write again tomorrow.',
+      siteLimit: 'The assistant has used up today’s messages for all students. Try again tomorrow.',
+      resting: 'The assistant is stuck and needs a break before it can answer.',
       failed: 'The assistant didn’t manage to answer.',
       locked:
         'This PDF is locked with a password. Save a copy without it, or add a photo of the page.',

@@ -66,7 +66,7 @@ for (const file of ['syllabus.pdf', 'syllabus.jpg']) {
         : { reply: '' },
     )
     await page.goto('/#/assistant')
-    await page.getByRole('button', { name: 'Turn on the assistant' }).click()
+    await page.getByRole('button', { name: 'Agree and turn on' }).click()
     await page.getByTestId('assistant-file').setInputFiles(`e2e/fixtures/${file}`)
     await expect(page.getByText(file)).toBeVisible()
     await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -97,7 +97,7 @@ test('the daily check suggests on Today, and the chat survives a reload', async 
   }))
   await page.goto('/#/today')
   await page.getByRole('link', { name: 'Assistant' }).click()
-  await page.getByRole('button', { name: 'Turn on the assistant' }).click()
+  await page.getByRole('button', { name: 'Agree and turn on' }).click()
   await page.getByRole('button', { name: 'Accept' }).click()
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible()
   await page.reload()
