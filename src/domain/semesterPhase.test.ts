@@ -31,6 +31,18 @@ describe('semesterPhase', () => {
     expect(semesterPhase(s, day('2027-01-31'))).toBe('classes')
     expect(semesterPhase(s, day('2027-02-01'))).toBe('exams')
     expect(semesterPhase(s, day('2027-03-01'))).toBe('exams')
+    expect(semesterPhase(s, day('2027-03-02'))).toBe('over')
+  })
+
+  it.each([
+    ['Winter 2026-2027', '2026-12-10'], // of a course that lasts half a semester
+    ['Spring 2026', '2026-05-20'],
+    ['Exchange', '2027-02-01'],
+  ])('goes on with the classes of %s after an exam on %s', (name, exam) => {
+    const s = semester({ name, courses: [course(exam)] })
+    const next = new Date(`${exam}T12:00:00`)
+    next.setDate(next.getDate() + 1)
+    expect(semesterPhase(s, next)).toBe('classes')
   })
 
   it.each([
