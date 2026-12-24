@@ -242,15 +242,20 @@ function Weeks({ weeks }: { weeks: WeekLoad[] }) {
                 : t.dates.range(t.dates.short(start), t.dates.short(end))
             }
             value={
-              [
-                homework > 0 ? t.statistics.toHandIn(homework) : '',
-                exams > 0 ? t.statistics.exams(exams) : '',
-              ]
-                .filter(Boolean)
-                .join(t.common.comma) || t.statistics.free
+              homework + exams > 0 ? (
+                [
+                  homework > 0 ? t.statistics.toHandIn(homework) : '',
+                  exams > 0 ? t.statistics.exams(exams) : '',
+                ]
+                  .filter(Boolean)
+                  .join(t.common.comma)
+              ) : (
+                <span className="font-normal text-ink-muted">{t.statistics.free}</span>
+              )
             }
             note={busiest ? t.statistics.busiest : null}
-            bar={{ value: homework, max: most }}
+            // It counts homework. An empty one beside "2 exams" would look like a free week.
+            {...(homework > 0 ? { bar: { value: homework, max: most } } : {})}
           />
         ))}
       </ul>
