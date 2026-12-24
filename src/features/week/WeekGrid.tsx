@@ -80,6 +80,7 @@ export function WeekGrid({
     <div className={cn(narrow && '-mx-2.5')}>
       <div className="grid pb-2" style={{ gridTemplateColumns: columns }}>
         <span />
+        {/* Narrow: the number under the day for all of them, not just where it doesn't fit. */}
         {cfg.visibleDays.map((day) => {
           const isToday = isThisWeek && day === now.getDay()
           return (
@@ -87,11 +88,11 @@ export function WeekGrid({
               key={day}
               aria-current={isToday ? 'date' : undefined}
               className={cn(
-                'text-center text-[min(0.875rem,4.4vw)]',
+                'text-center text-[min(0.875rem,4.4vw)] whitespace-pre-line',
                 isToday ? 'font-bold text-ink' : 'text-ink-muted',
               )}
             >
-              {t.dates.weekdayShort(day)} {addDays(sunday, day).getDate()}
+              {`${t.dates.weekdayShort(day)}${narrow ? '\n' : ' '}${addDays(sunday, day).getDate()}`}
             </div>
           )
         })}
