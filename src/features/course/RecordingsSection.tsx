@@ -4,7 +4,7 @@ import { canDeleteTab, canRenameTab, sortRecordings, tabLabel } from '@/domain/r
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useHighlight } from '@/hooks/useHighlight'
 import { useUndoable } from '@/hooks/useUndoable'
-import { usePrompt } from '@/components/ui/ConfirmProvider'
+import { useConfirm, usePrompt } from '@/components/ui/ConfirmProvider'
 import { Button } from '@/components/ui/Button'
 import { Field, Input } from '@/components/ui/Field'
 import { AddRow, EmptyNote, Rows, Section, TextButton } from '@/components/ui/Section'
@@ -35,6 +35,7 @@ export function RecordingsSection({ course, focused }: { course: Course; focused
   const actions = useAppActions()
   const undoable = useUndoable()
   const prompt = usePrompt()
+  const confirm = useConfirm()
   const [selected, setSelected] = useState('lectures')
   const [adding, setAdding] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
@@ -71,6 +72,31 @@ export function RecordingsSection({ course, focused }: { course: Course; focused
     if (name !== null) actions.renameRecordingTab(course.id, tab.id, name)
   }
 
+  const removeAll = async () => {
+    const agreed = await confirm({
+      title: t.recordings.askRemoveAll,
+      message: t.recordings.removeAllText(group, tab.items.length),
+      confirmLabel: t.common.delete,
+      dangerous: true,
+    })
+    if (!agreed) return
+    undoable(t.recordings.removedAll(group), () => actions.clearRecordingTab(course.id, tab.id))
+  }
+  const removeGroup = async () => {
+    const count = tab.items.length
+    // An empty group is quickly made again.
+    const agreed =
+      count === 0 ||
+      (await confirm({
+        title: t.common.askDelete(group),
+        message: t.recordings.removeAllText(group, count),
+        confirmLabel: t.common.delete,
+        dangerous: true,
+      }))
+    if (!agreed) return
+    undoable(t.common.deleted(group), () => actions.deleteRecordingTab(course.id, tab.id))
+  }
+
   return (
     <div ref={ref} className="rounded-control">
       <Section
@@ -91,24 +117,11 @@ export function RecordingsSection({ course, focused }: { course: Course; focused
                 {t.recordings.rename(group)}
               </OptionItem>
             ) : null}
-            <OptionItem
-              disabled={tab.items.length === 0}
-              onSelect={() =>
-                undoable(t.recordings.removedAll(group), () =>
-                  actions.clearRecordingTab(course.id, tab.id),
-                )
-              }
-            >
+            <OptionItem disabled={tab.items.length === 0} onSelect={() => void removeAll()}>
               {t.recordings.removeAll(group)}
             </OptionItem>
             {canDeleteTab(tab.id) ? (
-              <OptionItem
-                onSelect={() =>
-                  undoable(t.common.deleted(group), () =>
-                    actions.deleteRecordingTab(course.id, tab.id),
-                  )
-                }
-              >
+              <OptionItem onSelect={() => void removeGroup()}>
                 {t.recordings.delete(group)}
               </OptionItem>
             ) : null}

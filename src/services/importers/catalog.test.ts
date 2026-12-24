@@ -163,6 +163,14 @@ describe('matchCatalog', () => {
     ])
   })
 
+  it('trusts no number that a course of the same name can have had by mistake', () => {
+    const saved = { number: '01040823', name: 'מערכות הפעלה' }
+    const right = winter.get('02340123')!
+    expect(numbers(saved, winter)).toEqual(['01040823', '02340123'])
+    expect(numbers({ ...saved, classes: right.classes }, winter)).toEqual(['02340123'])
+    expect(numbers({ ...saved, exams: right.exams }, winter)).toEqual(['02340123'])
+  })
+
   it('tells them apart by their classes', () => {
     const own = winter.get('02340123')!.classes
     expect(numbers({ number: '', name: 'מערכות הפעלה', classes: own }, winter)).toEqual([

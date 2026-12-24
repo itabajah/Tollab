@@ -10,6 +10,7 @@ import { useCourses } from '@/hooks/useSemester'
 import { useNow } from '@/hooks/useNow'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
+import { DateInput } from '@/components/ui/DateInput'
 import { Chip, ChipField, Choices } from '@/components/ui/Chips'
 import { Dialog } from '@/components/ui/Dialog'
 import { Field, Input, TextArea } from '@/components/ui/Field'
@@ -231,10 +232,10 @@ function AddHomeworkForm({
           </Chip>
         ))}
         <ChipField label={t.common.date}>
-          <input
-            type="date"
+          <DateInput
+            bare
             value={dueDate}
-            onChange={(e) => setPickedDate(e.target.value)}
+            onChange={setPickedDate}
             className="bg-transparent outline-none"
           />
         </ChipField>

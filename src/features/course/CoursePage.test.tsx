@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { renderApp } from '../../../tests/renderApp'
 
 const page = (address = '#/course/calc') => {
@@ -49,7 +49,9 @@ describe('CoursePage', () => {
     await user.type(title, 'b')
     fireEvent.change(screen.getByLabelText('Time, optional'), { target: { value: '15:00' } })
     await user.type(screen.getByLabelText('Links'), 'example.com/sheet{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Close' }))
     expect(homework()).toMatchObject({ title: 'Sheet 9b', dueTime: '15:00' })
+    await user.click(screen.getByRole('button', { name: 'Sheet 9b' }))
     expect(homework()!.links).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: /^Remove Link/ }))
     expect(homework()!.links).toHaveLength(0)
@@ -105,6 +107,52 @@ describe('CoursePage', () => {
     expect(course().schedule).toHaveLength(2)
   })
 
+  it('keeps what was typed when other rows are opened, and when its own is folded', async () => {
+    const { user, course } = page()
+    const classes = section('Classes')
+    const lecture = () => classes.getByRole('button', { name: /^Wed.*lecture/ })
+    await user.click(lecture())
+    await user.type(classes.getByLabelText('Room'), '5')
+    await user.click(classes.getByRole('button', { name: /^Thu/ }))
+    await user.click(classes.getByRole('button', { name: 'Add class' }))
+    const rooms = () => classes.getAllByLabelText<HTMLInputElement>('Room')
+    expect(rooms().map((input) => input.value)).toEqual(['טאוב 25', '', ''])
+    await user.click(lecture())
+    expect(rooms()[0]).not.toBeVisible()
+    await user.click(lecture())
+    expect(rooms()[0]).toBeVisible()
+    await user.click(classes.getAllByRole('button', { name: 'Save' })[0]!)
+    expect(course().schedule[0]!.room).toBe('טאוב 25')
+    // Saving one leaves the others as they are.
+    expect(rooms()).toHaveLength(2)
+
+    const exams = section('Exams')
+    await user.click(exams.getByRole('button', { name: 'Add midterm' }))
+    await user.type(exams.getByLabelText('Note, optional'), 'Until week 6')
+    await user.click(exams.getByRole('button', { name: /^Moed A/ }))
+    expect(exams.getByLabelText('Note, optional')).toHaveValue('Until week 6')
+
+    const details = section('Details')
+    await user.click(details.getByRole('button', { name: /^Notes/ }))
+    await user.type(details.getByLabelText('Notes'), 'Ask about the exam')
+    await user.click(details.getByRole('button', { name: /^Points/ }))
+    expect(details.getByLabelText('Notes')).toHaveValue('Ask about the exam')
+  })
+
+  it('shows the newest details when a row that was only looked at opens again', async () => {
+    const { user, session } = page()
+    const lecture = () => section('Classes').getByRole('button', { name: /^Wed.*lecture/ })
+    await user.click(lecture())
+    await user.click(lecture())
+    act(() =>
+      session.appStore.getState().updateCourse('calc', (draft) => {
+        draft.schedule[0]!.room = 'Ullmann 1'
+      }),
+    )
+    await user.click(lecture())
+    expect(section('Classes').getByLabelText('Room')).toHaveValue('Ullmann 1')
+  })
+
   it('edits and deletes an exam', async () => {
     const { user, course } = page()
     const exams = section('Exams')
@@ -156,9 +204,14 @@ describe('CoursePage', () => {
     await option('Rename Extra')
     await user.type(await screen.findByLabelText('Name'), '2{Enter}')
     await screen.findByRole('button', { name: 'Extra2' })
+    // Nothing is in it, so there is nothing to ask.
     await option('Delete Extra2')
     expect(course().recordings.tabs).toHaveLength(1)
+    const before = items().length
     await option('Remove all of Lectures')
+    expect(await screen.findByText(`Lectures has ${before} recordings.`)).toBeInTheDocument()
+    expect(items()).toHaveLength(before)
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
     expect(items()).toHaveLength(0)
   })
 
@@ -178,6 +231,9 @@ describe('CoursePage', () => {
     expect(course().color).toMatch(/^hsl\(100/)
 
     await user.click(details.getByRole('button', { name: 'Delete course' }))
+    expect(semesterNow().courses).toHaveLength(2)
+    const asking = within(await screen.findByRole('dialog'))
+    await user.click(asking.getByRole('button', { name: 'Delete course' }))
     expect(semesterNow().courses).toHaveLength(1)
     await user.click(screen.getAllByRole('button', { name: 'Undo' }).at(-1)!)
     expect(semesterNow().courses).toHaveLength(2)

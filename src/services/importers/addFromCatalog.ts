@@ -1,7 +1,13 @@
-import { canonicalCourseName, canonicalCourseNumber } from '@/domain/courseIdentity'
-import { examDatesSchema, type Semester } from '@/domain/model'
+import { canonicalCourseName, canonicalCourseNumber, isSameCourse } from '@/domain/courseIdentity'
+import { examDatesSchema, type Course, type Semester } from '@/domain/model'
 import { semesterTerm } from '@/domain/semester'
-import type { Catalog, CatalogClass, CatalogEntry } from './catalog'
+import {
+  lookalikes,
+  matchCatalog,
+  type Catalog,
+  type CatalogClass,
+  type CatalogEntry,
+} from './catalog'
 import type { SemesterCalendar } from './catalogSource'
 import type { ImportedSemester } from './readImport'
 
@@ -53,6 +59,18 @@ export function catalogGroups(entry: CatalogEntry): CatalogGroup[] {
   return [...groups].map(([group, classes]) => ({ group, classes }))
 }
 
+/** The saved course that a catalog entry is, also when it was saved with another's number. */
+export function savedCourseOf(
+  entry: CatalogEntry,
+  semester: Semester,
+  catalog: Catalog,
+): Course | undefined {
+  return semester.courses.find((course) => {
+    const matches = matchCatalog(catalog, { ...course, classes: course.schedule })
+    return matches.length === 1 ? matches[0]!.number === entry.number : isSameCourse(course, entry)
+  })
+}
+
 /**
  * The import that puts a course with the classes of one group into a semester.
  * Applying it for a course that is already there switches it to that group.
@@ -61,6 +79,7 @@ export function catalogImport(
   entry: CatalogEntry,
   group: string,
   semester: Semester,
+  catalog: Catalog,
   /** The Technion's dates, for a semester that has none yet. */
   dates: SemesterCalendar | null = null,
 ): ImportedSemester {
@@ -71,13 +90,14 @@ export function catalogImport(
     datesAreOfficial: dates !== null,
     courses: [
       {
-        key: entry.number,
+        key: savedCourseOf(entry, semester, catalog)?.id ?? entry.number,
         name: entry.name,
         number: entry.number,
         classes: entry.classes.filter((c) => c.group === group),
         exams: examDatesSchema.parse({}),
         isCourse: true,
         matches: [entry],
+        lookalikes: lookalikes(catalog, entry),
       },
     ],
   }

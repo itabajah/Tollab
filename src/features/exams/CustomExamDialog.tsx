@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
+import { DateInput } from '@/components/ui/DateInput'
 import { Field, Input } from '@/components/ui/Field'
 import { t } from '@/lib/i18n'
 import { useExamActions } from './useExamActions'
@@ -90,9 +91,7 @@ export function CustomExamDialog({
           )}
         </Field>
         <Field label={t.common.date} error={errors.date ?? null}>
-          {(id) => (
-            <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          )}
+          {(id) => <DateInput id={id} value={date} onChange={setDate} />}
         </Field>
         <Field label={t.common.color}>
           {(id) => (

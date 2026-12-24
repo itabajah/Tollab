@@ -101,6 +101,7 @@ export const ar: Messages = {
     timeOptional: 'الساعة، اختياري',
     linkTooLong: 'الرابط طويل جدًا ولا يمكن حفظه',
     endBeforeStart: 'يجب أن تكون النهاية بعد البداية',
+    askDelete: (name) => `حذف ${isolate(name)}؟`,
     deleted: (name) => `تم حذف ${isolate(name)}`,
     remove: (what) => `إزالة ${what}`,
     showDone: (n) => `عرض المنجز (${n})`,
@@ -325,6 +326,7 @@ export const ar: Messages = {
       excluded: 'لا، بدون احتسابه',
     },
     delete: 'حذف المساق',
+    deleteText: 'ستُحذف معه وظائفه وامتحاناته وعلامته وتسجيلاته.',
 
     exams: 'الامتحانات',
     noExams: 'لا مواعيد امتحانات بعد.',
@@ -421,6 +423,9 @@ export const ar: Messages = {
     renameGroup: 'تغيير اسم المجموعة',
     nameTooLong: (max) => `الحد الأقصى ${max} حرفًا`,
     rename: (group) => `تغيير اسم “${isolate(group)}”`,
+    askRemoveAll: 'حذف كل هذه التسجيلات؟',
+    removeAllText: (group, n) =>
+      `في “${isolate(group)}” ${plural(n, { one: 'تسجيل واحد', two: 'تسجيلان', few: '# تسجيلات', many: '# تسجيلًا', other: '# تسجيل' })}.`,
     removeAll: (group) => `إزالة كل تسجيلات “${isolate(group)}”`,
     removedAll: (group) => `تمت إزالة كل تسجيلات “${isolate(group)}”`,
     delete: (group) => `حذف “${isolate(group)}”`,
@@ -779,7 +784,7 @@ export const ar: Messages = {
     newMark: '{name} (جديد)',
     classesRun: (from, to, off) =>
       `الدراسة من ${from} حتى ${to}، ${off === 0 ? 'بلا أيام عطلة' : plural(off, { one: 'يتخللها يوم عطلة واحد', two: 'يتخللها يوما عطلة', few: 'تتخللها # أيام عطلة', many: 'يتخللها # يوم عطلة', other: 'يتخللها # يوم عطلة' })}.`,
-    whichOne: 'هناك عدة مساقات بهذا الاسم. أيها مساقكم؟',
+    whichOne: 'هناك عدة مساقات تناسب هذا الاسم. أيها مساقكم؟',
     dontKnow: 'لا أعرف (لن تُضاف تفاصيله)',
     class: 'الدرس',
     add: 'إضافة {class}',
@@ -935,6 +940,8 @@ export const ar: Messages = {
     lastDay: 'آخر يوم دراسة',
     daysOff: 'أيام بلا دروس',
     daysOffHint: 'الأعياد وأيام العطلة الأخرى',
+    gone: 'حُذف هذا الفصل من مكان آخر، لذلك أُغلقت نافذته.',
+    deleteText: 'ستُحذف معه مساقاته بوظائفها وامتحاناتها وعلاماتها وتسجيلاتها.',
     delete: 'حذف الفصل',
   },
 

@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { VALIDATION_LIMITS as MAX, type Course, type GradeType } from '@/domain/model'
 import { courseColorFromHue, hueFromColor } from '@/domain/colors'
 import { useAppActions, useAppState } from '@/hooks/session'
+import { useOpenForms } from '@/hooks/useOpenForms'
 import { useUndoable } from '@/hooks/useUndoable'
 import { navigate } from '@/hooks/useRoute'
 import { Button } from '@/components/ui/Button'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input, Select, TextArea } from '@/components/ui/Field'
 import { Rows, Section } from '@/components/ui/Section'
@@ -60,35 +62,49 @@ export function DetailsSection({ course }: { course: Course }) {
   const { removeCourse } = useAppActions()
   const colorTheme = useAppState((s) => s.data.settings.colorTheme)
   const undoable = useUndoable()
-  const [editing, setEditing] = useState<DetailKey | 'gradeType' | null>(null)
+  const confirm = useConfirm()
+  /** By the key of the detail, or 'gradeType'. */
+  const forms = useOpenForms()
+
+  const remove = async () => {
+    const agreed = await confirm({
+      title: t.common.askDelete(course.name),
+      message: t.course.deleteText,
+      confirmLabel: t.course.delete,
+      dangerous: true,
+    })
+    if (!agreed) return
+    undoable(t.common.deleted(course.name), () => removeCourse(course.id))
+    navigate({ screen: 'courses' })
+  }
 
   return (
     <Section title={t.course.details}>
       <Rows>
         {DETAILS.flatMap((detail) => [
           <li key={detail.key}>
-            {editing === detail.key ? (
-              <DetailForm course={course} detail={detail} onClose={() => setEditing(null)} />
+            {forms.has(detail.key) ? (
+              <DetailForm course={course} detail={detail} onClose={() => forms.close(detail.key)} />
             ) : (
               <FactRow
                 label={t.course.fields[detail.key].label}
                 value={course[detail.key]}
                 empty={t.course.fields[detail.key].empty}
                 open={false}
-                onOpen={() => setEditing(detail.key)}
+                onOpen={() => forms.open(detail.key)}
               />
             )}
           </li>,
           detail.key === 'grade' ? (
             <li key="gradeType">
-              {editing === 'gradeType' ? (
-                <GradeTypeForm course={course} onClose={() => setEditing(null)} />
+              {forms.has('gradeType') ? (
+                <GradeTypeForm course={course} onClose={() => forms.close('gradeType')} />
               ) : (
                 <FactRow
                   label={t.course.inAverage}
                   value={t.course.gradeTypes[course.gradeType]}
                   open={false}
-                  onOpen={() => setEditing('gradeType')}
+                  onOpen={() => forms.open('gradeType')}
                 />
               )}
             </li>
@@ -100,14 +116,7 @@ export function DetailsSection({ course }: { course: Course }) {
           </li>
         )}
       </Rows>
-      <Button
-        variant="danger"
-        className="-ms-4 mt-4"
-        onClick={() => {
-          undoable(t.common.deleted(course.name), () => removeCourse(course.id))
-          navigate({ screen: 'courses' })
-        }}
-      >
+      <Button variant="danger" className="-ms-4 mt-4" onClick={() => void remove()}>
         {t.course.delete}
       </Button>
     </Section>

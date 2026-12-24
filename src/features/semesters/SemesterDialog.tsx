@@ -6,6 +6,8 @@ import { formatDay } from '@/lib/dates'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
+import { DateInput } from '@/components/ui/DateInput'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { Field, Input } from '@/components/ui/Field'
 import { CloseIcon } from '@/components/ui/icons'
@@ -32,6 +34,7 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
   const others = useAppState((s) => s.data.semesters).filter((s) => s.id !== semester.id)
   const { renameSemester, updateSemesterDates, deleteSemester } = useAppActions()
   const undoable = useUndoable()
+  const confirm = useConfirm()
   const [name, setName] = useState(semesterLabel(semester.name))
   const [startDate, setStartDate] = useState(semester.startDate)
   const [endDate, setEndDate] = useState(semester.endDate)
@@ -60,6 +63,19 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
     onDone()
   }
 
+  const remove = async () => {
+    const label = semesterLabel(semester.name)
+    const agreed = await confirm({
+      title: t.common.askDelete(label),
+      message: t.semesters.deleteText,
+      confirmLabel: t.semesters.delete,
+      dangerous: true,
+    })
+    if (!agreed) return
+    onDone()
+    undoable(t.common.deleted(label), () => deleteSemester(semester.id))
+  }
+
   return (
     <form
       className="flex flex-col gap-4"
@@ -81,35 +97,16 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t.semesters.firstDay}>
-          {(id) => (
-            <Input
-              id={id}
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-            />
-          )}
+          {(id) => <DateInput id={id} value={startDate} onChange={setStartDate} />}
         </Field>
         <Field label={t.semesters.lastDay} error={dateError}>
-          {(id) => (
-            <Input
-              id={id}
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-            />
-          )}
+          {(id) => <DateInput id={id} value={endDate} onChange={setEndDate} />}
         </Field>
       </div>
       <Field label={t.semesters.daysOff} hint={t.semesters.daysOffHint}>
         {(id) => (
           <div className="flex gap-2">
-            <Input
-              id={id}
-              type="date"
-              value={newDayOff}
-              onChange={(e) => setNewDayOff(e.target.value)}
-            />
+            <DateInput id={id} value={newDayOff} onChange={setNewDayOff} />
             <Button
               disabled={!newDayOff}
               onClick={() => {
@@ -143,16 +140,7 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
         </ul>
       ) : null}
       <DialogActions>
-        <Button
-          variant="danger"
-          className="me-auto"
-          onClick={() => {
-            undoable(t.common.deleted(semesterLabel(semester.name)), () =>
-              deleteSemester(semester.id),
-            )
-            onDone()
-          }}
-        >
+        <Button variant="danger" className="me-auto" onClick={() => void remove()}>
           {t.semesters.delete}
         </Button>
         <Button type="submit" variant="primary">

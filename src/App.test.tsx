@@ -145,10 +145,51 @@ describe('App', () => {
     expect(semesterNow()).toMatchObject({ endDate: '2027-01-20', daysOff: ['2026-12-10'] })
 
     await openDialog()
-    await user.click(screen.getByRole('button', { name: 'Delete semester' }))
+    const asked = async () => {
+      await user.click(screen.getByRole('button', { name: 'Delete semester' }))
+      return within(await screen.findByRole('dialog', { name: 'Delete Winter 2026-2027?' }))
+    }
+    await user.click((await asked()).getByRole('button', { name: 'Cancel' }))
+    expect(session.appStore.getState().data.semesters).toHaveLength(1)
+    await user.click((await asked()).getByRole('button', { name: 'Delete semester' }))
     expect(session.appStore.getState().data.semesters).toHaveLength(0)
+    expect(screen.queryByText(/deleted in another place/)).not.toBeInTheDocument()
     await user.click(screen.getAllByRole('button', { name: 'Undo' }).at(-1)!)
     expect(semesterNow().courses).toHaveLength(2)
+  })
+
+  it('deletes one semester, however often the button is clicked', async () => {
+    const { user, session } = renderApp({ address: '#/semester' })
+    const { data, setData } = session.appStore.getState()
+    act(() =>
+      setData({
+        ...data,
+        semesters: [...data.semesters, winter({ id: 's2', name: 'Spring 2026' })],
+      }),
+    )
+    await user.click(screen.getByRole('button', { name: /Winter 2026-2027/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit name and dates' }))
+    await user.dblClick(screen.getByRole('button', { name: 'Delete semester' }))
+    expect(session.appStore.getState().data.semesters).toHaveLength(2)
+    // The second click was beside the question, which closed it.
+    await user.click(screen.getByRole('button', { name: 'Delete semester' }))
+    const asking = within(await screen.findByRole('dialog', { name: 'Delete Winter 2026-2027?' }))
+    await user.dblClick(asking.getByRole('button', { name: 'Delete semester' }))
+    expect(session.appStore.getState().data.semesters.map((s) => s.id)).toEqual(['s2'])
+  })
+
+  it('closes the window of a semester that is deleted elsewhere', async () => {
+    const { user, session } = renderApp({ address: '#/semester' })
+    const { data, setData } = session.appStore.getState()
+    const other = winter({ id: 's2', name: 'Spring 2026' })
+    act(() => setData({ ...data, semesters: [...data.semesters, other] }))
+    await user.click(screen.getByRole('button', { name: /Winter 2026-2027/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit name and dates' }))
+    await user.type(screen.getByLabelText('Name'), ' x')
+    act(() => setData({ ...data, semesters: [other] }))
+    expect(await screen.findByText(/deleted in another place/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(session.appStore.getState().data.semesters).toEqual([other])
   })
 
   it('leaves the open course when the semester changes', async () => {

@@ -19,7 +19,7 @@ export function ExamsPage() {
         <SemesterMenu className="-me-3 font-medium" />
       </PageHeader>
       {wide ? null : <SemesterViews />}
-      <ExamRoadmap semester={semester} now={now} />
+      <ExamRoadmap key={semester.id} semester={semester} now={now} />
       <StudyPlanSection key={semester.id} semester={semester} now={now} />
     </Page>
   )

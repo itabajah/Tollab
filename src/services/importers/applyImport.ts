@@ -15,8 +15,13 @@ import { newId } from '@/domain/ids'
 import { nextCourseColor } from '@/domain/colors'
 import { createSemester, semesterTerm } from '@/domain/semester'
 import { deepEqual } from '@/lib/deepEqual'
-import type { CatalogEntry } from './catalog'
-import { isSameCourse } from '@/domain/courseIdentity'
+import { sharedClasses, type CatalogEntry } from './catalog'
+import {
+  canonicalCourseName,
+  canonicalCourseNumber,
+  isSameCourse,
+  splitCourseNumber,
+} from '@/domain/courseIdentity'
 import type { ImportedClass } from './ics'
 import type { ImportedCourse, ImportedSemester } from './readImport'
 
@@ -73,7 +78,7 @@ export interface CourseReport {
   /** Midterms the course didn't have. */
   addedMidterms: Midterm[]
   questions: ImportQuestion[]
-  /** The courses that share its name, while it isn't known which one it is. */
+  /** The courses that share its name, while it isn't certain which one it is. */
   candidates: Array<{ number: string; name: string; faculty: string }>
 }
 
@@ -82,6 +87,8 @@ export interface SemesterReport {
   name: string
   created: boolean
   datesChanged: boolean
+  /** The semester's dates as they will be. */
+  dates: Pick<Semester, 'startDate' | 'endDate' | 'daysOff'>
   courses: CourseReport[]
 }
 
@@ -201,21 +208,69 @@ function publishedMidterms(entry: CatalogEntry | undefined): Midterm[] {
   })
 }
 
-/** Which catalog course it is, or undefined while that is open. */
-function chooseEntry(
+const hasNumber = (course: Course, number: string) =>
+  number !== '' && canonicalCourseNumber(course.number) === canonicalCourseNumber(number)
+
+/**
+ * The saved course an import is about. The name comes before the number, which
+ * may be another course's: Tollab used to guess it from the name.
+ */
+function findSaved(
   imported: ImportedCourse,
-  semester: Semester,
-  choices: ImportChoices,
-): CatalogEntry | undefined {
-  if (imported.matches.length < 2) return imported.matches[0]
-  const chosen = choices.numbers?.[imported.key]
+  { courses }: Semester,
+  others: readonly ImportedCourse[],
+): Course | undefined {
+  const numbers = [imported.number, ...imported.matches.map((entry) => entry.number)]
+  const byNumber = courses.filter((c) => numbers.some((number) => hasNumber(c, number)))
+  const byName = courses.filter((c) => isSameCourse(c, imported))
   return (
-    imported.matches.find((entry) => entry.number === chosen) ??
-    // A course that is already saved with its number answers the question.
-    imported.matches.find((entry) =>
-      semester.courses.some((c) => c.number && isSameCourse(c, entry)),
-    )
+    courses.find((c) => c.id === imported.key) ??
+    byNumber.find((c) => byName.includes(c)) ??
+    byName[0] ??
+    // Renamed by the user, unless the import has a course of that name as well.
+    byNumber.find((c) => !others.some((other) => isSameCourse(c, { ...other, number: '' })))
   )
+}
+
+/**
+ * Whether the user has to say which course it is. The number of a saved course
+ * doesn't answer that, because it may be there by mistake.
+ */
+function isOpen({ matches, lookalikes = [], number }: ImportedCourse, saved: Course | undefined) {
+  const [only] = matches
+  if (matches.length !== 1 || !only) return matches.length > 1
+  return (
+    number === '' &&
+    saved !== undefined &&
+    lookalikes.some((entry) => entry.number === only.number) &&
+    canonicalCourseName(only.name) !== canonicalCourseName(splitCourseNumber(saved).name) &&
+    sharedClasses(only, saved.schedule) === 0
+  )
+}
+
+const CATALOG_DETAILS = ['points', 'lecturer', 'faculty', 'syllabus'] as const
+
+/**
+ * The saved course without what Tollab once filled in from another course: its
+ * number, and the details that are still exactly that course's.
+ */
+function withoutMistake(
+  course: Course,
+  entry: CatalogEntry | undefined,
+  { key, number, lookalikes = [] }: ImportedCourse,
+  choices: ImportChoices,
+): Course {
+  if (!entry || !course.number || hasNumber(course, entry.number)) return course
+  const mistaken = lookalikes.find((other) => hasNumber(course, other.number))
+  if (!mistaken && !number && !choices.numbers?.[key]) return course
+  const next = { ...course, number: '' }
+  if (!mistaken) return next
+  for (const detail of CATALOG_DETAILS) {
+    // Saving cuts what is too long, so the comparison has to do it as well.
+    const filledIn = courseSchema.shape[detail].parse(mistaken[detail])
+    if (course[detail] === filledIn) next[detail] = ''
+  }
+  return next
 }
 
 function applyCourse(
@@ -223,8 +278,13 @@ function applyCourse(
   semester: Semester,
   settings: Settings,
   choices: ImportChoices,
+  others: readonly ImportedCourse[],
 ): { report: CourseReport; course: Course | null } {
-  const entry = chooseEntry(imported, semester, choices)
+  const saved = findSaved(imported, semester, others)
+  const open = isOpen(imported, saved)
+  const entry = open
+    ? imported.matches.find((e) => e.number === choices.numbers?.[imported.key])
+    : imported.matches[0]
   const number = imported.number || entry?.number || ''
   const report: CourseReport = {
     key: imported.key,
@@ -237,21 +297,17 @@ function applyCourse(
     addedExams: [],
     addedMidterms: [],
     questions: [],
-    candidates:
-      imported.matches.length > 1 && (!entry || choices.numbers?.[imported.key])
-        ? imported.matches.map(({ number, name, faculty }) => ({ number, name, faculty }))
-        : [],
+    candidates: open
+      ? imported.matches.map(({ number, name, faculty }) => ({ number, name, faculty }))
+      : [],
   }
   if (!(choices.include?.[imported.key] ?? imported.isCourse)) return { report, course: null }
 
-  const saved =
-    semester.courses.find((c) => c.id === imported.key) ??
-    semester.courses.find((c) => isSameCourse(c, { number, name: imported.name }))
   const lectures = imported.classes.filter((c) => c.type === 'lecture')
   const lecturers = (lectures.length > 0 ? lectures : imported.classes).map((c) => c.lecturer)
   const rooms = new Set(imported.classes.map((c) => c.room))
   const base: Course =
-    saved ??
+    (saved && withoutMistake(saved, entry, imported, choices)) ??
     courseSchema.parse({
       id: newId(),
       name: imported.name,
@@ -355,12 +411,27 @@ export function findTargetSemester(
   )
 }
 
-function withDates(semester: Semester, { dates, datesAreOfficial, term }: ImportedSemester) {
+/**
+ * Takes over the published dates. Sometimes only one end of a semester is
+ * published, and the days off can include some that the user added.
+ */
+function withDates(
+  semester: Semester,
+  { dates, datesAreOfficial, fileDates, term }: ImportedSemester,
+) {
   const known = semester.startDate !== '' || semester.endDate !== ''
   // The user can send a file to a semester it wasn't made for; its dates don't belong there.
   const own = semesterTerm(semester)
   if (own !== null && own !== term) return semester
-  const next = dates && (datesAreOfficial || !known) ? { ...semester, ...dates } : semester
+  const next =
+    dates && (datesAreOfficial || !known)
+      ? {
+          ...semester,
+          startDate: dates.startDate || semester.startDate || fileDates?.startDate || '',
+          endDate: dates.endDate || semester.endDate || fileDates?.endDate || '',
+          daysOff: [...new Set([...semester.daysOff, ...dates.daysOff])].sort(),
+        }
+      : semester
   return semesterSchema.parse({ ...next, term: semester.term || term })
 }
 
@@ -387,7 +458,13 @@ export function applyImport(
 
   const courses: CourseReport[] = []
   for (const importedCourse of imported.courses) {
-    const { report, course } = applyCourse(importedCourse, semester, data.settings, choices)
+    const { report, course } = applyCourse(
+      importedCourse,
+      semester,
+      data.settings,
+      choices,
+      imported.courses.filter((other) => other !== importedCourse),
+    )
     courses.push(report)
     if (!course) continue
     const isSaved = semester.courses.some((c) => c.id === course.id)
@@ -404,6 +481,11 @@ export function applyImport(
     name: semester.name,
     created: !existing,
     datesChanged,
+    dates: {
+      startDate: semester.startDate,
+      endDate: semester.endDate,
+      daysOff: semester.daysOff,
+    },
     courses,
   }
   if (existing && deepEqual(semester, existing)) return { data, report }

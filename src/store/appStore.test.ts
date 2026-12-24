@@ -92,6 +92,17 @@ describe('semester actions', () => {
     expect(state.data.lastModified).toBe(T1.toISOString())
   })
 
+  it('renameSemester moves the catalog term along, unless the new name says none', () => {
+    const store = createAppStore(dataWithSemesters(), { now: () => T1 })
+    const { renameSemester, updateSemesterDates } = store.getState()
+    const term = () => store.getState().data.semesters.find((s) => s.id === 'spring25')!.term
+    updateSemesterDates('spring25', { term: '2024-201' })
+    renameSemester('spring25', 'My best semester')
+    expect(term()).toBe('2024-201')
+    renameSemester('spring25', 'חורף 2025-2026')
+    expect(term()).toBe('2025-200')
+  })
+
   it('renameSemester ignores a blank name and does not stamp', () => {
     const store = createAppStore(dataWithSemesters(), { now: () => T1 })
     store.getState().renameSemester('spring25', '   ')

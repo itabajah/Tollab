@@ -1,15 +1,14 @@
 import { Fragment, useId, useState } from 'react'
 import { classLabel } from '@/domain/classType'
-import { canonicalCourseNumber } from '@/domain/courseIdentity'
 import type { Semester } from '@/domain/model'
 import { formatDay } from '@/lib/dates'
 import { useSession } from '@/hooks/session'
 import { navigate } from '@/hooks/useRoute'
 import { useUndoable } from '@/hooks/useUndoable'
 import { t } from '@/lib/i18n'
-import { catalogGroups, catalogImport } from '@/services/importers/addFromCatalog'
+import { catalogGroups, catalogImport, savedCourseOf } from '@/services/importers/addFromCatalog'
 import { applyImport } from '@/services/importers/applyImport'
-import type { CatalogClass, CatalogEntry } from '@/services/importers/catalog'
+import type { Catalog, CatalogClass, CatalogEntry } from '@/services/importers/catalog'
 import type { SemesterCalendar } from '@/services/importers/catalogSource'
 import { Button } from '@/components/ui/Button'
 import { DialogActions } from '@/components/ui/Dialog'
@@ -22,12 +21,14 @@ const classTime = (c: CatalogClass) => t.dates.weekdayTime(c.day, t.dates.range(
 /** What the catalog knows about one course, and which group's classes to take. */
 export function CatalogCourse({
   entry,
+  catalog,
   semester,
   loadDates,
   onBack,
   onDone,
 }: {
   entry: CatalogEntry
+  catalog: Catalog
   semester: Semester
   loadDates: () => Promise<SemesterCalendar | null>
   onBack: () => void
@@ -40,23 +41,19 @@ export function CatalogCourse({
   const [group, setGroup] = useState(groups.length === 1 ? groups[0]!.group : null)
   const [busy, setBusy] = useState(false)
 
-  const isThis = (course: { number: string }) =>
-    canonicalCourseNumber(course.number) === canonicalCourseNumber(entry.number)
-  const exists = semester.courses.some(isThis)
+  const exists = savedCourseOf(entry, semester, catalog) !== undefined
 
   const save = async () => {
     setBusy(true)
     // Classes without dates would repeat all year.
     const dates = semester.startDate && semester.endDate ? null : await loadDates()
-    const imported = catalogImport(entry, group ?? NO_GROUP, semester, dates)
+    const imported = catalogImport(entry, group ?? NO_GROUP, semester, catalog, dates)
     const profileId = session.profilesStore.getState().activeProfileId
     undoable(exists ? t.courses.updated(entry.name) : t.courses.added(entry.name), () =>
       session.updateProfile(profileId, (data) => applyImport(data, imported, {}, semester.id).data),
     )
-    const course = session.appStore
-      .getState()
-      .data.semesters.find((s) => s.id === semester.id)
-      ?.courses.find(isThis)
+    const saved = session.appStore.getState().data.semesters.find((s) => s.id === semester.id)
+    const course = saved && savedCourseOf(entry, saved, catalog)
     onDone()
     if (course) navigate({ screen: 'course', courseId: course.id })
   }

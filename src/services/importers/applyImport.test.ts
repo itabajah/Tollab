@@ -133,6 +133,40 @@ describe('applyImport — which semester', () => {
   })
 })
 
+describe('applyImport — the dates of the semester', () => {
+  const data = makeData([
+    {
+      id: 'sem1',
+      name: 'Winter 2026-2027',
+      startDate: '2026-10-20',
+      endDate: '2027-01-20',
+      daysOff: ['2026-11-11', '2026-12-09'],
+    },
+  ])
+  const official = (dates: ImportedSemester['dates']) =>
+    winter([], {
+      dates,
+      datesAreOfficial: true,
+      fileDates: { startDate: '2026-10-28', endDate: '' },
+    })
+
+  it('keeps the days off the user added', () => {
+    const dates = { startDate: '2026-10-25', endDate: '2027-01-28', daysOff: ['2026-12-09'] }
+    const { data: next, report } = applyImport(data, official(dates))
+    const expected = { ...dates, daysOff: ['2026-11-11', '2026-12-09'] }
+    expect(next.semesters[0]).toMatchObject(expected)
+    expect(report.dates).toEqual(expected)
+  })
+
+  it('never empties a date, when only the other one is published', () => {
+    const dates = { startDate: '', endDate: '2027-01-28', daysOff: [] }
+    const start = (from: AppData) => applyImport(from, official(dates)).data.semesters[0]
+    expect(start(data)).toMatchObject({ startDate: '2026-10-20', endDate: '2027-01-28' })
+    // A new semester has only the file to go by.
+    expect(start(makeData())).toMatchObject({ startDate: '2026-10-28', endDate: '2027-01-28' })
+  })
+})
+
 describe('applyImport — new courses', () => {
   it('fills a course from the file and the catalog', () => {
     const { course: made, report } = importOne(
@@ -228,11 +262,62 @@ describe('applyImport — a name that several courses share', () => {
     expect(report.candidates).toHaveLength(2)
   })
 
-  it('does not ask when the saved course already has its number', () => {
-    const data = saved({ name: 'מערכות הפעלה', number: '234123' })
+  it('asks again when a course is saved with a number, since that was a guess', () => {
+    const data = saved({ name: 'מערכות הפעלה', number: '1040823' })
     const { report, data: next } = importOne(data, shared)
-    expect(report.candidates).toEqual([])
-    expect(next.semesters[0]?.courses).toHaveLength(1)
+    expect(report.candidates).toHaveLength(2)
+    expect(next.semesters[0]!.courses).toEqual(data.semesters[0]!.courses)
+  })
+})
+
+describe('applyImport — a number the old Tollab guessed', () => {
+  const [wrong, right] = [entry('01040823'), entry('02340123')]
+  const homework = [{ id: 'h', title: 'גיליון 1' }]
+  const guessed = {
+    name: 'מערכות הפעלה',
+    number: wrong.number,
+    points: wrong.points,
+    faculty: wrong.faculty,
+    lecturer: 'המרצה שלי',
+    homework,
+  }
+  const found = course({ name: guessed.name, matches: [right], lookalikes: [wrong, right] })
+
+  it('finds the course by its name, and corrects what came with the number', () => {
+    const { data, course: next } = importOne(saved(guessed), found)
+    expect(data.semesters[0]!.courses).toHaveLength(1)
+    expect(next).toMatchObject({
+      id: 'c1',
+      number: right.number,
+      points: right.points,
+      faculty: right.faculty,
+      lecturer: 'המרצה שלי',
+      homework,
+    })
+  })
+
+  it('keeps a number that nothing explains, because the user typed it', () => {
+    const { course: next } = importOne(saved({ ...guessed, number: '555555' }), found)
+    expect(next).toMatchObject({ id: 'c1', number: '555555', points: wrong.points })
+  })
+
+  it('does not mix up two courses when one has the number of the other', () => {
+    const data = saved({ name: 'מערכות', number: right.number }, { ...guessed, homework: [] })
+    const imported = winter([course({ name: 'מערכות' }), found])
+    const { courses } = applyImport(data, imported).data.semesters[0]!
+    expect(courses.map((c) => c.id)).toEqual(['c1', 'c2'])
+    expect(courses[1]!.number).toBe(right.number)
+  })
+
+  it('asks before it uses a course with a longer name', () => {
+    const longer = { ...entry('02340247'), name: 'אלגוריתמים 1 מתקדם' }
+    const data = saved({ number: longer.number, exams: { moedA: '2027-02-01' } })
+    const imported = course({ key: 'c1', matches: [longer], lookalikes: [longer] })
+    const { report, data: next } = importOne(data, imported)
+    expect(next.semesters[0]!.courses).toEqual(data.semesters[0]!.courses)
+    expect(report.candidates.map((c) => c.number)).toEqual([longer.number])
+    const picked = importOne(data, imported, { numbers: { c1: longer.number } })
+    expect(picked.course.exams.moedA).toBe(longer.exams.moedA)
   })
 })
 

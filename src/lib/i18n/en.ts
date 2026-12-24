@@ -63,6 +63,7 @@ export const en = {
     timeOptional: 'Time, optional',
     linkTooLong: 'This link is too long to save',
     endBeforeStart: 'The end has to be after the start',
+    askDelete: (name: string) => `Delete ${name}?`,
     deleted: (name: string) => `Deleted ${name}`,
     remove: (what: string) => `Remove ${what}`,
     showDone: (n: number) => `Show ${n} done`,
@@ -280,6 +281,7 @@ export const en = {
       excluded: 'No, leave it out',
     },
     delete: 'Delete course',
+    deleteText: 'Its homework, exams, grade and recordings are deleted too.',
 
     exams: 'Exams',
     noExams: 'No exam dates yet.',
@@ -380,6 +382,9 @@ export const en = {
     renameGroup: 'Rename group',
     nameTooLong: (max: number) => `Use up to ${max} characters`,
     rename: (group: string) => `Rename ${group}`,
+    askRemoveAll: 'Delete all these recordings?',
+    removeAllText: (group: string, n: number) =>
+      n === 1 ? `${group} has one recording.` : `${group} has ${n} recordings.`,
     removeAll: (group: string) => `Remove all of ${group}`,
     removedAll: (group: string) => `Removed all of ${group}`,
     delete: (group: string) => `Delete ${group}`,
@@ -727,7 +732,7 @@ export const en = {
     newMark: '{name} (new)',
     classesRun: (from: string, to: string, off: number) =>
       `Classes run ${from} to ${to}, with ${days(off)} off.`,
-    whichOne: 'Several courses have this name. Which one is it?',
+    whichOne: 'Several courses fit this name. Which one is it?',
     dontKnow: 'I don’t know (leaves out its details)',
     class: 'Class',
     add: 'Add {class}',
@@ -850,6 +855,8 @@ export const en = {
     lastDay: 'Last day of classes',
     daysOff: 'Days without classes',
     daysOffHint: 'Holidays and other days off',
+    gone: 'This semester was deleted in another place, so its window closed.',
+    deleteText: 'Its courses are deleted too, with their homework, exams, grades and recordings.',
     delete: 'Delete semester',
   },
 

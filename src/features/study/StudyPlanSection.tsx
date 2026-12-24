@@ -4,9 +4,12 @@ import type { Semester, StudyPlanData } from '@/domain/model'
 import { semesterStudy } from '@/domain/studyPlan'
 import { formatDay, formatYmd, WEEKDAYS } from '@/lib/dates'
 import { courseColors } from '@/lib/courseColor'
+import { useOpenForms } from '@/hooks/useOpenForms'
 import { Button } from '@/components/ui/Button'
+import { DateInput } from '@/components/ui/DateInput'
 import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input } from '@/components/ui/Field'
+import { Foldable } from '@/components/ui/Foldable'
 import { EmptyNote, Rows, Section, TextButton } from '@/components/ui/Section'
 import { CloseIcon } from '@/components/ui/icons'
 import { t } from '@/lib/i18n'
@@ -37,7 +40,7 @@ export function StudyPlanSection({ semester, now }: { semester: Semester; now: D
     () => semesterStudy(semester, today),
     [semester, today],
   )
-  const [editingTime, setEditingTime] = useState(false)
+  const forms = useOpenForms()
   const [all, setAll] = useState(false)
 
   if (exams.length === 0) return null
@@ -70,16 +73,18 @@ export function StudyPlanSection({ semester, now }: { semester: Semester; now: D
           <FactRow
             label={t.study.time}
             value={weekText(plan.hoursByWeekday)}
-            open={editingTime}
-            onOpen={() => setEditingTime((open) => !open)}
+            open={forms.isOpen('time')}
+            onOpen={() => forms.toggle('time')}
           />
-          {editingTime ? (
-            <TimeForm
-              semesterId={semester.id}
-              plan={plan}
-              finalsFrom={finalsFrom}
-              onClose={() => setEditingTime(false)}
-            />
+          {forms.has('time') ? (
+            <Foldable open={forms.isOpen('time')}>
+              <TimeForm
+                semesterId={semester.id}
+                plan={plan}
+                finalsFrom={finalsFrom}
+                onClose={() => forms.close('time')}
+              />
+            </Foldable>
           ) : null}
         </li>
       </Rows>
@@ -275,19 +280,12 @@ function TimeForm({
         </div>
       </fieldset>
       <Field label={t.study.startFinals} hint={t.study.startFinalsHint}>
-        {(id) => (
-          <Input id={id} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        )}
+        {(id) => <DateInput id={id} value={from} onChange={setFrom} />}
       </Field>
       <Field label={t.study.daysOff}>
         {(id) => (
           <div className="flex gap-2">
-            <Input
-              id={id}
-              type="date"
-              value={newDayOff}
-              onChange={(e) => setNewDayOff(e.target.value)}
-            />
+            <DateInput id={id} value={newDayOff} onChange={setNewDayOff} />
             <Button
               disabled={!newDayOff}
               onClick={() => {

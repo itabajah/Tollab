@@ -23,9 +23,11 @@ export function AddCourseDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const semester = useSemester()
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={t.courses.add}>
-      <AddCourseForm onDone={() => onOpenChange(false)} />
+      {/* A course picked for one semester must not end up in another. */}
+      <AddCourseForm key={semester?.id} onDone={() => onOpenChange(false)} />
     </Dialog>
   )
 }
@@ -73,10 +75,11 @@ function AddCourseForm({ onDone }: { onDone: () => void }) {
     navigate({ screen: 'course', courseId: course.id })
   }
 
-  if (picked && semester) {
+  if (picked && semester && catalog.state === 'ready') {
     return (
       <CatalogCourse
         entry={picked}
+        catalog={catalog.entries}
         semester={semester}
         loadDates={catalog.loadDates}
         onBack={() => setPicked(null)}

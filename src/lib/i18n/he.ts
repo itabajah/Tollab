@@ -66,6 +66,7 @@ export const he: Messages = {
     timeOptional: 'שעה, לא חובה',
     linkTooLong: 'הקישור ארוך מדי, אי אפשר לשמור אותו',
     endBeforeStart: 'הסיום צריך להיות אחרי ההתחלה',
+    askDelete: (name) => `למחוק את ${isolate(name)}?`,
     deleted: (name) => `נמחק: ${isolate(name)}`,
     remove: (what) => `הסרה: ${what}`,
     showDone: (n) => `הצגת מה שבוצע (${n})`,
@@ -275,6 +276,7 @@ export const he: Messages = {
       excluded: 'לא, בלי לחשב אותו',
     },
     delete: 'מחיקת הקורס',
+    deleteText: 'גם שיעורי הבית, המבחנים, הציון וההקלטות שלו יימחקו.',
 
     exams: 'מבחנים',
     noExams: 'עדיין אין מועדי מבחנים.',
@@ -371,6 +373,9 @@ export const he: Messages = {
     renameGroup: 'שינוי שם הקבוצה',
     nameTooLong: (max) => `עד ${max} תווים`,
     rename: (group) => `שינוי השם של ״${isolate(group)}״`,
+    askRemoveAll: 'למחוק את כל ההקלטות האלה?',
+    removeAllText: (group, n) =>
+      `ב״${isolate(group)}״ יש ${plural(n, { one: 'הקלטה אחת', two: 'שתי הקלטות', other: '# הקלטות' })}.`,
     removeAll: (group) => `הסרת כל ההקלטות מ״${isolate(group)}״`,
     removedAll: (group) => `כל ההקלטות הוסרו מ״${isolate(group)}״`,
     delete: (group) => `מחיקת ״${isolate(group)}״`,
@@ -711,7 +716,7 @@ export const he: Messages = {
     newMark: '{name} (חדש)',
     classesRun: (from, to, off) =>
       `הלימודים מ-${from} עד ${to}, ${off === 0 ? 'בלי ימי חופש' : `כולל ${plural(off, { one: 'יום חופש אחד', two: 'יומיים חופש', other: '# ימי חופש' })}`}.`,
-    whichOne: 'יש כמה קורסים בשם הזה. איזה מהם שלכם?',
+    whichOne: 'יש כמה קורסים שמתאימים לשם הזה. איזה מהם שלכם?',
     dontKnow: 'לא ברור לי (הפרטים שלו לא יתווספו)',
     class: 'שיעור',
     add: 'הוספת {class}',
@@ -847,6 +852,8 @@ export const he: Messages = {
     lastDay: 'היום האחרון ללימודים',
     daysOff: 'ימים בלי לימודים',
     daysOffHint: 'חגים וימי חופש אחרים',
+    gone: 'הסמסטר הזה נמחק במקום אחר, ולכן החלון שלו נסגר.',
+    deleteText: 'גם הקורסים שבו יימחקו, עם שיעורי הבית, המבחנים, הציונים וההקלטות.',
     delete: 'מחיקת הסמסטר',
   },
 
