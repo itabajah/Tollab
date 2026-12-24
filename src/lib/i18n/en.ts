@@ -726,7 +726,7 @@ export const en = {
     newMark: '{name} (new)',
     classesRun: (from: string, to: string, off: number) =>
       `Classes run ${from} to ${to}, with ${days(off)} off.`,
-    whichOne: 'Several courses have this name. Which one is it?',
+    whichOne: 'Several courses fit this name. Which one is it?',
     dontKnow: 'I don’t know (leaves out its details)',
     class: 'Class',
     add: 'Add {class}',

@@ -198,42 +198,69 @@ export type Catalog = ReadonlyMap<string, CatalogEntry>
 
 type KnownClass = Pick<ScheduleSlot, 'day' | 'start' | 'type' | 'number'>
 
+/** What is known of a course, to find it in the catalog. */
+export interface KnownCourse {
+  number: string
+  name: string
+  classes?: readonly KnownClass[]
+  exams?: Pick<ExamDates, 'moedA' | 'moedB'>
+}
+
+/** How many of the course's classes the entry has too. */
+export const sharedClasses = (entry: CatalogEntry, classes: readonly KnownClass[] = []): number =>
+  classes.filter((known) =>
+    entry.classes.some(
+      (c) =>
+        c.day === known.day &&
+        c.start === known.start &&
+        (known.type === 'other' || c.type === known.type) &&
+        (!known.number || c.number === known.number),
+    ),
+  ).length
+
 /**
- * Finds the catalog entries a course can be: by number when it has one, else by
- * its whole name. Every year about twenty names belong to two or more courses.
- * The course's classes usually tell those apart; when they don't, all of them
- * are returned and the user has to say which it is, because a wrong guess would
- * fill in another course's exam dates.
+ * Finds the catalog entries a course can be. Every year about twenty names
+ * belong to two or more courses, and Tollab used to save the number of the first
+ * of them, so a number proves nothing when another entry has the course's name.
+ * The course's classes usually tell them apart, or else its exam dates. When
+ * neither does, all of them are returned and the user has to say which it is,
+ * because a wrong guess would fill in another course's exam dates.
  */
-export function matchCatalog(
-  catalog: Catalog,
-  course: { number: string; name: string; classes?: readonly KnownClass[] },
-): CatalogEntry[] {
+export function matchCatalog(catalog: Catalog, course: KnownCourse): CatalogEntry[] {
   const { number, name } = splitCourseNumber(course)
   const wantedNumber = canonicalCourseNumber(number)
-  if (wantedNumber) {
-    const entry = catalog.get(wantedNumber)
-    return entry ? [entry] : []
-  }
+  const numbered = catalog.get(wantedNumber)
+  if (wantedNumber && !numbered) return []
 
   const wantedName = canonicalCourseName(name)
-  if (!wantedName) return []
-  const named = [...catalog.values()].filter((e) => canonicalCourseName(e.name) === wantedName)
-  if (named.length < 2) return named
+  const named = wantedName
+    ? [...catalog.values()].filter((e) => canonicalCourseName(e.name) === wantedName)
+    : []
+  const possible = [...new Set([...(numbered ? [numbered] : []), ...named])]
+  if (possible.length < 2) return possible
 
-  const score = (entry: CatalogEntry) =>
-    (course.classes ?? []).filter((known) =>
-      entry.classes.some(
-        (c) =>
-          c.day === known.day &&
-          c.start === known.start &&
-          (known.type === 'other' || c.type === known.type) &&
-          (!known.number || c.number === known.number),
-      ),
-    ).length
-  const best = Math.max(...named.map(score))
-  const fitting = named.filter((entry) => score(entry) === best)
-  return best > 0 && fitting.length === 1 ? fitting : named
+  /** Those with the highest score; all of them when nobody scores. */
+  const best = (entries: CatalogEntry[], score: (entry: CatalogEntry) => number) => {
+    const highest = Math.max(...entries.map(score))
+    return entries.filter((entry) => score(entry) === highest)
+  }
+  const fitting = best(
+    best(possible, (entry) => sharedClasses(entry, course.classes)),
+    ({ exams }) =>
+      (['moedA', 'moedB'] as const).filter((m) => exams[m] && exams[m] === course.exams?.[m])
+        .length,
+  )
+  return fitting.length === 1 ? fitting : possible
+}
+
+/**
+ * The entries whose number Tollab may once have saved for a course of this name
+ * by mistake: it took the first entry with the name, or with a longer one.
+ */
+export function lookalikes(catalog: Catalog, course: { number: string; name: string }) {
+  const name = canonicalCourseName(splitCourseNumber(course).name)
+  if (!name) return []
+  return [...catalog.values()].filter((e) => canonicalCourseName(e.name).includes(name))
 }
 
 /** An entry of another semester: good for a course's details, but not for its dates. */

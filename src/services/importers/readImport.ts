@@ -1,12 +1,15 @@
-import type { ExamDates, Semester } from '@/domain/model'
+import { isSameCourse } from '@/domain/courseIdentity'
+import { examDatesSchema, type ExamDates, type Semester } from '@/domain/model'
 import { buildSemesterRange, semesterName, semesterTerm, type SemesterRef } from '@/domain/semester'
 import { t } from '@/lib/i18n'
 import {
   catalogTermOf,
+  lookalikes,
   matchCatalog,
   withoutDates,
   type Catalog,
   type CatalogEntry,
+  type KnownCourse,
 } from './catalog'
 import { createCatalogSource, type CatalogSource, type SemesterCalendar } from './catalogSource'
 import { fetchViaProxies } from './corsProxy'
@@ -29,6 +32,8 @@ export interface ImportedCourse {
   isCourse: boolean
   /** What it can be in the catalog. More than one: the user has to choose. */
   matches: CatalogEntry[]
+  /** Courses whose number may have been saved for this one by mistake. */
+  lookalikes?: CatalogEntry[]
 }
 
 export interface ImportedSemester {
@@ -38,6 +43,8 @@ export interface ImportedSemester {
   dates: SemesterCalendar | null
   /** Whether the dates are the Technion's, not just what the file implies. */
   datesAreOfficial: boolean
+  /** What the file implies, for a date the Technion hasn't published. */
+  fileDates?: Pick<SemesterCalendar, 'startDate' | 'endDate'>
   courses: ImportedCourse[]
 }
 
@@ -50,7 +57,7 @@ export class ImportReadError extends Error {
 
 /** Matches in the semester's own catalog, else the course's details from another one. */
 export async function findInCatalogs(
-  course: Parameters<typeof matchCatalog>[1],
+  course: KnownCourse,
   own: Catalog,
   source: CatalogSource,
 ): Promise<CatalogEntry[]> {
@@ -100,6 +107,7 @@ export async function readCalendar(
       key: `${course.number}|${course.name}`,
       isCourse: course.isCourse || matches.length > 0,
       matches,
+      lookalikes: lookalikes(own, course),
     })
   }
 
@@ -109,6 +117,7 @@ export async function readCalendar(
     term: semesterTerm({ name, term: '' }) ?? '',
     dates: official ?? (endDate ? { startDate, endDate, daysOff } : null),
     datesAreOfficial: official !== null,
+    fileDates: { startDate, endDate },
     courses,
   }
 }
@@ -124,15 +133,30 @@ export async function readCatalogFor(
   const ref = catalogTermOf(semester)
   const own = ref ? await source.term(ref) : new Map<string, CatalogEntry>()
   const courses = await Promise.all(
-    semester.courses.map(async (course) => ({
-      key: course.id,
-      name: course.name,
-      number: course.number,
-      classes: [],
-      exams: { moedA: '', moedB: '', moedAStart: '', moedAEnd: '', moedBStart: '', moedBEnd: '' },
-      isCourse: true,
-      matches: await findInCatalogs({ ...course, classes: course.schedule }, own, source),
-    })),
+    semester.courses.map(async (course) => {
+      const known = { ...course, classes: course.schedule }
+      const inOwn = matchCatalog(own, known)
+      // Tollab once took the number from any recent semester. When this one doesn't
+      // have that number but does have a course of the name, the number was wrong.
+      const recent = inOwn.length > 0 ? null : await source.recent()
+      const mistaken =
+        recent && lookalikes(recent, course).some((e) => isSameCourse(e, { ...course, name: '' }))
+      const renamed = mistaken ? matchCatalog(own, { ...known, number: '' }) : []
+      return {
+        key: course.id,
+        name: course.name,
+        // The saved number is not an answer, just what is known so far.
+        number: '',
+        classes: [],
+        exams: examDatesSchema.parse({}),
+        isCourse: true,
+        matches:
+          [inOwn, renamed, recent ? matchCatalog(recent, known).map(withoutDates) : []].find(
+            (found) => found.length > 0,
+          ) ?? [],
+        lookalikes: lookalikes(recent ?? own, course),
+      }
+    }),
   )
   return {
     name: semester.name,

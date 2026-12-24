@@ -710,7 +710,7 @@ export const he: Messages = {
     newMark: '{name} (חדש)',
     classesRun: (from, to, off) =>
       `הלימודים מ-${from} עד ${to}, ${off === 0 ? 'בלי ימי חופש' : `כולל ${plural(off, { one: 'יום חופש אחד', two: 'יומיים חופש', other: '# ימי חופש' })}`}.`,
-    whichOne: 'יש כמה קורסים בשם הזה. איזה מהם שלכם?',
+    whichOne: 'יש כמה קורסים שמתאימים לשם הזה. איזה מהם שלכם?',
     dontKnow: 'לא ברור לי (הפרטים שלו לא יתווספו)',
     class: 'שיעור',
     add: 'הוספת {class}',

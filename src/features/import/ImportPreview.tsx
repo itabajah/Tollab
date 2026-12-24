@@ -156,12 +156,12 @@ export function ImportPreview({
                 name: <bdi>{semesterLabel(report.name)}</bdi>,
               })}
             </h3>
-            {report.datesChanged && semesters[i]?.dates ? (
+            {report.datesChanged ? (
               <p className="mb-2 text-body text-ink-muted">
                 {t.import.classesRun(
-                  formatShortDate(semesters[i].dates.startDate) || '?',
-                  formatShortDate(semesters[i].dates.endDate) || '?',
-                  semesters[i].dates.daysOff.length,
+                  formatShortDate(report.dates.startDate) || '?',
+                  formatShortDate(report.dates.endDate) || '?',
+                  report.dates.daysOff.length,
                 )}
               </p>
             ) : null}

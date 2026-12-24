@@ -131,6 +131,50 @@ describe('readCatalogFor', () => {
     expect(read.dates).not.toBeNull()
   })
 
+  it('finds the right course when the old Tollab saved another one’s number', async () => {
+    const { source } = sourceOf(TECHNION)
+    const classes = (await source.term({ year: 2026, semester: 200 })).get('02340123')!.classes
+    const read = await readCatalogFor(
+      semesterSchema.parse({
+        id: 's1',
+        name: 'Winter 2026-2027',
+        courses: [
+          {
+            id: 'c1',
+            name: 'מערכות הפעלה',
+            number: '01040823',
+            color: '',
+            schedule: classes.slice(0, 2).map(({ day, start, end }) => ({ day, start, end })),
+          },
+        ],
+      }),
+      source,
+    )
+    expect(read.courses[0]!.matches.map((m) => m.number)).toEqual(['02340123'])
+    expect(read.courses[0]!.lookalikes!.map((m) => m.number).sort()).toEqual([
+      '01040823',
+      '02340123',
+    ])
+  })
+
+  it('leaves a number of another semester that only this name explains', async () => {
+    const spring = JSON.parse(catalogRaw).filter(
+      (item: { general: Record<string, string> }) => item.general['מספר מקצוע'] !== '01040823',
+    )
+    const { source } = sourceOf({ ...TECHNION, 'courses_2026_201.json': JSON.stringify(spring) })
+    const read = await readCatalogFor(
+      semesterSchema.parse({
+        id: 's1',
+        name: 'Spring 2027',
+        courses: [{ id: 'c1', name: 'מערכות הפעלה', number: '01040823', color: '' }],
+      }),
+      source,
+    )
+    expect(read.courses[0]!.matches).toMatchObject([
+      { number: '02340123', exams: { moedA: '2027-02-17' } },
+    ])
+  })
+
   it('has no dates for a semester without a season and year', async () => {
     const read = await readCatalogFor(semester('Exchange'), sourceOf(TECHNION).source)
     expect(read).toMatchObject({

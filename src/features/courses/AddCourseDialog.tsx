@@ -73,10 +73,11 @@ function AddCourseForm({ onDone }: { onDone: () => void }) {
     navigate({ screen: 'course', courseId: course.id })
   }
 
-  if (picked && semester) {
+  if (picked && semester && catalog.state === 'ready') {
     return (
       <CatalogCourse
         entry={picked}
+        catalog={catalog.entries}
         semester={semester}
         loadDates={catalog.loadDates}
         onBack={() => setPicked(null)}
