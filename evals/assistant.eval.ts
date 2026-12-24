@@ -9,6 +9,7 @@ import { emptyChat, saveAssistant } from '@/services/storage/assistant'
 import { createMemoryStorage } from '@/services/storage/localStore'
 import { createAssistantController, type ChangeCard } from '@/store/assistantController'
 import { createSession } from '@/store/session'
+import { serviceRequest } from '../workers/assistant/service.js'
 import { cases, type Case, type Expected } from './cases'
 import { NOW, semester } from './semester'
 
@@ -19,25 +20,65 @@ import { NOW, semester } from './semester'
  *   ASSISTANT_URL=https://…/agents/study_assistant ASSISTANT_KEY=… \
  *     pnpm vitest run --config evals/vitest.config.ts
  *
+ * With SERVICE_URL and SERVICE_KEY instead, it asks another AI service the way the gate
+ * would, with the settings in workers/assistant/wrangler.toml.
+ *
  * Answers differ from run to run, so EVAL_REPEAT=3 asks everything three times.
  * EVAL_OUT names a file to add all answers to, for reading how they sound.
  */
 const { ASSISTANT_URL = '', ASSISTANT_KEY = '', EVAL_REPEAT = '1', EVAL_OUT = '' } = process.env
-if (!ASSISTANT_URL || !ASSISTANT_KEY) throw new Error('Set ASSISTANT_URL and ASSISTANT_KEY')
+const { SERVICE_URL = '', SERVICE_KEY = '' } = process.env
+if (!(SERVICE_URL && SERVICE_KEY) && !(ASSISTANT_URL && ASSISTANT_KEY))
+  throw new Error('Set ASSISTANT_URL and ASSISTANT_KEY, or SERVICE_URL and SERVICE_KEY')
+
+const wrangler = readFileSync(
+  new URL('../workers/assistant/wrangler.toml', import.meta.url),
+  'utf8',
+)
+const SERVICE_REQUEST = /^SERVICE_REQUEST = '(.*)'$/m.exec(wrangler)?.[1] ?? '{}'
+
+/** The question in the form for Kotama, turned into one for the other service. */
+function toService(init?: RequestInit): [string, RequestInit] {
+  const { user_prompt, user_context, files_input } = JSON.parse(init?.body as string) as {
+    user_prompt: string
+    user_context: string
+    files_input?: { data: string }[]
+  }
+  const { url, headers, body } = serviceRequest(
+    { SERVICE_URL, SERVICE_KEY, SERVICE_REQUEST },
+    {
+      prompt: user_prompt,
+      context: user_context,
+      images: (files_input ?? []).map(({ data }) => data),
+    },
+  )
+  return [
+    url,
+    {
+      ...init,
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, stream_options: { include_usage: true } }),
+    },
+  ]
+}
 
 const used = { questions: 0, in: 0, out: 0 }
 afterAll(() => console.log(`Used: ${JSON.stringify(used)}`))
 
 const client = createAssistantClient({
-  url: ASSISTANT_URL,
+  url: ASSISTANT_URL || SERVICE_URL,
   fetch: async (url, init) => {
     const headers = { ...init?.headers, 'X-API-Key': ASSISTANT_KEY, 'X-Kotama-Auth': 'api_key' }
-    const response = await fetch(url, { ...init, headers })
+    const response = await (SERVICE_URL
+      ? fetch(...toService(init))
+      : fetch(url, { ...init, headers }))
     void response
       .clone()
       .text()
       .then((text) => {
-        const tokens = /"token_input": ?(\d+), "token_output": ?(\d+), "rounds"/.exec(text)
+        const tokens =
+          /"token_input": ?(\d+), "token_output": ?(\d+), "rounds"/.exec(text) ??
+          /"prompt_tokens": ?(\d+), ?"completion_tokens": ?(\d+)/.exec(text)
         used.questions += 1
         used.in += Number(tokens?.[1] ?? 0)
         used.out += Number(tokens?.[2] ?? 0)

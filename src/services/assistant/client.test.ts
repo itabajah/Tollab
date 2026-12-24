@@ -94,6 +94,37 @@ describe('createAssistantClient', () => {
     expect(output).toEqual({ reply: 'שלום' })
   })
 
+  describe('with another AI service behind the gate', () => {
+    const chunk = (content: string | null, finish_reason: string | null = null) =>
+      `data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: 'assistant', content, reasoning: 'hm' }, finish_reason }] })}\n\n`
+    const usage = 'data: {"choices":[],"usage":{"total_tokens":9}}\n\ndata: [DONE]\n\n'
+    const ask = (body: string, onText?: (text: string) => void) =>
+      createAssistantClient({
+        url: 'https://gate.test',
+        token: async () => 'tok',
+        fetch: async () => new Response(stream(body)),
+      }).ask(question, onText)
+
+    it('reads its answer as it is written', async () => {
+      const onText = vi.fn()
+      const body = `: PROCESSING\n\n${chunk('')}${chunk(null)}${chunk('{"reply":')}${chunk('"שלום"}')}${chunk('', 'stop')}${usage}`
+      await expect(ask(body, onText)).resolves.toBe('{"reply":"שלום"}')
+      expect(onText.mock.calls).toEqual([['{"reply":'], ['{"reply":"שלום"}']])
+    })
+
+    it.each([
+      ['is cut off', chunk('{"reply":') + chunk('', 'length') + usage],
+      ['breaks off', chunk('{"reply":')],
+      [
+        'fails on the way',
+        `${chunk('{"re')}data: {"error":{"code":502},"choices":[{"delta":{"content":""},"finish_reason":"error"}]}\n\n`,
+      ],
+      ['never comes', 'data: [DONE]\n\n'],
+    ])('takes no answer that %s', async (_, body) => {
+      await expect(ask(body)).rejects.toMatchObject({ problem: 'failed' })
+    })
+  })
+
   it('gets the agent ready, and never fails at that', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.reject(new TypeError('x')))
     await createAssistantClient({ url: '/agents/x', fetch }).wake()

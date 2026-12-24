@@ -13,7 +13,8 @@ The rest is in the app, not in Kotama: what is sent about a semester and how the
 is checked (`src/domain/assistant.ts`), and the chat itself, which stays in the student's
 browser. The agent has no tools, no memory and no files of its own.
 
-After a change to the published agent, change these files too.
+After a change to the published agent, change these files too, and then run
+`pnpm vitest run workers -u`, which writes them into the worker.
 
 ## What the model receives
 
@@ -64,17 +65,11 @@ Any service will do that has a model that reads pictures, answers in JSON, and t
 requests in the common "chat completions" form. The same model, DeepSeek V4.1 Flash,
 is offered by several.
 
-What is tied to Kotama today:
-
-- `workers/assistant/worker.js`: the form of the request (`readQuestion`), the headers
-  with the key (`agentHeaders`), waking the agent, and the pause when it is stuck. The
-  last two are only needed on Kotama. A plain model has no instructions of its own, so
-  the gate has to send the system message above with every question.
-- `src/services/assistant/client.ts`: how the answer is read while it is being written
-  (`ask`), and the form of the request on a copy without the gate (`kotamaQuestion`).
-- `workers/assistant/wrangler.toml`: the address and the name of the key.
-- `src/lib/assistantCompanies.ts`: the companies named on the privacy screen. Changing
-  them asks every student to agree again.
+The switch is prepared. The steps are in
+[`workers/assistant/README.md`](../../workers/assistant/README.md), under "Move away from
+Kotama". It takes a key at the new service, a few settings of the worker, and the new
+names on the privacy screen. A plain model has no instructions of its own, so the worker
+sends the system message above with every question.
 
 Sign-in, the daily limits, the chat, the cards and the checks don't change.
 

@@ -71,6 +71,41 @@ When the agent's model or its host changes, also change
 `src/lib/assistantCompanies.ts`. The privacy screen names the companies from there,
 and every student is asked to agree again.
 
+## Move away from Kotama
+
+The worker can ask another AI service instead: any that takes "chat completions"
+requests, with a model that reads pictures and answers in JSON. While `SERVICE_URL` is
+empty it asks Kotama. The agent itself is saved in [`evals/agent/`](../../evals/agent/README.md).
+
+OpenRouter has the same model as the agent uses now, and its settings are filled in:
+
+1. Make an account at the service, buy a little credit and make a key. Give the key a
+   **spending limit**, if the service has one.
+2. Try it with the 65 test requests, which take a few cents. From the repository:
+
+   ```bash
+   SERVICE_URL=https://openrouter.ai/api/v1/chat/completions SERVICE_KEY=… \
+     pnpm vitest run --config evals/vitest.config.ts
+   ```
+
+3. Change the names in `src/lib/assistantCompanies.ts` and publish the site first, so
+   that students are asked before their messages go to another company.
+4. Set `SERVICE_URL` in `wrangler.toml`, then:
+
+   ```bash
+   npx wrangler secret put SERVICE_KEY
+   npx wrangler deploy
+   ```
+
+The site itself needs no other change: it reads the answers of both. To go back, empty
+`SERVICE_URL`, put the names back and deploy again. Sign-in and the daily limits stay
+the same. Waking the agent and the pause when it is stuck are only for Kotama.
+
+This was tested with a stand-in for such a service, not with a real one.
+
+The instructions in `prompt.js` come from `evals/agent/`. After a change there, run
+`pnpm vitest run workers -u` and deploy.
+
 ## When the agent is stuck
 
 Now and then Kotama's server answers "Vault JWT has expired". Trying again doesn't

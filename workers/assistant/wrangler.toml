@@ -13,9 +13,18 @@ FIREBASE_PROJECT_ID = ""
 # How many messages a day. Every question counts, and so does the daily check.
 MESSAGES_PER_STUDENT = "40"
 MESSAGES_PER_SITE = "600"
+# Another AI service instead of Kotama. Empty means Kotama. See "Move away from Kotama"
+# in README.md before filling it in. For OpenRouter:
+#   SERVICE_URL = "https://openrouter.ai/api/v1/chat/completions"
+SERVICE_URL = ""
+# The model, and the settings only that service knows. These are OpenRouter's: think
+# little, and use only hosts that keep nothing.
+SERVICE_REQUEST = '{"model":"deepseek/deepseek-v4.1-flash","reasoning":{"effort":"low"},"provider":{"zdr":true,"data_collection":"deny"}}'
 
 # The agent's key is a secret, never a line in this file:
 #   npx wrangler secret put KOTAMA_KEY
+# and that of another service, if there is one:
+#   npx wrangler secret put SERVICE_KEY
 
 [[durable_objects.bindings]]
 name = "COUNTS"

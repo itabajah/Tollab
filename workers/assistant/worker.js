@@ -10,9 +10,12 @@
  *   3. keeps the key of the agent, which must never reach a browser,
  *   4. passes on only the question. Kotama isn't told who asked.
  *
+ * With `SERVICE_URL` it asks another AI service instead of Kotama; see service.js.
+ *
  * Deploy and settings: see README.md in this folder.
  */
 import { Buffer } from 'node:buffer'
+import { serviceRequest } from './service.js'
 
 // Browser origins allowed to call this worker.
 const ALLOWED_ORIGINS = [
@@ -218,7 +221,7 @@ function counters(env, student) {
   }
 }
 
-/** The question as Kotama takes it. Nothing else of the request is passed on. */
+/** The student's question. Nothing else of the request is passed on. */
 async function readQuestion(request) {
   const size = Number(request.headers.get('Content-Length'))
   if (!(size > 0 && size <= BODY_BYTES_MAX)) throw new Refusal(413, { error: 'size' })
@@ -246,32 +249,46 @@ async function readQuestion(request) {
   for (const file of files) {
     const bytes = Buffer.from(await file.arrayBuffer())
     if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Refusal(400, { error: 'file' })
-    images.push({ type: 'image', mime_type: 'image/jpeg', data: bytes.toString('base64') })
+    images.push(bytes.toString('base64'))
   }
-  return JSON.stringify({
-    user_prompt: prompt,
-    user_context: context,
-    token_streaming: true,
-    wall_clock_timeout: ANSWER_SECONDS_MAX,
-    ...(images.length > 0 ? { files_input: images } : {}),
-  })
+  return { prompt, context, images }
 }
 
 const agentHeaders = (env) => ({ 'X-API-Key': env.KOTAMA_KEY, 'X-Kotama-Auth': 'api_key' })
 
+/** The question as Kotama takes it. */
+const kotamaRequest = (env, { prompt, context, images }) => ({
+  url: `${env.AGENT_URL}/run/stream`,
+  headers: agentHeaders(env),
+  body: {
+    user_prompt: prompt,
+    user_context: context,
+    token_streaming: true,
+    wall_clock_timeout: ANSWER_SECONDS_MAX,
+    ...(images.length > 0
+      ? {
+          files_input: images.map((data) => ({ type: 'image', mime_type: 'image/jpeg', data })),
+        }
+      : {}),
+  },
+})
+
 async function ask(request, env, student) {
   const question = await readQuestion(request)
+  const { url, headers, body } = env.SERVICE_URL
+    ? serviceRequest(env, question)
+    : kotamaRequest(env, question)
   const counts = counters(env, student)
   const left = await counts.take()
-  const answer = await fetch(`${env.AGENT_URL}/run/stream`, {
+  const answer = await fetch(url, {
     method: 'POST',
-    headers: { ...agentHeaders(env), 'Content-Type': 'application/json' },
-    body: question,
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   }).catch(() => null)
   if (!answer?.ok || !answer.body) {
     // The agent never started, so the message doesn't count.
     await counts.giveBack()
-    if (answer && isStuck(answer.status, await answer.text())) {
+    if (answer && !env.SERVICE_URL && isStuck(answer.status, await answer.text())) {
       const until = Date.now() + REST_MS
       await counts.rest(until)
       throw resting(until)
@@ -289,10 +306,10 @@ async function ask(request, env, student) {
 
 /**
  * Gets the agent's server running, which takes a while after a quiet hour. Once in a
- * few minutes for the whole site, however often it is asked for.
+ * few minutes for the whole site, however often it is asked for. Only Kotama needs it.
  */
 async function wake(env, student) {
-  if (await counters(env, student).mayWake()) {
+  if (!env.SERVICE_URL && (await counters(env, student).mayWake())) {
     const agents = env.AGENT_URL.replace(/\/[^/]*$/, '')
     await fetch(agents, { headers: agentHeaders(env) }).catch(() => null)
   }

@@ -70,10 +70,13 @@ interface StreamEvent {
     status?: string
     output?: unknown
     data?: { kind?: string; text?: string }
+    /** From another AI service, whose events have no name. */
+    choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[]
+    error?: unknown
   }
 }
 
-/** The events of an answer as they arrive. */
+/** The events of an answer as they arrive. Those of another service than Kotama are `chunk`s. */
 async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<StreamEvent> {
   const reader = body.getReader()
   const decoder = new TextDecoder()
@@ -84,9 +87,9 @@ async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<Str
     const blocks = waiting.split(/\r?\n\r?\n/)
     waiting = blocks.pop() ?? ''
     for (const block of blocks) {
-      const event = /^event: ?(.*)$/m.exec(block)?.[1]?.trim()
+      const event = /^event: ?(.*)$/m.exec(block)?.[1]?.trim() ?? 'chunk'
       const data = [...block.matchAll(/^data: ?(.*)$/gm)].map(([, line]) => line).join('\n')
-      if (event && data) yield { event, data: JSON.parse(data) as StreamEvent['data'] }
+      if (data && data !== '[DONE]') yield { event, data: JSON.parse(data) as StreamEvent['data'] }
     }
     if (done) return
   }
@@ -157,9 +160,10 @@ const kotamaQuestion = ({ prompt, context, images = [] }: AssistantQuestion): st
   })
 
 /**
- * Asks the agent on Kotama, through Tollab's gate or the site's own server. Every
- * question is on its own: what was said before is in the context, so nothing
- * depends on what Kotama remembers.
+ * Asks the agent on Kotama, through Tollab's gate or the site's own server. Either may
+ * ask another AI service instead, so an answer is read in both forms. Every question is
+ * on its own: what was said before is in the context, so nothing depends on what
+ * Kotama remembers.
  */
 export function createAssistantClient(options: AssistantClientOptions): AssistantClient {
   const { url, token, onLeft } = options
@@ -203,13 +207,21 @@ export function createAssistantClient(options: AssistantClientOptions): Assistan
       try {
         for await (const { event, data } of readEvents(response.body)) {
           if (event === 'result' && data.status === 'completed') return data.output
-          if (event === 'result' || event === 'error') break
+          if (event === 'result' || event === 'error' || data.error) break
           // The model starts over after a fault of its own.
           if (event === 'enter' && data.stage === 'llm_round') text = ''
           if (event === 'token' && data.data?.kind === 'content') {
             text += data.data.text ?? ''
             onText?.(text)
           }
+          const choice = event === 'chunk' ? data.choices?.[0] : undefined
+          if (choice?.delta?.content) {
+            text += choice.delta.content
+            onText?.(text)
+          }
+          if (choice?.finish_reason === 'stop') return text
+          // Cut off, or stopped by a fault.
+          if (choice?.finish_reason) break
         }
       } catch (error) {
         throw error instanceof SyntaxError ? new AssistantError('failed') : connectionError(error)

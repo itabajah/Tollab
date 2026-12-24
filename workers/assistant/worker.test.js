@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { SYSTEM_PROMPT } from './prompt.js'
 import worker, { MessageCount } from './worker.js'
 
 const PROJECT = 'tollab-test'
@@ -71,7 +73,7 @@ function counts() {
   }
 }
 
-function setup({ perStudent = '3', perSite = '5', project = PROJECT } = {}) {
+function setup({ perStudent = '3', perSite = '5', project = PROJECT, settings = {} } = {}) {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T10:00:00Z') })
   const agent = vi.fn(async () => new Response('event: result\ndata: {}\n\n'))
   vi.stubGlobal('fetch', async (url, init) =>
@@ -90,6 +92,7 @@ function setup({ perStudent = '3', perSite = '5', project = PROJECT } = {}) {
     MESSAGES_PER_STUDENT: perStudent,
     MESSAGES_PER_SITE: perSite,
     COUNTS: counts(),
+    ...settings,
   }
   const send = async (
     path,
@@ -338,5 +341,81 @@ describe('the assistant gate', () => {
     await ask()
     await env.COUNTS.get('student:student-1').count.alarm()
     expect((await ask()).headers.get('X-Messages-Left')).toBe('2')
+  })
+})
+
+describe('with another AI service', () => {
+  const settings = {
+    SERVICE_URL: 'https://service.test/v1/chat/completions',
+    SERVICE_REQUEST: '{"model":"some/model","reasoning":{"effort":"low"}}',
+    SERVICE_KEY: 'service-key',
+  }
+
+  it('asks it with the agent’s instructions, and leaves Kotama alone', async () => {
+    const { ask, send, agent } = setup({ settings })
+    const response = await ask({ body: question({ files: [JPEG] }) })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('X-Messages-Left')).toBe('2')
+    expect((await send('/wake')).status).toBe(204)
+    expect(agent).toHaveBeenCalledTimes(1)
+    const [url, init] = agent.mock.calls[0]
+    expect(url).toBe(settings.SERVICE_URL)
+    expect(init.headers).toEqual({
+      Authorization: 'Bearer service-key',
+      'Content-Type': 'application/json',
+    })
+    expect(JSON.parse(init.body)).toEqual({
+      model: 'some/model',
+      reasoning: { effort: 'low' },
+      max_tokens: 16_000,
+      response_format: { type: 'json_object' },
+      stream: true,
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Hi\n\nSEMESTER' },
+            { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/4A==' } },
+          ],
+        },
+      ],
+    })
+  })
+
+  it('gives the message back when it refuses, and never rests', async () => {
+    const { ask, agent } = setup({ settings, perStudent: '1' })
+    agent.mockResolvedValueOnce(new Response(EXPIRED, { status: 400 }))
+    expect((await ask()).status).toBe(502)
+    expect((await ask()).status).toBe(200)
+  })
+
+  it('takes no message when its settings can’t be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { ask, agent, env } = setup({ settings: { ...settings, SERVICE_REQUEST: '{' } })
+    expect((await ask()).status).toBe(500)
+    expect(agent).not.toHaveBeenCalled()
+    expect(env.COUNTS.all.size).toBe(0)
+  })
+
+  it('is off, and set up in a way that can be read', () => {
+    const config = readFileSync(new URL('./wrangler.toml', import.meta.url), 'utf8')
+    expect(config).toMatch(/^SERVICE_URL = ""$/m)
+    const request = /^SERVICE_REQUEST = '(.*)'$/m.exec(config)?.[1]
+    expect(JSON.parse(request)).toMatchObject({ model: 'deepseek/deepseek-v4.1-flash' })
+  })
+
+  // After a change to the agent's text, `pnpm vitest run workers -u` writes it anew.
+  it('sends the same instructions as the agent on Kotama has', async () => {
+    const read = (name) =>
+      readFileSync(new URL(`../../evals/agent/${name}`, import.meta.url), 'utf8')
+    const prompt = `### SYSTEM PROMPT\n\n\n### SYSTEM INSTRUCTION\n${read('instruction.md')}\n\n### OUTPUT FORMAT\n${read('return.md')}`
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(prompt))
+    const { system_prompt_sha256 } = JSON.parse(read('agent.json'))
+    expect(Buffer.from(hash).toString('hex')).toBe(system_prompt_sha256)
+    const lines = prompt.split('\n').map((line) => `  ${JSON.stringify(line)},\n`)
+    await expect(
+      `// Written by worker.test.js from evals/agent/. Don't edit it here.\n/* prettier-ignore */\nexport const SYSTEM_PROMPT = [\n${lines.join('')}].join('\\n')\n`,
+    ).toMatchFileSnapshot('./prompt.js')
   })
 })
