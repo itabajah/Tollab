@@ -1,0 +1,20 @@
+{
+  "name": "study_assistant",
+  "description": "Answers a student's questions about their semester and proposes changes to it as JSON, which the app checks and applies.",
+  "saved": "2026-12-24",
+  "model": "deepseek/deepseek-v4.1-flash",
+  "reasoning_effort": "low",
+  "max_tokens": 16000,
+  "temperature": null,
+  "top_p": null,
+  "output": "json_object",
+  "input": ["text", "image"],
+  "timeout_seconds": 80,
+  "attempts": 2,
+  "rounds": 1,
+  "tools": [],
+  "skills": [],
+  "memory": null,
+  "other_agents": [],
+  "system_prompt_sha256": "03a6e5a33467c557cce532e26d7716264b1182ac78f18dc6147f8a176fc84403"
+}
