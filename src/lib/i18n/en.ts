@@ -80,6 +80,8 @@ export const en = {
     weekdayTime: (day: number, time: string) => `${weekdayShort(day)} ${time}`,
     /** "Feb 1" */
     short: (date: Date) => `${monthShort(date)} ${date.getDate()}`,
+    /** "8", after another date in the same month. */
+    shortInMonth: (date: Date) => String(date.getDate()),
     /** "Sun 7 Feb" */
     day: (date: Date) => `${weekdayShort(date.getDay())} ${date.getDate()} ${monthShort(date)}`,
     /** "Sunday 7 February" */

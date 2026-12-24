@@ -94,7 +94,7 @@ function Road({
     <div
       className={cn(
         'flex items-center',
-        down ? 'min-h-20 flex-1 flex-col' : 'absolute top-9 w-22 -translate-y-1/2 px-1',
+        down ? 'min-h-20 flex-1 flex-col' : 'absolute top-9 w-22 -translate-y-1/2 px-0.5',
         direction === 'forward' && 'start-full',
         direction === 'back' && 'end-full flex-row-reverse',
       )}
@@ -103,7 +103,7 @@ function Road({
       <span
         data-testid="gap"
         className={cn(
-          'shrink-0 rounded-full border px-2 py-0.5 text-note leading-tight font-semibold whitespace-nowrap',
+          'shrink-0 rounded-full border px-1.5 py-0.5 text-note leading-tight font-semibold whitespace-nowrap',
           passed && !current
             ? 'border-line text-ink-muted'
             : days <= TIGHT_GAP_DAYS

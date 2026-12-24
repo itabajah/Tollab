@@ -25,7 +25,7 @@ const DATE = new Date(2027, 1, 7)
 const AMOUNTS = [0, 1, 2, 5, 11, 100]
 
 function samples(path: string, text: (...args: unknown[]) => string): Array<[string, string]> {
-  if (/^dates\.(short|day|long)$/.test(path)) return [['date', text(DATE)]]
+  if (/^dates\.(short|shortInMonth|day|long)$/.test(path)) return [['date', text(DATE)]]
   if (/^dates\.weekday/.test(path)) return [0, 6].map((day) => [`${day}`, text(day, '10:30')])
   if (path === 'semesterName') return [['Winter', text('Winter', '2026-2027')]]
   if (path === 'exam.inDays') return AMOUNTS.map((n) => [`${n}`, text('midterm', n)])
@@ -68,7 +68,7 @@ describe.each([
       // What is only a name or a number in English is one here too, and a short
       // date is written as "7.2".
       if (
-        path !== 'dates.short(date)' &&
+        !path.startsWith('dates.short') &&
         /[A-Za-z]{2}/.test(english.get(path)!.replace(NAMES, ''))
       ) {
         expect(text, path).toMatch(script)

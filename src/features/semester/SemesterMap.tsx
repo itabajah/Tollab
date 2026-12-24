@@ -33,6 +33,12 @@ export function SemesterMap({
     (week, i) =>
       i <= lastExam || week.number !== null || week.isNow || !semester.endDate || !isEmpty(week),
   )
+  /** Along the top there is only room to name a month once. */
+  const dateLabel = (week: MapWeek) => {
+    const before = weeks[weeks.indexOf(week) - 1]
+    const named = before && !before.isNow && before.start.getMonth() === week.start.getMonth()
+    return sideways && named ? t.dates.shortInMonth(week.start) : t.dates.short(week.start)
+  }
   const weekLabel = (week: MapWeek) => (
     <>
       {week.number === null ? null : (
@@ -40,9 +46,7 @@ export function SemesterMap({
           {week.number}{' '}
         </span>
       )}
-      <span className="whitespace-nowrap">
-        {week.isNow ? t.semester.now : t.dates.short(week.start)}
-      </span>
+      <span className="whitespace-nowrap">{week.isNow ? t.semester.now : dateLabel(week)}</span>
     </>
   )
   const headClass = cn('font-normal text-ink-muted', sideways ? 'text-xs' : 'text-note')
@@ -76,12 +80,13 @@ export function SemesterMap({
           <table className="w-full border-collapse">
             <thead>
               <tr>
-                <td className="min-w-44" />
+                {/* The names stay in view when the weeks have to scroll. */}
+                <td className="sticky start-0 min-w-36 bg-surface xl:w-44" />
                 {weeks.map((week) => (
                   <th
                     key={week.start.getTime()}
                     scope="col"
-                    className={cn(headClass, 'min-w-10 py-1.5 align-bottom', nowClass(week))}
+                    className={cn(headClass, 'min-w-8 px-0.5 py-1.5 align-bottom', nowClass(week))}
                   >
                     {weekLabel(week)}
                   </th>
@@ -91,7 +96,10 @@ export function SemesterMap({
             <tbody>
               {lines.map(({ key, course }, line) => (
                 <tr key={key} className="border-t border-line">
-                  <th scope="row" className="py-2.5 pe-3 text-start text-body">
+                  <th
+                    scope="row"
+                    className="sticky start-0 bg-surface py-2.5 pe-3 text-start text-body"
+                  >
                     {courseHead(course)}
                   </th>
                   {weeks.map((week) => (

@@ -18,12 +18,13 @@ import { useNow } from '@/hooks/useNow'
 import { useSemester } from '@/hooks/useSemester'
 import { Meter } from '@/components/ui/Meter'
 import { EmptyNote, Section } from '@/components/ui/Section'
-import { BackIcon } from '@/components/ui/icons'
 import { GroupProgress } from '@/features/course/GroupProgress'
+import { BackLink } from '@/features/layout/BackLink'
 import { Page, PageHeader } from '@/features/layout/PageHeader'
+import { hoursText } from '@/features/study/useStudyActions'
 import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
-import { formatDuration, formatYmd } from '@/lib/dates'
+import { formatYmd } from '@/lib/dates'
 import { t } from '@/lib/i18n'
 import { courseHref, examHref, routeHref } from '@/lib/route'
 
@@ -53,7 +54,9 @@ export function StatisticsPage() {
         key="homework"
         title={t.homework.title}
         counts={homework}
-        note={({ late }) => (late > 0 ? t.courses.late(late) : null)}
+        note={({ late }) =>
+          late > 0 ? <span className="text-error-text">{t.courses.late(late)}</span> : null
+        }
       />
     ) : null,
     recordings.length > 0 ? (
@@ -69,13 +72,7 @@ export function StatisticsPage() {
 
   return (
     <Page>
-      <a
-        href={routeHref({ screen: 'courses' })}
-        aria-label={t.course.backToCourses}
-        className="-ms-3 -mt-3 flex size-11 items-center justify-center rounded-control text-ink hover:bg-inset"
-      >
-        <BackIcon />
-      </a>
+      <BackLink href={routeHref({ screen: 'courses' })}>{t.import.backToCourses}</BackLink>
       <PageHeader title={t.menu.statistics} />
       {parts.length === 0 ? (
         <EmptyNote>{t.statistics.empty}</EmptyNote>
@@ -242,15 +239,20 @@ function Weeks({ weeks }: { weeks: WeekLoad[] }) {
                 : t.dates.range(t.dates.short(start), t.dates.short(end))
             }
             value={
-              [
-                homework > 0 ? t.statistics.toHandIn(homework) : '',
-                exams > 0 ? t.statistics.exams(exams) : '',
-              ]
-                .filter(Boolean)
-                .join(t.common.comma) || t.statistics.free
+              homework + exams > 0 ? (
+                [
+                  homework > 0 ? t.statistics.toHandIn(homework) : '',
+                  exams > 0 ? t.statistics.exams(exams) : '',
+                ]
+                  .filter(Boolean)
+                  .join(t.common.comma)
+              ) : (
+                <span className="font-normal text-ink-muted">{t.statistics.free}</span>
+              )
             }
             note={busiest ? t.statistics.busiest : null}
-            bar={{ value: homework, max: most }}
+            // It counts homework. An empty one beside "2 exams" would look like a free week.
+            {...(homework > 0 ? { bar: { value: homework, max: most } } : {})}
           />
         ))}
       </ul>
@@ -265,7 +267,7 @@ function Counts({
 }: {
   title: string
   counts: CourseCount[]
-  note: (count: CourseCount) => string | null
+  note: (count: CourseCount) => ReactNode
 }) {
   return (
     <Section title={title}>
@@ -296,7 +298,7 @@ function Study({ hours }: { hours: ReturnType<typeof studyHours> }) {
             name={examTitle(exam)}
             href={examHref(exam)}
             color={exam.color}
-            value={t.statistics.of(formatDuration(done * 60), formatDuration(planned * 60))}
+            value={t.statistics.of(done > 0 ? hoursText(done) : '0', hoursText(planned))}
             bar={{ value: done, max: planned }}
           />
         ))}

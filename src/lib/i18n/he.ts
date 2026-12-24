@@ -80,6 +80,7 @@ export const he: Messages = {
     weekdayShort: (day) => DAY_LETTERS[day]!,
     weekdayTime: (day, time) => `${dayName(day)} ${isolate(time)}`,
     short,
+    shortInMonth: short,
     day: (date) => `${dayName(date.getDay())} ${short(date)}`,
     long: (date) => `${WEEKDAYS[date.getDay()]}, ${date.getDate()} ב${MONTHS[date.getMonth()]}`,
     range: (from, to) => `${from} עד ${to}`,

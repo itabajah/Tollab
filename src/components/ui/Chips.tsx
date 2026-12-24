@@ -12,7 +12,8 @@ export function Choices({
   children: ReactNode
 }) {
   return (
-    <fieldset>
+    // A fieldset is as wide as its longest chip unless told otherwise.
+    <fieldset className="min-w-0">
       <legend className="label-caps mb-2 text-ink-muted">{label}</legend>
       <div className="flex flex-wrap gap-2">{children}</div>
       {error ? (

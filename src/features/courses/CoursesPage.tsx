@@ -35,7 +35,21 @@ export function CoursesPage() {
 
   return (
     <Page>
-      <PageHeader title={t.courses.title}>
+      <PageHeader
+        title={t.courses.title}
+        corner={
+          wide ? null : (
+            <IconButton
+              variant="ghost"
+              aria-label={t.common.settings}
+              className="-me-2.5"
+              onClick={() => openSettings()}
+            >
+              <GearIcon width={22} height={22} />
+            </IconButton>
+          )
+        }
+      >
         {courses.length > 0 ? (
           <a
             href={routeHref({ screen: 'statistics' })}
@@ -50,11 +64,6 @@ export function CoursesPage() {
             {ordering ? t.common.done : t.courses.changeOrder}
           </Button>
         ) : null}
-        {wide ? null : (
-          <IconButton variant="ghost" aria-label={t.common.settings} onClick={() => openSettings()}>
-            <GearIcon width={22} height={22} />
-          </IconButton>
-        )}
       </PageHeader>
       {courses.length === 0 ? (
         <div className="mt-4">

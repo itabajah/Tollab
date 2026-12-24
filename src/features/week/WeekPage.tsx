@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CLASS_TYPES } from '@/domain/model'
 import { semesterWeek } from '@/domain/semesterMap'
 import { addDays, weekRangeFor } from '@/lib/dates'
 import { useNow } from '@/hooks/useNow'
@@ -71,7 +72,11 @@ export function WeekPage() {
         <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-ink-muted">
           <span className="flex items-center gap-2">
             <span aria-hidden="true" className="h-3.5 w-5 rounded-[4px] bg-line-strong" />
-            {t.classTypes.lecture}
+            {CLASS_TYPES.filter(
+              (type) => type !== 'tutorial' && type !== 'other' && types.has(type),
+            )
+              .map((type) => t.classTypes[type])
+              .join(t.common.comma) || t.classTypes.lecture}
           </span>
           <span className="flex items-center gap-2">
             <span
