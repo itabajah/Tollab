@@ -1,3 +1,4 @@
+import type { PassMarks } from '@/services/assistant/passes'
 import type { CloudBackend } from '@/services/sync/backend'
 import type { Problem } from '@/services/problems/problem'
 import type { StorageLike } from '@/services/storage/localStore'
@@ -7,6 +8,8 @@ import type { AuthService, AuthUser } from './auth'
 /** What the Firebase SDK provides once it has loaded. */
 export interface CloudSdk {
   auth: AuthService
+  /** For the assistant's gate. */
+  passes: PassMarks
   createBackend: (uid: string) => CloudBackend
   sendProblem: (uid: string, problem: Problem) => Promise<void>
 }
@@ -67,6 +70,10 @@ export function createLazyCloud(options: LazyCloudOptions): CloudSdk {
     return loading
   }
 
+  /** Someone who is signed in may ask before the background download is done. */
+  const signedInSdk = async () =>
+    sdk ?? (storage.getItem(STORAGE_KEYS.SIGNED_IN) === SIGNED_IN ? ensure() : null)
+
   const loadInBackground = () => {
     ensure().catch(() => setTimeout(loadInBackground, retryMs))
   }
@@ -89,11 +96,10 @@ export function createLazyCloud(options: LazyCloudOptions): CloudSdk {
       prepare: () => void ensure().catch(() => {}),
       signIn: async () => (sdk ?? (await ensure())).auth.signIn(),
       signOut: async () => (sdk ?? (await ensure())).auth.signOut(),
-      idToken: async () => {
-        // Someone who is signed in may ask before the background download is done.
-        if (!sdk && storage.getItem(STORAGE_KEYS.SIGNED_IN) !== SIGNED_IN) return null
-        return (await (sdk ?? (await ensure())).auth.idToken?.()) ?? null
-      },
+    },
+    passes: {
+      open: async (mark) => (await signedInSdk())?.passes.open(mark) ?? null,
+      close: async () => (await signedInSdk())?.passes.close(),
     },
     createBackend: (uid) => {
       if (!sdk) throw new Error('The cloud is not loaded yet') // only signed-in users get here

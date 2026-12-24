@@ -1034,9 +1034,14 @@ export const en = {
       semester: 'Your courses, classes, homework and how it counts, exams and study plan',
       chat: 'Everything you write in the chat',
       files: 'The files you add, with everything in them',
+      account:
+        'The code of your Tollab account, which is not your name. It only goes to Tollab’s assistant server, to count your messages.',
       notSent: 'What is not sent',
       kept: 'Your name, email, grades, notes and links in Tollab. But if you write them in the chat, or they are in a file you add, they are sent like everything else.',
       who: 'Who gets it',
+      /** The server in `workers/assistant/`. */
+      gate: (host: string, company: string) =>
+        `Tollab’s assistant server passes your messages, files and semester on to ${company}. One of Tollab’s developers runs it, at ${host}, and could technically see what passes through. It keeps only how many messages you sent that day, and it can’t open what you saved in Tollab.`,
       host: (company: string) => `${company} runs the assistant and keeps a copy of the chats.`,
       model: (company: string) =>
         `${company} makes the AI model that reads them and writes the answers.`,

@@ -36,8 +36,16 @@ function setup() {
     images: [{ mimeType: 'image/jpeg', data: 'AA' }],
     cut: false,
   }))
+  const onTurnOff = vi.fn()
   const open = () =>
-    createAssistantController({ session, storage, client: { ask, wake }, readFile, now: () => now })
+    createAssistantController({
+      session,
+      storage,
+      client: { ask, wake },
+      readFile,
+      onTurnOff,
+      now: () => now,
+    })
   const assistant = open()
   assistant.turnOn()
   return {
@@ -46,6 +54,7 @@ function setup() {
     ask,
     wake,
     readFile,
+    onTurnOff,
     assistant,
     open,
     state: () => assistant.store.getState(),
@@ -60,6 +69,14 @@ const add = { type: 'add_homework', course: 'algo', title: 'HW 2', due_date: '20
 const remove = { type: 'delete_homework', homework: 'h1' }
 
 describe('the assistant', () => {
+  it('takes back the pass for its gate when it is turned off, and only then', () => {
+    const { assistant, onTurnOff } = setup()
+    assistant.clear()
+    expect(onTurnOff).not.toHaveBeenCalled()
+    assistant.turnOff()
+    expect(onTurnOff).toHaveBeenCalledTimes(1)
+  })
+
   it('sends nothing until it is turned on', async () => {
     const { assistant, ask, open } = setup()
     assistant.turnOff()

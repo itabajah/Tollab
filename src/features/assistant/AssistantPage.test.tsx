@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
-import { AGENT_HOST, MODEL_COMPANY } from '@/lib/assistantCompanies'
+import { AGENT_HOST, GATE_HOST, MODEL_COMPANY } from '@/lib/assistantCompanies'
 import { AssistantError, type AssistantClient } from '@/services/assistant/client'
 import type { AuthService } from '@/services/firebase/auth'
 import type { Language } from '@/lib/i18n/languages'
@@ -27,7 +27,7 @@ async function started(language?: Language) {
 
 describe('what the student agrees to', () => {
   it.each(['en', 'he', 'ar'] as const)(
-    'names both companies and their policies in %s',
+    'names the companies and their policies in %s, and no server that isn’t there',
     (language) => {
       setup(language)
       for (const { name, privacy } of [AGENT_HOST, MODEL_COMPANY]) {
@@ -37,6 +37,7 @@ describe('what the student agrees to', () => {
           privacy,
         )
       }
+      expect(screen.queryByText(/Cloudflare/)).not.toBeInTheDocument()
     },
   )
 
@@ -80,6 +81,16 @@ describe('the assistant for signed-in students', () => {
     const app = renderApp({ ask, auth, address: '#/assistant', wide: true })
     return { ...app, ask, assistant: app.assistant! }
   }
+
+  it('says what the server in between gets and who runs it', () => {
+    setupWithSignIn(async (done) => done())
+    expect(screen.getByText(/The code of your Tollab account/)).toBeVisible()
+    expect(screen.getByText(/could technically see what passes through/)).toBeVisible()
+    expect(screen.getByRole('link', { name: /Cloudflare/ })).toHaveAttribute(
+      'href',
+      GATE_HOST.privacy,
+    )
+  })
 
   it('connects with Google before anything is turned on', async () => {
     const { user, ask } = setupWithSignIn(async (done) => done())

@@ -40,6 +40,13 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      'no-restricted-properties': [
+        'error',
+        ...['getIdToken', 'getIdTokenResult', 'accessToken'].map((property) => ({
+          property,
+          message: 'It opens everything the student saved. See src/services/assistant/passes.ts.',
+        })),
+      ],
     },
   },
   {

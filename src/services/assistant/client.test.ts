@@ -24,7 +24,7 @@ describe('createAssistantClient', () => {
     const fetch = answer({ status: 'completed', output: { reply: 'Hello' } })
     const client = createAssistantClient({
       url: 'https://gate.test',
-      token: async () => 'tok',
+      pass: async () => 'tok',
       fetch,
     })
     const images = [{ mimeType: 'image/jpeg', data: 'AAAA' }]
@@ -101,7 +101,7 @@ describe('createAssistantClient', () => {
     const ask = (body: string, onText?: (text: string) => void) =>
       createAssistantClient({
         url: 'https://gate.test',
-        token: async () => 'tok',
+        pass: async () => 'tok',
         fetch: async () => new Response(stream(body)),
       }).ask(question, onText)
 
@@ -128,16 +128,48 @@ describe('createAssistantClient', () => {
   it('gets the agent ready, and never fails at that', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.reject(new TypeError('x')))
     await createAssistantClient({ url: '/agents/x', fetch }).wake()
-    const gate = { url: 'https://gate.test', token: async () => 'tok', fetch }
+    const gate = { url: 'https://gate.test', pass: async () => 'tok', fetch }
     await createAssistantClient(gate).wake()
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/agents', 'https://gate.test/wake'])
-    await createAssistantClient({ ...gate, token: async () => null }).wake()
+    await createAssistantClient({ ...gate, pass: async () => null }).wake()
     expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows a new pass once when the gate no longer takes the one it has', async () => {
+    const pass = vi.fn(async (again?: boolean) => (again ? 'new' : 'old'))
+    const fetch = vi.fn<typeof globalThis.fetch>(async (_, init) =>
+      (init?.headers as Record<string, string>).Authorization === 'Bearer new'
+        ? new Response(event('result', { status: 'completed', output: 'x' }))
+        : new Response('{"error":"signIn"}', { status: 401 }),
+    )
+    const client = createAssistantClient({ url: 'https://gate.test', pass, fetch })
+    await expect(client.ask(question)).resolves.toBe('x')
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect((fetch.mock.calls[1]![1]?.body as FormData).get('prompt')).toBe('Hi')
+  })
+
+  it('gives up when the gate takes no pass at all', async () => {
+    const fetch = vi.fn(async () => new Response('{"error":"signIn"}', { status: 401 }))
+    const client = createAssistantClient({ url: 'https://g.test', pass: async () => 'p', fetch })
+    await expect(client.ask(question)).rejects.toMatchObject({ problem: 'failed' })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['refuses it', new Error('PERMISSION_DENIED'), 'failed'],
+    ['doesn’t answer', new DOMException('x', 'TimeoutError'), 'offline'],
+  ])('sends nothing when the database %s', async (_, error, problem) => {
+    const fetch = vi.fn()
+    const pass = () => Promise.reject(error)
+    const client = createAssistantClient({ url: 'https://g.test', pass, fetch })
+    await expect(client.ask(question)).rejects.toMatchObject({ problem })
+    await client.wake()
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('asks nothing when no one is signed in', async () => {
     const fetch = answer({})
-    const client = createAssistantClient({ url: 'https://a.test', token: async () => null, fetch })
+    const client = createAssistantClient({ url: 'https://a.test', pass: async () => null, fetch })
     await expect(client.ask(question)).rejects.toMatchObject({ problem: 'signIn' })
     expect(fetch).not.toHaveBeenCalled()
   })

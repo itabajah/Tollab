@@ -3,7 +3,8 @@
  *
  * The assistant's agent runs on Kotama and costs money per message, so the site
  * doesn't talk to it directly. This worker stands in between and
- *   1. answers only students who are signed in to Tollab with Google,
+ *   1. answers only students who are signed in to Tollab with Google. It gets a pass
+ *      that proves this and opens nothing, never the sign-in itself,
  *   2. counts messages, per student and for the whole site, and stops at a daily
  *      limit. The counting is done here, so changing the site's code in a browser
  *      doesn't get around it,
@@ -24,10 +25,12 @@ const ALLOWED_ORIGINS = [
   'http://localhost:5173',
 ]
 
-const KEYS_URL =
-  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
+/** What the site makes: the student's id and 32 random bytes. */
+const PASS = /^([A-Za-z0-9_-]{1,128})\.([A-Za-z0-9_-]{43})$/
+/** As long as the database shows it. */
+const PASS_MS = 15 * 60 * 1000
 /** Clocks differ a little. */
-const CLOCK_SLACK_S = 60
+const CLOCK_SLACK_MS = 60 * 1000
 
 /** What the app sends stays well below these. They bound the cost of one message. */
 const PROMPT_MAX = 4_000
@@ -68,60 +71,30 @@ class Refusal extends Error {
   }
 }
 
-/** Google's public keys, kept for as long as Google says they are good. */
-let publicKeys = { until: 0, byId: new Map() }
-
-async function publicKey(id, now) {
-  if (now >= publicKeys.until) {
-    const response = await fetch(KEYS_URL)
-    if (!response.ok) throw new Refusal(503, { error: 'keys' })
-    const maxAge = /max-age=(\d+)/.exec(response.headers.get('Cache-Control') ?? '')?.[1] ?? 0
-    const { keys } = await response.json()
-    const byId = new Map(keys.map((key) => [key.kid, key]))
-    publicKeys = { until: now + Number(maxAge) * 1000, byId }
-  }
-  const jwk = publicKeys.byId.get(id)
-  if (!jwk) return null
-  const algorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
-  return crypto.subtle.importKey('jwk', jwk, algorithm, false, ['verify'])
-}
-
-const readPart = (part) => JSON.parse(Buffer.from(part, 'base64url').toString('utf8'))
-
 /**
- * The id of the student a Firebase sign-in token belongs to, or null when the
- * token isn't good. The checks are the ones Firebase lists:
- * https://firebase.google.com/docs/auth/admin/verify-id-tokens
+ * The id of the student a pass belongs to, or null when the pass isn't good.
+ *
+ * A pass is that id and a random secret, made by the student's browser. The site
+ * leaves the secret's hash in the student's own place in Tollab's database, where
+ * nobody else can write (`assistantPasses` in database.rules.json). Here it only is
+ * looked up. So this worker never gets the student's sign-in, which would open
+ * everything they saved, and the secret itself is in no address and in no log.
  */
-export async function studentOf(token, projectId, now = Date.now()) {
-  const parts = token.split('.')
-  if (parts.length !== 3 || !projectId) return null
-  let header, claims
-  try {
-    header = readPart(parts[0])
-    claims = readPart(parts[1])
-  } catch {
-    return null
-  }
-  const seconds = now / 1000
-  const good =
-    header?.alg === 'RS256' &&
-    claims?.aud === projectId &&
-    claims.iss === `https://securetoken.google.com/${projectId}` &&
-    claims.exp > seconds - CLOCK_SLACK_S &&
-    claims.iat < seconds + CLOCK_SLACK_S &&
-    claims.auth_time < seconds + CLOCK_SLACK_S &&
-    typeof claims.sub === 'string' &&
-    claims.sub !== '' &&
-    // An account without Google costs nothing to make, so each would bring a new limit.
-    claims.firebase?.sign_in_provider === 'google.com'
-  if (!good) return null
-  const key = await publicKey(header.kid, now)
-  if (!key) return null
-  const signature = Buffer.from(parts[2], 'base64url')
-  const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`)
-  const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, signature, signed)
-  return valid ? claims.sub : null
+export async function studentOf(pass, databaseUrl) {
+  const [, student, secret] = PASS.exec(pass) ?? []
+  if (!student || !databaseUrl) return null
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))
+  const mark = Buffer.from(hash).toString('base64url')
+  const response = await fetch(`${databaseUrl}/tollab/assistantPasses/${student}/${mark}.json`, {
+    redirect: 'manual',
+    cache: 'no-store',
+  }).catch(() => null)
+  // The database shows a mark only while it is new, and doesn't say what else is wrong.
+  if (response?.status === 401) return null
+  if (!response?.ok) throw new Refusal(503, { error: 'database' })
+  const kept = await response.json().catch(() => null)
+  const age = Date.now() - kept?.at
+  return age > -CLOCK_SLACK_MS && age < PASS_MS + CLOCK_SLACK_MS ? student : null
 }
 
 /**
@@ -320,8 +293,8 @@ async function answerTo(request, env) {
   const { pathname } = new URL(request.url)
   const route = `${request.method} ${pathname}`
   if (route !== 'POST /ask' && route !== 'POST /wake') throw new Refusal(404, { error: 'address' })
-  const token = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
-  const student = token ? await studentOf(token, env.FIREBASE_PROJECT_ID) : null
+  const pass = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
+  const student = pass ? await studentOf(pass, env.FIREBASE_DATABASE_URL) : null
   if (!student) throw new Refusal(401, { error: 'signIn' })
   return pathname === '/ask' ? ask(request, env, student) : wake(env, student)
 }

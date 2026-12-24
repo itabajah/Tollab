@@ -121,6 +121,7 @@ export interface AssistantControllerOptions {
   client: AssistantClient
   readFile: (file: File) => Promise<ReadFile>
   needsSignIn?: boolean
+  onTurnOff?: () => void
   now?: () => Date
 }
 
@@ -453,6 +454,7 @@ export function createAssistantController(
       })
       store.setState({ on: false, ...empty })
       seen = saved().mark
+      options.onTurnOff?.()
     },
     clear() {
       catchUp()

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { SYSTEM_PROMPT } from './prompt.js'
 import worker, { MessageCount } from './worker.js'
 
-const PROJECT = 'tollab-test'
+const DATABASE = 'https://database.test'
 const ORIGIN = 'https://tollab.co.il'
 const AGENT = 'https://agent.test/api/v1/prod/agents/study_assistant'
 /** Word for word what Kotama answered on 24 December 2026, but for the agent's id. */
@@ -13,39 +13,29 @@ const EXPIRED = JSON.stringify({
     "Failed to build 1 agent(s): study_assistant: Vault unavailable while resolving model API key 'KOTAMA_MODELS_API_KEY' for agent 'x': Vault JWT has expired.",
 })
 
-const algorithm = {
-  name: 'RSASSA-PKCS1-v1_5',
-  hash: 'SHA-256',
-  modulusLength: 2048,
-  publicExponent: new Uint8Array([1, 0, 1]),
-}
-const keys = await crypto.subtle.generateKey(algorithm, true, ['sign', 'verify'])
-const strangers = await crypto.subtle.generateKey(algorithm, true, ['sign', 'verify'])
-const publicJwk = { ...(await crypto.subtle.exportKey('jwk', keys.publicKey)), kid: 'k1' }
-
-const base64url = (value) => Buffer.from(value).toString('base64url')
-
-async function tokenOf(claims = {}, { header = {}, privateKey = keys.privateKey } = {}) {
-  const now = Math.floor(Date.now() / 1000)
-  const body = {
-    iss: `https://securetoken.google.com/${PROJECT}`,
-    aud: PROJECT,
-    sub: 'student-1',
-    iat: now - 10,
-    auth_time: now - 10,
-    exp: now + 3600,
-    firebase: { sign_in_provider: 'google.com' },
-    ...claims,
-  }
-  const signed = [{ alg: 'RS256', kid: 'k1', ...header }, body]
-    .map((part) => base64url(JSON.stringify(part)))
-    .join('.')
-  const signature = await crypto.subtle.sign(
-    algorithm.name,
-    privateKey,
-    new TextEncoder().encode(signed),
+const sha256 = async (text) =>
+  Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).toString(
+    'base64url',
   )
-  return `${signed}.${base64url(new Uint8Array(signature))}`
+const secretOf = (letter) => letter.repeat(43)
+
+/** Tollab's database, as far as its rules let someone without a sign-in read it. */
+function database() {
+  const marks = new Map()
+  return {
+    marks,
+    /** What the site does for a student who is signed in. */
+    async open(student = 'student-1', secret = secretOf('s'), at = Date.now()) {
+      marks.set(`${student}/${await sha256(secret)}`, at)
+      return `${student}.${secret}`
+    },
+    answer: vi.fn(async (url) => {
+      const at = marks.get(/\/tollab\/assistantPasses\/(.+)\.json$/.exec(url)?.[1])
+      return at > Date.now() - 900_000
+        ? Response.json({ at })
+        : Response.json({ error: 'Permission denied' }, { status: 401 })
+    }),
+  }
 }
 
 /** The counters as Cloudflare keeps them: one per name, each handling one request at a time. */
@@ -73,13 +63,12 @@ function counts() {
   }
 }
 
-function setup({ perStudent = '3', perSite = '5', project = PROJECT, settings = {} } = {}) {
+function setup({ perStudent = '3', perSite = '5', settings = {} } = {}) {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T10:00:00Z') })
   const agent = vi.fn(async () => new Response('event: result\ndata: {}\n\n'))
+  const db = database()
   vi.stubGlobal('fetch', async (url, init) =>
-    String(url).startsWith('https://www.googleapis.com/')
-      ? Response.json({ keys: [publicJwk] }, { headers: { 'Cache-Control': 'max-age=100' } })
-      : agent(url, init),
+    String(url).startsWith(`${DATABASE}/`) ? db.answer(url, init) : agent(url, init),
   )
   onTestFinished(() => {
     vi.useRealTimers()
@@ -88,7 +77,7 @@ function setup({ perStudent = '3', perSite = '5', project = PROJECT, settings = 
   const env = {
     AGENT_URL: AGENT,
     KOTAMA_KEY: 'secret-key',
-    FIREBASE_PROJECT_ID: project,
+    FIREBASE_DATABASE_URL: DATABASE,
     MESSAGES_PER_STUDENT: perStudent,
     MESSAGES_PER_SITE: perSite,
     COUNTS: counts(),
@@ -96,7 +85,7 @@ function setup({ perStudent = '3', perSite = '5', project = PROJECT, settings = 
   }
   const send = async (
     path,
-    { token, body, headers = {}, method = 'POST', origin = ORIGIN } = {},
+    { pass, body, headers = {}, method = 'POST', origin = ORIGIN } = {},
   ) => {
     // As the browser sends it: the form as bytes, with their number.
     const form = body && new Response(body)
@@ -107,7 +96,7 @@ function setup({ perStudent = '3', perSite = '5', project = PROJECT, settings = 
         body: bytes,
         headers: {
           Origin: origin,
-          ...(token === null ? {} : { Authorization: `Bearer ${token ?? (await tokenOf())}` }),
+          ...(pass === null ? {} : { Authorization: `Bearer ${pass ?? (await db.open())}` }),
           ...(form
             ? {
                 'Content-Type': form.headers.get('Content-Type'),
@@ -121,7 +110,7 @@ function setup({ perStudent = '3', perSite = '5', project = PROJECT, settings = 
     )
   }
   const ask = (options = {}) => send('/ask', { body: question(), ...options })
-  return { env, agent, send, ask }
+  return { env, agent, db, send, ask }
 }
 
 function question({ prompt = 'Hi', context = 'SEMESTER', files = [] } = {}) {
@@ -158,37 +147,84 @@ describe('the assistant gate', () => {
     })
   })
 
-  const past = Math.floor(new Date('2026-12-24T08:00:00Z') / 1000)
+  it('looks the pass up by its hash, and passes neither it nor the student on', async () => {
+    const logs = ['log', 'info', 'warn', 'error'].map((name) => vi.spyOn(console, name))
+    const { ask, agent, db } = setup()
+    const secret = secretOf('p')
+    expect((await ask({ pass: await db.open('student-1', secret) })).status).toBe(200)
+    const [url, init] = db.answer.mock.calls[0]
+    expect(url).toBe(`${DATABASE}/tollab/assistantPasses/student-1/${await sha256(secret)}.json`)
+    expect(init).toEqual({ redirect: 'manual', cache: 'no-store' })
+    expect(JSON.stringify([url, init, agent.mock.calls])).not.toContain(secret)
+    expect(JSON.stringify(agent.mock.calls)).not.toContain('student-1')
+    for (const log of logs) expect(log).not.toHaveBeenCalled()
+  })
+
+  const s = secretOf('s')
   it.each([
-    ['no token', async () => null],
-    ['something else', async () => 'x.y.z'],
-    ['another project', () => tokenOf({ aud: 'other' })],
-    ['another issuer', () => tokenOf({ iss: 'https://securetoken.google.com/other' })],
-    ['an expired one', () => tokenOf({ exp: past })],
-    ['no student', () => tokenOf({ sub: '' })],
-    ['a sign-in without Google', () => tokenOf({ firebase: { sign_in_provider: 'anonymous' } })],
-    ['a signature by someone else', () => tokenOf({}, { privateKey: strangers.privateKey })],
-    ['an unknown key', () => tokenOf({}, { header: { kid: 'k2' } })],
-    ['no signature', () => tokenOf({}, { header: { alg: 'none' } })],
-  ])('refuses %s', async (_, token) => {
-    const { ask, agent } = setup()
-    const response = await ask({ token: await token() })
+    ['no pass', async () => null],
+    ['something else', async () => 'x'],
+    ['a sign-in token', async () => 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJzdHVkZW50LTEifQ.c2ln'],
+    ['a secret nobody left a mark for', async () => `student-1.${secretOf('x')}`],
+    ['someone else’s name', (db) => db.open().then(() => `student-2.${s}`)],
+    [
+      'the mark in place of the secret',
+      (db) => db.open().then(async () => `student-1.${await sha256(s)}`),
+    ],
+    ['a way out of its place', async () => `../users/student-1.${s}`],
+    ['an encoded way out', async () => `%2e%2e%2fusers.${s}`],
+    ['a question in the address', async () => `student-1?x=.${s}`],
+    ['a second line', async () => `student-1.${s}%0a`],
+    ['an old one', (db) => db.open('student-1', s, Date.now() - 900_001)],
+  ])('refuses %s', async (_, make) => {
+    const { ask, send, agent, db } = setup()
+    const pass = await make(db)
+    const response = await ask({ pass })
     expect(response.status).toBe(401)
     expect(await response.json()).toEqual({ error: 'signIn' })
+    expect((await send('/wake', { pass })).status).toBe(401)
+    expect(agent).not.toHaveBeenCalled()
+    for (const [url] of db.answer.mock.calls)
+      expect(url).toMatch(
+        /^https:\/\/database\.test\/tollab\/assistantPasses\/[\w-]+\/[\w-]{43}\.json$/,
+      )
+  })
+
+  it('takes a pass no more once its mark is gone', async () => {
+    const { ask, db } = setup()
+    const pass = await db.open()
+    expect((await ask({ pass })).status).toBe(200)
+    db.marks.clear()
+    expect((await ask({ pass })).status).toBe(401)
+  })
+
+  it.each([
+    ['a mark without a time', { x: 1 }],
+    ['nothing', null],
+    ['a time long ago', { at: 1 }],
+    ['a time to come', { at: Date.parse('2026-12-24T11:00:00Z') }],
+    ['a time that is a text', { at: 'now' }],
+  ])('doesn’t trust a database that answers with %s', async (_, body) => {
+    const { ask, db, agent } = setup()
+    db.answer.mockResolvedValueOnce(Response.json(body))
+    expect((await ask()).status).toBe(401)
     expect(agent).not.toHaveBeenCalled()
   })
 
-  it('refuses a token whose student was changed', async () => {
-    const { ask } = setup()
-    const [header, , signature] = (await tokenOf()).split('.')
-    const [, claims] = (await tokenOf({ sub: 'student-2' })).split('.')
-    expect((await ask({ token: `${header}.${claims}.${signature}` })).status).toBe(401)
+  it.each([
+    ['is down', async () => new Response('x', { status: 500 })],
+    ['can’t be reached', async () => Promise.reject(new TypeError('x'))],
+    ['sends it elsewhere', async () => Response.redirect('https://evil.test/')],
+  ])('answers nobody while the database %s', async (_, fail) => {
+    const { ask, db, agent } = setup()
+    db.answer.mockImplementationOnce(fail)
+    expect((await ask()).status).toBe(503)
+    expect(agent).not.toHaveBeenCalled()
   })
 
-  it('refuses everyone until the Firebase project is set', async () => {
-    const { ask } = setup({ project: '' })
-    const token = await tokenOf({ aud: '', iss: 'https://securetoken.google.com/' })
-    expect((await ask({ token })).status).toBe(401)
+  it.each(['', undefined])('refuses everyone while the database is %j', async (url) => {
+    const { ask } = setup({ settings: { FIREBASE_DATABASE_URL: url } })
+    expect((await ask()).status).toBe(401)
   })
 
   it('stops a student at the daily limit, and starts over at midnight in Israel', async () => {
@@ -206,22 +242,22 @@ describe('the assistant gate', () => {
   })
 
   it('holds the limit when many messages come at the same moment', async () => {
-    const { ask, agent } = setup({ perSite: '100' })
-    const token = await tokenOf()
-    const answers = await Promise.all(Array.from({ length: 20 }, () => ask({ token })))
+    const { ask, agent, db } = setup({ perSite: '100' })
+    const pass = await db.open()
+    const answers = await Promise.all(Array.from({ length: 20 }, () => ask({ pass })))
     expect(answers.filter(({ status }) => status === 200)).toHaveLength(3)
     expect(agent).toHaveBeenCalledTimes(3)
   })
 
   it('stops the whole site at its limit, without taking the student’s message', async () => {
-    const { ask, env } = setup({ perSite: '2' })
-    await ask({ token: await tokenOf({ sub: 'a' }) })
-    await ask({ token: await tokenOf({ sub: 'b' }) })
-    const refused = await ask({ token: await tokenOf({ sub: 'c' }) })
+    const { ask, env, db } = setup({ perSite: '2' })
+    await ask({ pass: await db.open('a') })
+    await ask({ pass: await db.open('b') })
+    const refused = await ask({ pass: await db.open('c') })
     expect(refused.status).toBe(429)
     expect(await refused.json()).toEqual({ limit: 'site' })
     env.MESSAGES_PER_SITE = '10'
-    const answer = await ask({ token: await tokenOf({ sub: 'c' }) })
+    const answer = await ask({ pass: await db.open('c') })
     expect(answer.headers.get('X-Messages-Left')).toBe('2')
   })
 
@@ -258,18 +294,18 @@ describe('the assistant gate', () => {
   })
 
   it('leaves a stuck agent alone, for everyone, and says for how long', async () => {
-    const { ask, send, agent } = setup()
+    const { ask, send, agent, db } = setup()
     agent.mockResolvedValueOnce(new Response(EXPIRED, { status: 400 }))
     const stuck = await ask()
     expect(stuck.status).toBe(503)
     expect(await stuck.json()).toEqual({ error: 'resting', seconds: 21 * 60 })
     vi.setSystemTime(new Date('2026-12-24T10:20:00Z'))
-    const other = await tokenOf({ sub: 'b' })
-    expect(await (await ask({ token: other })).json()).toEqual({ error: 'resting', seconds: 60 })
+    const other = await db.open('b')
+    expect(await (await ask({ pass: other })).json()).toEqual({ error: 'resting', seconds: 60 })
     expect((await send('/wake')).status).toBe(503)
     expect(agent).toHaveBeenCalledTimes(1)
     vi.setSystemTime(new Date('2026-12-24T10:21:01Z'))
-    expect((await ask({ token: other })).headers.get('X-Messages-Left')).toBe('2')
+    expect((await ask({ pass: other })).headers.get('X-Messages-Left')).toBe('2')
   })
 
   it.each([
@@ -286,11 +322,11 @@ describe('the assistant gate', () => {
   })
 
   it('wakes the agent once in five minutes, however many ask', async () => {
-    const { send, agent } = setup()
-    const token = await tokenOf()
-    const other = await tokenOf({ sub: 'b' })
+    const { send, agent, db } = setup()
+    const pass = await db.open()
+    const other = await db.open('b')
     const wakes = Array.from({ length: 20 }, (_, i) =>
-      send('/wake', { token: i % 2 ? token : other }),
+      send('/wake', { pass: i % 2 ? pass : other }),
     )
     for (const { status } of await Promise.all(wakes)) expect(status).toBe(204)
     expect(agent).toHaveBeenCalledTimes(1)
@@ -331,7 +367,7 @@ describe('the assistant gate', () => {
     const { ask, send } = setup()
     expect((await ask({ origin: 'https://evil.test' })).status).toBe(403)
     expect((await send('/run')).status).toBe(404)
-    const preflight = await send('/ask', { method: 'OPTIONS', token: null })
+    const preflight = await send('/ask', { method: 'OPTIONS', pass: null })
     expect(preflight.status).toBe(204)
     expect(preflight.headers.get('Access-Control-Allow-Headers')).toBe('Authorization')
   })

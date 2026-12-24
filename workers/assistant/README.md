@@ -7,12 +7,47 @@ money. This worker stands between the site and the agent:
 - It **counts messages**, per student and for the whole site, and stops at a daily
   limit. The counting happens here, so changing the site's code in a browser
   doesn't get around it.
+- It can't open **what students saved**. It gets a pass that only proves who is asking,
+  never the sign-in itself ([how that works](#how-it-knows-who-is-asking)).
 - It keeps the **agent's key**, which must never reach a browser.
 - It doesn't tell Kotama who is asking.
 
 One is already running, at `https://tollab-assistant.tollab-app.workers.dev`, and
-`.github/workflows/deploy.yml` builds the site with that address. Nothing below is needed
-to use it.
+`.github/workflows/deploy.yml` builds the site with that address. It needs one thing from
+the owner of the Firebase project:
+
+## Before it answers: publish the database rules
+
+1. Open the
+   [rules of the database](https://console.firebase.google.com/project/unimanager-a0f7d/database/unimanager-a0f7d-default-rtdb/rules)
+   in the Firebase console, replace the text with that of
+   [`database.rules.json`](../../database.rules.json), and press **Publish**.
+
+That is all. It can be done before or after the merge. Until then the assistant says that
+it can't answer, and everything else works, saving and syncing too. The rules for what
+students saved stay as they are: an account can read and write its own data and nobody
+else's. New is a place for the assistant's passes, and one for problem reports.
+
+## How it knows who is asking
+
+The site used to have only the student's Firebase sign-in to show. That opens everything
+the student saved, for up to an hour, so it must not go to any other server, whoever runs
+it. Instead:
+
+1. The student's browser makes a random secret and keeps it in memory. It writes only the
+   secret's hash to `tollab/assistantPasses/<account>/<hash>` in the database, where the
+   rules let nobody but that account write, and only when it signed in with Google.
+2. It shows this worker the account's id and the secret.
+3. The worker hashes the secret and looks whether that hash is there. The database shows
+   an entry only to someone who already knows the hash, for 15 minutes, and never a list.
+
+So the worker learns the account's id, but no name or email, and can't read or change
+anything. What the database holds, and the address the worker asks for, are no use to
+anyone who sees them. Turning the assistant off deletes the entry, and the pass stops
+working at once.
+
+What passes through the worker can't be hidden from whoever runs it: the messages, the
+files and the semester without grades, notes and links. The privacy screen says so.
 
 ## The Kotama project behind it
 
@@ -40,16 +75,16 @@ bring it back. Everything else in Tollab works the same without it.
 
 - A free Cloudflare account. The free plan is enough: it allows 100,000 requests a
   day and includes the Durable Objects that do the counting.
-- The Firebase project the site already uses for signing in. Nothing changes there.
+- The Firebase project the site already uses, with the rules from above.
 - A Kotama project with the agent published, and a key that may call it.
 
 ## Set up your own
 
 From this folder:
 
-1. In [`wrangler.toml`](./wrangler.toml), check that `FIREBASE_PROJECT_ID` is the
-   site's `VITE_FIREBASE_PROJECT_ID`, and set `AGENT_URL` to the agent's address.
-   While `FIREBASE_PROJECT_ID` is empty the worker refuses everyone.
+1. In [`wrangler.toml`](./wrangler.toml), check that `FIREBASE_DATABASE_URL` is the
+   site's `VITE_FIREBASE_DATABASE_URL`, without a `/` at the end, and set `AGENT_URL` to
+   the agent's address. While `FIREBASE_DATABASE_URL` is empty the worker refuses everyone.
 2. Deploy it and give it the agent's key:
 
    ```bash

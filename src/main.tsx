@@ -22,6 +22,7 @@ import { createSession, UnreadableDataError } from '@/store/session'
 import { createProblemReporter } from '@/store/problemReporter'
 import { createAssistantController, type AssistantController } from '@/store/assistantController'
 import { createAssistantClient } from '@/services/assistant/client'
+import { createPasses } from '@/services/assistant/passes'
 import { readFile } from '@/services/assistant/readFile'
 import { createSyncController, type SyncController } from '@/store/syncController'
 import { ensureClientId } from '@/services/storage/localStore'
@@ -84,19 +85,24 @@ if (firebaseConfig) {
 let assistant: AssistantController | null = null
 if (import.meta.env.VITE_ASSISTANT_URL) {
   const url: string = import.meta.env.VITE_ASSISTANT_URL
-  const auth = cloud?.auth
   const ownServer = url.startsWith('/')
-  if (ownServer || auth) {
+  const { auth, passes: marks } = cloud ?? {}
+  if (ownServer || (auth && marks)) {
+    const passes =
+      ownServer || !auth || !marks
+        ? null
+        : createPasses(marks, () => auth.currentUser()?.uid ?? null)
     assistant = createAssistantController({
       session,
       storage,
       client: createAssistantClient({
         url,
-        ...(ownServer ? {} : { token: async () => (await auth?.idToken?.()) ?? null }),
+        ...(passes ? { pass: passes.get } : {}),
         onLeft: (left) => assistant?.store.setState({ left }),
       }),
       readFile,
       needsSignIn: !ownServer,
+      onTurnOff: () => void passes?.revoke().catch(() => {}),
     })
   }
 }

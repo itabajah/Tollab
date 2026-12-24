@@ -40,13 +40,13 @@ export interface AssistantClient {
 
 export interface AssistantClientOptions {
   /**
-   * The address of Tollab's gate (`workers/assistant/`). Without a `token`, that of
+   * The address of Tollab's gate (`workers/assistant/`). Without a `pass`, that of
    * the agent on the site's own server, which has a key: it ends in `/agents/` and
    * the agent's name.
    */
   url: string
-  /** The signed-in student's token, for the gate. */
-  token?: () => Promise<string | null>
+  /** Shows the gate who is asking (`passes.ts`). Null when no one is signed in. */
+  pass?: (again?: boolean) => Promise<string | null>
   /** Told how many messages the student has left today, when the gate says so. */
   onLeft?: (left: number) => void
   fetch?: typeof globalThis.fetch
@@ -166,18 +166,22 @@ const kotamaQuestion = ({ prompt, context, images = [] }: AssistantQuestion): st
  * Kotama remembers.
  */
 export function createAssistantClient(options: AssistantClientOptions): AssistantClient {
-  const { url, token, onLeft } = options
+  const { url, pass, onLeft } = options
   const send = options.fetch ?? ((...args) => globalThis.fetch(...args))
-  const signIn = async (): Promise<Record<string, string>> => {
-    const proof = await token?.().catch(() => null)
-    if (!proof) throw new AssistantError('signIn')
-    return { Authorization: `Bearer ${proof}` }
+  const showPass = async (again: boolean): Promise<Record<string, string>> => {
+    const shown = await pass?.(again).catch((error: unknown) => {
+      const late = error instanceof DOMException && error.name === 'TimeoutError'
+      throw new AssistantError(late ? 'offline' : 'failed')
+    })
+    if (!shown) throw new AssistantError('signIn')
+    return { Authorization: `Bearer ${shown}` }
   }
   return {
     async wake() {
       try {
         const signal = AbortSignal.timeout(TIMEOUT_MS)
-        if (token) await send(`${url}/wake`, { method: 'POST', headers: await signIn(), signal })
+        if (pass)
+          await send(`${url}/wake`, { method: 'POST', headers: await showPass(false), signal })
         // The list of agents: the smallest thing that needs the agent's server running.
         else await send(url.replace(/\/[^/]*$/, ''), { signal })
       } catch {
@@ -185,18 +189,23 @@ export function createAssistantClient(options: AssistantClientOptions): Assistan
       }
     },
     async ask(question, onText) {
-      const request: RequestInit = token
-        ? { headers: await signIn(), body: formOf(question) }
-        : { headers: { 'Content-Type': 'application/json' }, body: kotamaQuestion(question) }
-      let response: Response
-      try {
-        response = await send(token ? `${url}/ask` : `${url}/run/stream`, {
+      const post = async (again = false): Promise<Response> => {
+        const request: RequestInit = pass
+          ? { headers: await showPass(again), body: formOf(question) }
+          : { headers: { 'Content-Type': 'application/json' }, body: kotamaQuestion(question) }
+        return send(pass ? `${url}/ask` : `${url}/run/stream`, {
           method: 'POST',
           signal: AbortSignal.timeout(TIMEOUT_MS),
           ...request,
+        }).catch((error: unknown) => {
+          throw connectionError(error)
         })
-      } catch (error) {
-        throw connectionError(error)
+      }
+      let response = await post()
+      // Another device or tab of the student puts its own pass in place of this one's.
+      if (pass && response.status === 401) {
+        response = await post(true)
+        if (response.status === 401) throw new AssistantError('failed')
       }
       if (!response.ok) throw await problemOf(response)
       if (!response.body) throw new AssistantError('failed')

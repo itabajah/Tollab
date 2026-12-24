@@ -21,8 +21,8 @@ export interface AuthService {
   prepare?(): void
   signIn(): Promise<void>
   signOut(): Promise<void>
-  /** Proves who is signed in to another service. Null when no one is. */
-  idToken?(): Promise<string | null>
+  /** The id of who is signed in, once that is known. Never hand out the sign-in itself. */
+  signedInId?(): Promise<string | null>
 }
 
 function toAuthUser(user: { uid: string; email: string | null } | null): AuthUser | null {
@@ -42,10 +42,10 @@ export function createFirebaseAuth(app: FirebaseApp): AuthService {
     signOut: async () => {
       await signOut(auth)
     },
-    idToken: async () => {
+    signedInId: async () => {
       // Right after opening, Firebase still has to look up who was signed in.
       await auth.authStateReady()
-      return (await auth.currentUser?.getIdToken()) ?? null
+      return auth.currentUser?.uid ?? null
     },
   }
 }

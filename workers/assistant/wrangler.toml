@@ -8,9 +8,9 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 # The agent on Kotama. Its address ends in /agents/ and its name.
 AGENT_URL = "https://tollab-assistant-trial.kotama.run/api/v1/prod/agents/study_assistant"
-# The Firebase project students sign in to, the one of tollab.co.il. Without it
-# everyone is refused.
-FIREBASE_PROJECT_ID = "unimanager-a0f7d"
+# The database of tollab.co.il, where the students' passes are looked up. Without it
+# everyone is refused. The address is no secret: it is in the site.
+FIREBASE_DATABASE_URL = "https://unimanager-a0f7d-default-rtdb.europe-west1.firebasedatabase.app"
 # How many messages a day. Every question counts, and so does the daily check.
 MESSAGES_PER_STUDENT = "40"
 MESSAGES_PER_SITE = "600"
