@@ -8,6 +8,7 @@ import {
   type AssistantAnswer,
   type AssistantChange,
   type ChangeEffect,
+  type ChangeOutcome,
 } from '@/domain/assistant'
 import { dateDoubt, type DateDoubt } from '@/domain/dateDoubt'
 import { newId } from '@/domain/ids'
@@ -217,12 +218,12 @@ export function createAssistantController(
     return data.semesters.find(({ id }) => id === currentSemesterId)
   }
 
-  /** Makes a change in the open semester. Null when it can't be made. */
-  const make = (cardId: string, change: AssistantChange): ChangeEffect | null => {
+  /** Makes a change in the open semester, if it can be made. */
+  const make = (cardId: string, change: AssistantChange): ChangeOutcome => {
     const semester = semesterNow()
-    if (!semester) return null
+    if (!semester) return { ok: false, problem: 'notFound' }
     const outcome = applyChange(semester, change, now())
-    if (!outcome.ok) return null
+    if (!outcome.ok) return outcome
     undos.set(
       cardId,
       session.undoable(() => {
@@ -234,7 +235,7 @@ export function createAssistantController(
         touch()
       }),
     )
-    return outcome.effect
+    return outcome
   }
 
   /**
@@ -298,19 +299,15 @@ export function createAssistantController(
       const doubt = dateDoubt(planned ?? semesterNow()!, change, now())
       const look = doubt ? { doubt } : {}
       const waits = kind !== 'chat' || change.type === 'delete_homework'
-      if (!waits) {
-        const effect = make(id, change)
-        if (effect) return [{ id, change, effect, state: 'done', ...look }]
-      } else {
-        const outcome = applyChange(planned ?? semesterNow()!, change, now())
-        if (outcome.ok) {
-          if (kind !== 'chat') planned = outcome.semester
-          return [{ id, change, effect: outcome.effect, state: 'waiting', ...look }]
-        }
-        if (outcome.problem === 'nothingToChange') return []
+      const outcome = waits
+        ? applyChange(planned ?? semesterNow()!, change, now())
+        : make(id, change)
+      if (!outcome.ok) {
+        if (outcome.problem !== 'nothingToChange') partial = true
+        return []
       }
-      partial = true
-      return []
+      if (kind !== 'chat') planned = outcome.semester
+      return [{ id, change, effect: outcome.effect, state: waits ? 'waiting' : 'done', ...look }]
     })
 
     if (!answer.reply && cards.length === 0) {
@@ -394,8 +391,12 @@ export function createAssistantController(
         if (card.state !== 'waiting') continue
         if (cardId === undefined ? needsLook(card) : card.id !== cardId) continue
         // What was accepted before it may have changed what it does.
-        const effect = make(card.id, card.change)
-        setCard(messageId, card.id, effect ? { state: 'done', effect } : { state: 'impossible' })
+        const outcome = make(card.id, card.change)
+        setCard(
+          messageId,
+          card.id,
+          outcome.ok ? { state: 'done', effect: outcome.effect } : { state: 'impossible' },
+        )
       }
     },
     skip: (messageId, cardId) => setCard(messageId, cardId, { state: 'skipped' }),

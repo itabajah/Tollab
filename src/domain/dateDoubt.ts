@@ -47,7 +47,7 @@ export function dateDoubt(
   const day = date ? parseYmd(date) : null
   if (!date || !day) return null
 
-  if (change.day && change.day !== DAY_NAMES[day.getDay()]) return 'weekday'
+  if (change.written_day && change.written_day !== DAY_NAMES[day.getDay()]) return 'weekday'
   const today = formatYmd(now)
   if (date < today) return 'past'
 

@@ -18,7 +18,7 @@ const homework = (due_date: string, day?: string) => ({
   course: 'algo',
   title: 'HW 1',
   due_date,
-  day,
+  written_day: day,
 })
 const exam = (kind: string, date: string, course = 'algo') => ({
   type: 'exam_date',

@@ -276,7 +276,7 @@ describe('answers and their changes', () => {
   it('leaves odd dates and deleting out of "accept all"', async () => {
     const { assistant, ask, homework, lastMessage } = setup()
     const file = new File([''], 'syllabus.pdf')
-    const odd = { ...add, title: 'HW 3', due_date: '2026-12-28', day: 'Tuesday' }
+    const odd = { ...add, title: 'HW 3', due_date: '2026-12-28', written_day: 'Tuesday' }
     ask.mockResolvedValue({ reply: 'Found', changes: [add, odd, remove] })
     await assistant.send('Add these and delete HW 1', file)
     assistant.accept(lastMessage().id)

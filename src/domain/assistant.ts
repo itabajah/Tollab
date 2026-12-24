@@ -56,7 +56,7 @@ export const assistantChangeSchema = z.discriminatedUnion('type', [
     title: titleSchema,
     due_date: dateOrNone.default(''),
     due_time: timeOrNone.default(''),
-    day: writtenDay,
+    written_day: writtenDay,
   }),
   z.object({
     type: z.literal('edit_homework'),
@@ -64,7 +64,7 @@ export const assistantChangeSchema = z.discriminatedUnion('type', [
     title: titleSchema.optional(),
     due_date: dateOrNone.optional(),
     due_time: timeOrNone.optional(),
-    day: writtenDay,
+    written_day: writtenDay,
   }),
   z.object({
     type: z.literal('finish_homework'),
@@ -84,7 +84,7 @@ export const assistantChangeSchema = z.discriminatedUnion('type', [
     exam: z.string(),
     date: ymdSchema,
     start: timeOrNone.optional(),
-    day: writtenDay,
+    written_day: writtenDay,
   }),
   z.object({
     type: z.literal('homework_rules'),
@@ -337,23 +337,30 @@ export interface StudyShift {
 }
 
 /** What a change did, or would do, for the card that shows it. */
+/** Where the change shows. Missing in chats from before it was kept. */
+interface InCourse {
+  courseId?: string
+  /** The homework or the midterm. */
+  itemId?: string
+}
+
 export type ChangeEffect =
-  | {
+  | ({
       kind: 'homework'
       action: 'added' | 'edited' | 'finished' | 'reopened' | 'deleted'
       course: string
       title: string
       dueDate: string
       dueTime: string
-    }
-  | {
+    } & InCourse)
+  | ({
       kind: 'examDate'
       course: string
       exam: 'A' | 'B' | 'midterm'
       date: string
       start: string
-    }
-  | {
+    } & InCourse)
+  | ({
       kind: 'homeworkRules'
       course: string
       name: string
@@ -361,8 +368,8 @@ export type ChangeEffect =
       required: number | null
       weight: number | null
       rule: '' | 'magen' | 'takef'
-    }
-  | { kind: 'minExam'; course: string; grade: number }
+    } & InCourse)
+  | ({ kind: 'minExam'; course: string; grade: number } & InCourse)
   | { kind: 'dayOff'; date: string; off: boolean; shift: StudyShift }
   | { kind: 'examHours'; exam: string; label: string; hours: number; shift: StudyShift }
   | { kind: 'weekdayHours'; weekday: number; hours: number; shift: StudyShift }
@@ -432,7 +439,7 @@ function withExam(course: Course, target: ExamTarget, date: string, start: strin
     const midterms = old
       ? course.midterms.map((item) => (item === old ? next : item))
       : [...course.midterms, next]
-    return { course: { ...course, midterms }, start: time, same }
+    return { course: { ...course, midterms }, start: time, same, itemId: next.id }
   }
   const { exam } = target
   const { moedA, moedB } = course.exams
@@ -472,9 +479,18 @@ const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().
 
 const homeworkEffect = (
   action: Extract<ChangeEffect, { kind: 'homework' }>['action'],
-  course: string,
-  { title, dueDate, dueTime }: Homework,
-): ChangeEffect => ({ kind: 'homework', action, course, title, dueDate, dueTime })
+  { id: courseId, name: course }: Course,
+  { id: itemId, title, dueDate, dueTime }: Homework,
+): ChangeEffect => ({
+  kind: 'homework',
+  action,
+  course,
+  courseId,
+  itemId,
+  title,
+  dueDate,
+  dueTime,
+})
 
 /**
  * The semester with one change made. Nothing is guessed: an id that isn't in the
@@ -507,7 +523,7 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
       return {
         ok: true,
         semester: withHomework(semester, course.id, (list) => [...list, homework]),
-        effect: homeworkEffect('added', course.name, homework),
+        effect: homeworkEffect('added', course, homework),
       }
     }
     case 'edit_homework':
@@ -535,7 +551,7 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
         ),
         effect: homeworkEffect(
           change.type === 'edit_homework' ? 'edited' : change.done ? 'finished' : 'reopened',
-          course.name,
+          course,
           next,
         ),
       }
@@ -548,7 +564,7 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
         semester: withHomework(semester, found.course.id, (list) =>
           list.filter(({ id }) => id !== change.homework),
         ),
-        effect: homeworkEffect('deleted', found.course.name, found.homework),
+        effect: homeworkEffect('deleted', found.course, found.homework),
       }
     }
     case 'exam_date': {
@@ -557,12 +573,20 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
       const target = examTarget(course, change.exam, change.date)
       if (!target) return failed('notFound')
       const { date } = change
-      const { course: next, start, same } = withExam(course, target, date, change.start)
+      const { course: next, start, same, itemId } = withExam(course, target, date, change.start)
       if (same) return failed('nothingToChange')
       return {
         ok: true,
         semester: withCourse(semester, next),
-        effect: { kind: 'examDate', course: course.name, exam: target.exam, date, start },
+        effect: {
+          kind: 'examDate',
+          course: course.name,
+          courseId: course.id,
+          ...(itemId ? { itemId } : {}),
+          exam: target.exam,
+          date,
+          start,
+        },
       }
     }
     case 'homework_rules': {
@@ -595,7 +619,16 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
       return {
         ok: true,
         semester: withCourse(semester, next),
-        effect: { kind: 'homeworkRules', course: course.name, name, total, required, weight, rule },
+        effect: {
+          kind: 'homeworkRules',
+          course: course.name,
+          courseId: course.id,
+          name,
+          total,
+          required,
+          weight,
+          rule,
+        },
       }
     }
     case 'min_exam': {
@@ -606,7 +639,7 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
       return {
         ok: true,
         semester: withCourse(semester, { ...course, homeworkMinExam: grade }),
-        effect: { kind: 'minExam', course: course.name, grade },
+        effect: { kind: 'minExam', course: course.name, courseId: course.id, grade },
       }
     }
     case 'day_off': {

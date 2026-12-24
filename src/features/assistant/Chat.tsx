@@ -129,7 +129,7 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
           {said}
           <div ref={end} />
         </div>
-        <div className="flex flex-col gap-3 px-4 pt-1 pb-4">
+        <div className="flex flex-col gap-3 border-t border-line px-4 pt-3 pb-4">
           {chips}
           {composer}
         </div>

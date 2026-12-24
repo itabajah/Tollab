@@ -43,6 +43,10 @@ export function AskPanel() {
           onInteractOutside={(event) => {
             if (wide) event.preventDefault()
           }}
+          onClickCapture={(event) => {
+            // On a phone the panel would cover the page that the link leads to.
+            if (!wide && (event.target as Element).closest('a')) setOpen(false)
+          }}
           className={cn(
             'fixed z-50 flex flex-col border border-line bg-surface shadow-lg focus:outline-none data-[state=open]:animate-[settle-in_var(--duration-base)_var(--ease-standard)]',
             wide

@@ -6,6 +6,7 @@ import { useAssistant } from '@/hooks/assistantContext'
 import { cn } from '@/lib/cn'
 import { formatDay, formatDuration } from '@/lib/dates'
 import { t } from '@/lib/i18n'
+import { courseHref, routeHref } from '@/lib/route'
 import type { ChangeCard } from '@/store/assistantController'
 
 type TitleKey = keyof typeof t.assistant.did
@@ -25,6 +26,26 @@ function titleKey(effect: ChangeEffect): TitleKey {
       return 'rules'
     case 'minExam':
       return 'minExam'
+  }
+}
+
+/** Where to see what was changed. */
+function placeHref(effect: ChangeEffect): string | null {
+  switch (effect.kind) {
+    case 'homework':
+    case 'examDate': {
+      const { courseId, itemId } = effect
+      if (!courseId || (effect.kind === 'homework' && effect.action === 'deleted')) return null
+      if (effect.kind === 'examDate' && effect.exam !== 'midterm')
+        return courseHref(courseId, { kind: 'exam', moed: effect.exam })
+      const kind = effect.kind === 'homework' ? 'homework' : 'midterm'
+      return courseHref(courseId, itemId ? { kind, id: itemId } : undefined)
+    }
+    case 'homeworkRules':
+    case 'minExam':
+      return effect.courseId ? courseHref(effect.courseId) : null
+    default:
+      return routeHref({ screen: 'exams' })
   }
 }
 
@@ -155,6 +176,7 @@ export function ChangeCardView({ messageId, card }: { messageId: string; card: C
   const key = titleKey(effect)
   const deletes = card.change.type === 'delete_homework'
   const done = state === 'done'
+  const href = done ? placeHref(effect) : null
   const ended = {
     undone: t.assistant.undone,
     skipped: t.assistant.skipped,
@@ -171,7 +193,15 @@ export function ChangeCardView({ messageId, card }: { messageId: string; card: C
         className={cn('min-w-40 flex-1 break-words', !done && state !== 'waiting' && 'opacity-60')}
       >
         <span className="block text-body font-semibold text-ink">
-          {done ? t.assistant.did[key] : t.assistant.would[key]}
+          {href ? (
+            <a href={href} className="underline decoration-line-strong underline-offset-4">
+              {t.assistant.did[key]}
+            </a>
+          ) : done ? (
+            t.assistant.did[key]
+          ) : (
+            t.assistant.would[key]
+          )}
         </span>
         <span className="block text-sm text-ink-muted">
           <Detail effect={effect} />
