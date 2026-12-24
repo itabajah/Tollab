@@ -37,6 +37,8 @@ export interface StudyPlan {
 }
 
 const STEPS_PER_HOUR = 2
+/** A mistyped year of an exam, such as 2602, must not mean planning for centuries. */
+const MAX_DAYS_AHEAD = 730
 
 interface StudyDay {
   date: string
@@ -48,15 +50,16 @@ function availableDays(input: StudyPlanInput, lastExam: string): StudyDay[] {
   if (!start) return []
   const blocked = new Set([...input.daysOff, ...input.exams.map((e) => e.date)])
   const days: StudyDay[] = []
-  for (let offset = 0; ; offset++) {
+  for (let offset = 0; offset < MAX_DAYS_AHEAD; offset++) {
     const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset)
     const date = formatYmd(day)
-    if (date >= lastExam) return days
+    if (date >= lastExam) break
     const steps = Math.floor(
       ((input.hoursByWeekday[day.getDay()] ?? 0) - (input.usedHours?.[date] ?? 0)) * STEPS_PER_HOUR,
     )
     if (steps > 0 && !blocked.has(date)) days.push({ date, steps })
   }
+  return days
 }
 
 /** Fills the days backwards with at most `limit` steps a day. */
