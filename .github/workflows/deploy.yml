@@ -1,6 +1,10 @@
 # Publishes the built app (dist/ only) to GitHub Pages at tollab.co.il after every
 # merge into main, once all checks of ci.yml pass. If anything fails, the site
 # stays as it was. It can also be started by hand from the Actions tab.
+#
+# To publish only by hand, add the repository variable PUBLISH_BY_HAND with the
+# value `true` (Settings > Secrets and variables > Actions > Variables). A merge
+# then only runs the checks, and "Run workflow" in the Actions tab publishes.
 name: Deploy to GitHub Pages
 
 on:
@@ -22,7 +26,9 @@ jobs:
   build-and-deploy:
     needs: checks
     # A fork has neither the settings nor the site, so there only the checks run.
-    if: github.repository == 'itabajah/Tollab' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'itabajah/Tollab' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.PUBLISH_BY_HAND != 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: read
