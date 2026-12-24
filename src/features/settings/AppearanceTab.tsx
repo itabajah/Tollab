@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn'
 import { t, type Messages } from '@/lib/i18n'
 import { ChoiceCards } from './ChoiceCards'
 import { LanguageChoice } from './LanguageChoice'
+import { StyleChoice } from './StyleChoice'
 
 type ColorTheme = Settings['colorTheme']
 
@@ -50,7 +51,7 @@ function Preview({ colorTheme, hue }: { colorTheme: ColorTheme; hue: number }) {
   )
 }
 
-/** Language, theme and course colors. Every change is saved at once. */
+/** Language, style, theme and course colors. Every change is saved at once. */
 export function AppearanceTab() {
   const settings = useAppState((s) => s.data.settings)
   const { applyColorTheme, updateSettings } = useAppActions()
@@ -78,6 +79,7 @@ export function AppearanceTab() {
   return (
     <div className="flex flex-col gap-6">
       <LanguageChoice />
+      <StyleChoice />
       <ChoiceCards
         legend={t.settings.theme}
         value={settings.themeFromDevice ? 'device' : settings.theme}

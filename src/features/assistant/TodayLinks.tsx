@@ -1,16 +1,17 @@
 import { AssistantIcon } from '@/components/ui/icons'
 import { useAssistant, useAssistantState } from '@/hooks/assistantContext'
+import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
 import { routeHref } from '@/lib/route'
 
 /** The way to the assistant on a phone, where the tabs have no room for it. */
-export function AssistantButton() {
+export function AssistantButton({ className }: { className?: string }) {
   if (!useAssistant()) return null
   return (
     <a
       href={routeHref({ screen: 'assistant' })}
       aria-label={t.menu.assistant}
-      className="flex size-11 items-center justify-center rounded-control hover:bg-white/15"
+      className={cn('flex size-11 items-center justify-center rounded-control', className)}
     >
       <AssistantIcon size={22} />
     </a>

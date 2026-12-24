@@ -8,6 +8,8 @@ import { courseColors } from '@/lib/courseColor'
 import { t } from '@/lib/i18n'
 import { fill } from '@/lib/i18n/fill'
 import { courseHref, routeHref } from '@/lib/route'
+import { useStyle } from '@/hooks/session'
+import { TimeRing } from './Tiles'
 
 interface Facts {
   /** The course it is about; without one the block is black. */
@@ -102,16 +104,17 @@ export function HeadlineBlock({
   top?: ReactNode
 }) {
   const { color, line, title, href, start, end, elapsed } = facts(head)
+  const tiles = useStyle() === 'tiles'
   const quip = headlineQuip(head, now, todo)
   return (
     <div
       {...(color ? courseColors(color) : {})}
       className={cn(
-        'relative overflow-hidden text-white lg:rounded-overlay',
-        color ? 'course-colors bg-course-hero' : 'bg-[#23262d]',
+        'today-hero relative overflow-hidden text-white lg:rounded-overlay',
+        color ? 'course-colors bg-course-hero' : 'bg-[var(--hero-plain)]',
       )}
     >
-      {elapsed === undefined ? null : (
+      {elapsed === undefined || tiles ? null : (
         <div
           data-testid="elapsed"
           aria-hidden="true"
@@ -123,16 +126,23 @@ export function HeadlineBlock({
         {top}
         {/* A new key when the subject changes, so the next class settles in. */}
         <div key={`${head.kind} ${title}`} className="settle-in flex flex-col gap-1.5">
-          <p className="text-body font-medium">{line}</p>
-          <p className="text-display leading-tight font-bold text-balance">
-            {href ? (
-              <a href={href} className="rounded-xs hover:underline">
-                <bdi>{title}</bdi>
-              </a>
-            ) : (
-              <bdi>{title}</bdi>
-            )}
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-1 basis-32 flex-col gap-1.5">
+              <p className="text-body font-medium">{line}</p>
+              <p className="text-display leading-tight font-bold text-balance">
+                {href ? (
+                  <a href={href} className="rounded-xs hover:underline">
+                    <bdi>{title}</bdi>
+                  </a>
+                ) : (
+                  <bdi>{title}</bdi>
+                )}
+              </p>
+            </div>
+            {tiles && head.kind === 'class' ? (
+              <TimeRing elapsed={head.elapsed} minutesLeft={head.minutesLeft} />
+            ) : null}
+          </div>
           {start || end ? (
             <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3">
               <span className="text-xl font-semibold">{start}</span>

@@ -5,7 +5,7 @@ import { useNow } from '@/hooks/useNow'
 import { isExamSeason } from '@/domain/examMode'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useRoute } from '@/hooks/useRoute'
-import { useSession } from '@/hooks/session'
+import { useSession, useStyle } from '@/hooks/session'
 import { useAssistant, useAssistantState } from '@/hooks/assistantContext'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { AskPanel } from '@/features/assistant/AskPanel'
@@ -142,7 +142,7 @@ function TabBar() {
   return (
     <nav
       aria-label={t.menu.main}
-      className="fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col items-center border-t border-line bg-surface px-1 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+      className="tab-bar fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col items-center border-t border-line bg-surface px-1 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
     >
       {tabs.slice(0, 2).map(tab)}
       <button
@@ -178,25 +178,35 @@ function Sidebar() {
   const add = useAddHomework()
   const places = useAssistant() ? [...PLACES, ASSISTANT] : PLACES
   const unread = useAssistantState((state) => state.on && state.unread)
-  const { small, toggle } = useStore(useSession().sideMenu)
+  const { small: chosen, setSmall } = useStore(useSession().sideMenu)
+  const tiles = useStyle() === 'tiles'
+  // Tiles start with the strip, which has room there for the names of the screens.
+  const small = chosen ?? tiles
+  const named = small && tiles
   const { handlers, label: tipLabel } = useMenuTip(small)
   const tip = (text: string) => (small ? { 'data-tip': text } : {})
   const link = cn(sideLink, small && 'justify-center !px-0')
   const text = small ? 'sr-only' : undefined
+  const screenLink = cn(link, named && 'min-h-14 flex-col !gap-0.5 text-center text-xs')
+  const screenText = small && !named ? 'sr-only' : undefined
+  const screenTip = (name: string) => (named ? {} : tip(name))
   const toggleName = small ? t.menu.expand : t.menu.minimize
   return (
     <aside
       {...handlers}
       className={cn(
-        'sticky top-0 flex h-screen shrink-0 flex-col gap-1 overflow-y-auto bg-inset py-5',
-        small ? 'scrollbar-hidden w-17 px-3' : 'w-64 px-3',
+        'side-menu sticky top-0 flex h-screen shrink-0 flex-col gap-1 overflow-y-auto bg-inset py-5',
+        named ? 'scrollbar-hidden w-24 px-2' : small ? 'scrollbar-hidden w-17 px-3' : 'w-64 px-3',
       )}
     >
-      <div className="mb-3 flex items-center justify-between">
-        {small ? null : (
+      <div className={cn('mb-3 flex items-center', named ? 'flex-col' : 'justify-between')}>
+        {small && !named ? null : (
           <a
             href={routeHref({ screen: 'today' })}
-            className="w-fit rounded-control px-3 font-logo text-3xl text-ink"
+            className={cn(
+              'w-fit rounded-control font-logo text-ink',
+              named ? 'text-2xl' : 'px-3 text-3xl',
+            )}
           >
             Tollab
           </a>
@@ -206,7 +216,7 @@ function Sidebar() {
           aria-label={toggleName}
           title={small ? undefined : toggleName}
           {...tip(toggleName)}
-          onClick={toggle}
+          onClick={() => setSmall(!small)}
           className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-line/70 hover:text-ink"
         >
           <SideMenuIcon size={21} />
@@ -217,7 +227,7 @@ function Sidebar() {
         onClick={add}
         {...tip(t.menu.addHomework)}
         className={cn(
-          'mb-2 flex min-h-11 shrink-0 items-center gap-2.5 rounded-control bg-accent text-body font-medium text-on-accent transition-colors hover:bg-accent-hover',
+          'add-homework mb-2 flex min-h-11 shrink-0 items-center gap-2.5 rounded-control bg-accent text-body font-medium text-on-accent transition-colors hover:bg-accent-hover',
           small ? 'justify-center' : 'px-3',
         )}
       >
@@ -234,11 +244,11 @@ function Sidebar() {
                 ? 'page'
                 : undefined
             }
-            {...tip(t.menu[place])}
-            className={cn(link, 'relative')}
+            {...screenTip(t.menu[place])}
+            className={cn(screenLink, 'relative')}
           >
             <Icon size={20} />
-            <span className={text}>{t.menu[place]}</span>
+            <span className={screenText}>{t.menu[place]}</span>
             {place === 'assistant' && unread ? <UnreadDot small={small} /> : null}
           </a>
         ))}

@@ -5,8 +5,10 @@
  * The chrome is black, white and cool greys. Color comes from the courses and
  * from the two states that need attention: due soon and late.
  */
-:root {
+:root,
+[data-style='classic'] {
   color-scheme: light;
+  --page: #ffffff;
   --bg-primary: #ffffff;
   --bg-secondary: #ffffff;
   --bg-tertiary: #f1f2f6;
@@ -27,6 +29,7 @@
   --warning-bg: #fdf0dc;
   --warning-border: #b9670f;
   --warning-text: #8f4405;
+  --hero-plain: #23262d;
   --focus-ring: #6b7cff;
   --elevation-xs: 0 1px 2px rgba(22, 24, 29, 0.05);
   --elevation-sm: 0 1px 3px rgba(22, 24, 29, 0.1);
@@ -34,8 +37,10 @@
   --elevation-lg: 0 16px 48px rgba(22, 24, 29, 0.22);
 }
 
-[data-theme='dark'] {
+[data-theme='dark'],
+[data-theme='dark'] [data-style='classic'] {
   color-scheme: dark;
+  --page: #121317;
   --bg-primary: #121317;
   --bg-secondary: #1a1c21;
   --bg-tertiary: #24272e;
@@ -83,6 +88,8 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 @theme inline {
+  /* Behind everything. The styles that put each part on a panel give it a color. */
+  --color-page: var(--page);
   --color-surface: var(--bg-primary);
   --color-panel: var(--bg-secondary);
   --color-inset: var(--bg-tertiary);
@@ -172,7 +179,7 @@
 
 @layer base {
   body {
-    @apply bg-surface text-ink antialiased;
+    @apply bg-page text-ink antialiased;
     accent-color: var(--accent);
     transition:
       background-color 0.3s var(--ease-standard),

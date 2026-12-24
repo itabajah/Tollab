@@ -3,7 +3,21 @@ import { createRoot } from 'react-dom/client'
 import { showDirection } from '@/features/app/showDirection'
 import '@fontsource/pacifico/index.css'
 import '@fontsource-variable/rubik/index.css'
+// Letters of the other styles. The browser only fetches the ones it draws.
+import '@fontsource-variable/heebo/index.css'
+import '@fontsource-variable/alexandria/index.css'
+import '@fontsource-variable/fredoka/index.css'
+import '@fontsource-variable/baloo-bhaijaan-2/index.css'
+import '@fontsource/ibm-plex-sans-hebrew/400.css'
+import '@fontsource/ibm-plex-sans-hebrew/500.css'
+import '@fontsource/ibm-plex-sans-hebrew/600.css'
+import '@fontsource/ibm-plex-sans-hebrew/700.css'
+import '@fontsource/ibm-plex-sans-arabic/400.css'
+import '@fontsource/ibm-plex-sans-arabic/500.css'
+import '@fontsource/ibm-plex-sans-arabic/600.css'
+import '@fontsource/ibm-plex-sans-arabic/700.css'
 import '@/styles/theme.css'
+import '@/styles/styles.css'
 import { createSession, UnreadableDataError } from '@/store/session'
 import { createProblemReporter } from '@/store/problemReporter'
 import { createAssistantController, type AssistantController } from '@/store/assistantController'
@@ -87,11 +101,13 @@ if (import.meta.env.VITE_ASSISTANT_URL) {
   }
 }
 
-// Apply the persisted theme before first paint to avoid a flash of wrong theme.
+// Apply the persisted theme and style before first paint to avoid a flash of wrong ones.
 document.documentElement.dataset.theme = shownTheme(
   session.appStore.getState().data.settings,
   window.matchMedia(DEVICE_DARK_QUERY).matches,
 )
+
+document.documentElement.dataset.style = session.style.getState().style
 
 // Never lose the debounce window on tab close / reload.
 const flushAll = () => {

@@ -7,12 +7,14 @@ export const STORAGE_KEYS = {
   SELECTED_SEMESTER: 'tollab:v3:selected-semester',
   /** The study session being timed (device-local). */
   STUDY_TIMER: 'tollab:v3:study-timer',
-  /** 'small' while the side menu is shrunk (device-local). */
+  /** 'small' or 'wide', once the side menu was shrunk or widened (device-local). */
   SIDE_MENU: 'tollab:v3:side-menu',
   /** The chat with the assistant, and whether it is on (device-local). */
   ASSISTANT: 'tollab:v3:assistant',
   /** The language of the interface (device-local). */
   LANGUAGE: 'tollab:v3:language',
+  /** The style the interface is drawn in (device-local). */
+  STYLE: 'tollab:v3:style',
   /**
    * What this version last saved in each profile. An older app in another tab
    * saves over the profiles without the fields it doesn't know.

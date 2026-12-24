@@ -207,6 +207,10 @@ export const ar: Messages = {
     examToday: 'امتحان اليوم',
     nextExam: 'الامتحان القادم',
     daysLeft: (n) => `بعد ${days(n)}`,
+    /** Around a big number: "Next exam in 46 days". */
+    nextExamIn: 'الامتحان القادم بعد',
+    dayUnit: (n) =>
+      plural(n, { one: 'يوم', two: 'يومين', few: 'أيام', many: 'يومًا', other: 'يوم' }),
     classes: 'الدروس',
     doneForToday: 'انتهت دروس اليوم',
     noneToday: 'اليوم بلا دروس',
@@ -239,6 +243,15 @@ export const ar: Messages = {
         few: '# تسجيلات',
         many: '# تسجيلًا',
         other: '# تسجيل',
+      }),
+    /** Under a big number: "3 recordings". */
+    recordingUnit: (n) =>
+      plural(n, {
+        one: 'تسجيل',
+        two: 'تسجيلان',
+        few: 'تسجيلات',
+        many: 'تسجيلًا',
+        other: 'تسجيل',
       }),
     late: (n) => `${n} متأخرة`,
     dueByTomorrow: (n) => `${n} للتسليم حتى الغد`,
@@ -932,6 +945,16 @@ export const ar: Messages = {
     language: 'اللغة',
     languageHint: 'تبقى مساقاتكم ووظائفكم كما كتبتموها.',
     languageFailed: 'تعذّر تحميل هذه اللغة. تحققوا من الاتصال وحاولوا مرة أخرى.',
+    style: 'المظهر',
+    styles: {
+      classic: 'كلاسيكي',
+      petrol: 'بترولي',
+      pomegranate: 'رمّاني',
+      tiles: 'مربّعات',
+      ink: 'حبر أزرق',
+      lilac: 'ليلكي',
+    },
+    styleHint: 'لكل جهاز مظهره الخاص.',
     theme: 'فاتح أو داكن',
     themes: { device: 'مثل الجهاز', light: 'فاتح', dark: 'داكن' },
     courseColors: 'ألوان المساقات',
