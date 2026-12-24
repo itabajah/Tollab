@@ -25,6 +25,18 @@ describe('planStudy', () => {
     expect(planStudy(input())).toEqual({ sessions: [], shortfalls: [] })
   })
 
+  it.each([0, 5])('copes with a mistyped year of an exam that needs %s hours', (hours) => {
+    const exams = [
+      { id: 'a', date: '2027-02-05', hours: 1 },
+      { id: 'b', date: '9999-02-05', hours },
+    ]
+    const { sessions, shortfalls } = planStudy(input({ exams }))
+    const planned = (id: string) =>
+      sessions.filter((s) => s.examId === id).reduce((sum, s) => sum + s.hours, 0)
+    expect([planned('a'), planned('b')]).toEqual([1, hours])
+    expect(shortfalls).toEqual([])
+  })
+
   it('spreads the hours evenly over the days before the exam', () => {
     const plan = planStudy(input({ exams: [{ id: 'a', date: '2027-02-05', hours: 8 }] }))
     expect(plan.sessions).toEqual([

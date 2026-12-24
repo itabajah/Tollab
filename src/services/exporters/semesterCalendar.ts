@@ -47,18 +47,21 @@ export function semesterCalendar(
   const weekly =
     choices.classes && !missingDates
       ? courses.flatMap((course) =>
-          course.schedule.map((slot): WeeklyEvent => ({
-            uid: `${course.id}-${slot.id}`,
-            title: withDetail(course.name, classLabel(slot)),
-            location: classRoom(course, slot),
-            description: slot.lecturer,
-            day: slot.day,
-            start: slot.start,
-            end: slot.end,
-            from: startDate,
-            until: endDate,
-            daysOff,
-          })),
+          course.schedule
+            // An import can hold an empty class; a calendar would show it as a whole day.
+            .filter((slot) => slot.start !== slot.end)
+            .map((slot): WeeklyEvent => ({
+              uid: `${course.id}-${slot.id}`,
+              title: withDetail(course.name, classLabel(slot)),
+              location: classRoom(course, slot),
+              description: slot.lecturer,
+              day: slot.day,
+              start: slot.start,
+              end: slot.end,
+              from: startDate,
+              until: endDate,
+              daysOff,
+            })),
         )
       : []
 

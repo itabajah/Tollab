@@ -31,6 +31,18 @@ const SEASON_BOUNDS: Record<Season, [from: [number, number], to: [number, number
   ],
 }
 
+/** Final exams are in the last part of a season; an earlier exam says nothing about its end. */
+const FINALS_WITHIN_DAYS = 75
+
+/** The day after the season's last, or null for a name without a season and a year. */
+function endOfSeason(name: string): Date | null {
+  const season = seasonOf(name)
+  const year = extractYear(name)
+  if (season === null || year === 0) return null
+  const [month, day] = SEASON_BOUNDS[season][1]
+  return new Date(season === 'Winter' ? year + 1 : year, month - 1, day + 1)
+}
+
 /**
  * Judges by the name alone. The bounds are wide, because the Technion moves its
  * dates, so they only rule out a semester that is clearly over or not close yet.
@@ -38,12 +50,11 @@ const SEASON_BOUNDS: Record<Season, [from: [number, number], to: [number, number
  */
 function phaseByName(name: string, now: Date): 'before' | 'running' | 'over' {
   const season = seasonOf(name)
-  const year = extractYear(name)
-  if (season === null || year === 0) return 'running'
-  const [from, to] = SEASON_BOUNDS[season]
-  if (now < new Date(year, from[0] - 1, from[1])) return 'before'
-  const endYear = season === 'Winter' ? year + 1 : year
-  return now < new Date(endYear, to[0] - 1, to[1] + 1) ? 'running' : 'over'
+  const end = endOfSeason(name)
+  if (season === null || end === null) return 'running'
+  const [month, day] = SEASON_BOUNDS[season][0]
+  if (now < new Date(extractYear(name), month - 1, day)) return 'before'
+  return now < end ? 'running' : 'over'
 }
 
 /**
@@ -63,7 +74,11 @@ export function semesterPhase(semester: Semester, now: Date): SemesterPhase {
     if (exams && exams.last > endDate) return today <= exams.last ? 'exams' : 'over'
     return -(daysUntil(endDate, now) ?? 0) <= EXAMS_WITHOUT_DATES_DAYS ? 'exams' : 'over'
   }
-  if (exams && today >= exams.first && today <= exams.last) return 'exams'
+  if (exams && today >= exams.first) {
+    if (today <= exams.last) return 'exams'
+    const end = endOfSeason(name)
+    if (end && (daysUntil(exams.last, end) ?? -Infinity) >= -FINALS_WITHIN_DAYS) return 'over'
+  }
   return byName === 'over' ? 'over' : 'classes'
 }
 

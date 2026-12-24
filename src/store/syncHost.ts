@@ -10,7 +10,7 @@ import {
   saveProfiles,
   type StorageLike,
 } from '@/services/storage/localStore'
-import { loadSyncOwner } from '@/services/storage/accounts'
+import { isSwitching, loadSyncOwner } from '@/services/storage/accounts'
 import { clearSyncBase, loadSyncBase, saveSyncBase } from '@/services/sync/syncBase'
 import { SUPPORTED_DATA_VERSION } from '@/domain/model'
 import { deepEqual } from '@/lib/deepEqual'
@@ -34,7 +34,9 @@ export function createStorageSyncHost(
 
   /** Another tab may have signed in to a different account before this one noticed. */
   const requireOwner = () => {
-    if (loadSyncOwner(storage) !== uid) throw new Error('This browser switched accounts')
+    if (loadSyncOwner(storage) !== uid || isSwitching(storage)) {
+      throw new Error('This browser switched accounts')
+    }
   }
 
   return {

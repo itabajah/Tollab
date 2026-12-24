@@ -24,7 +24,7 @@ import {
   type UnreadableCopy,
   type StorageLike,
 } from '@/services/storage/localStore'
-import { loadSyncOwner } from '@/services/storage/accounts'
+import { finishSwitch, isSwitching, loadSyncOwner } from '@/services/storage/accounts'
 import { profileKey, STORAGE_KEYS } from '@/services/storage/keys'
 import { openingLanguage } from '@/services/storage/language'
 import { createLanguageStore, type LanguageStore } from './languageStore'
@@ -177,12 +177,23 @@ export function createSession(options: SessionOptions): Session {
         saveProfiles(storage, profiles)
       })
     }
+    // Their contents are gone. As empty profiles older than anything, they take in
+    // whatever the cloud still has, and count as saved when it has nothing either.
+    const lost = profiles.filter((p) => inspectProfile(storage, p.id).status === 'missing')
+    if (lost.length > 0) {
+      forgetSyncBase()
+      const empty = createEmptyAppData(new Date(0).toISOString())
+      persist(() => {
+        for (const { id } of lost) saveProfileData(storage, id, empty, empty.lastModified)
+      })
+    }
     if (activeId === null || !profiles.some((p) => p.id === activeId)) {
       activeId = profiles[0]!.id
       persist(() => saveActiveProfileId(storage, activeId!))
     }
     return { profiles, activeId }
   }
+  persist(() => finishSwitch(storage))
   const { profiles, activeId } = openRegistry()
 
   // Saving is refused while the active profile holds bytes that must survive.
@@ -191,9 +202,12 @@ export function createSession(options: SessionOptions): Session {
   // bytes at save time mean another tab saved in between.
   let seenRaw: string | null = null
   let seenData: AppData | null = null
+  /** The account that was signed in then. */
+  let seenOwner: string | null = null
   const markSeen = (id: string, data: AppData) => {
     seenRaw = storage.getItem(profileKey(id))
     seenData = data
+    seenOwner = loadSyncOwner(storage)
   }
 
   /**
@@ -241,7 +255,13 @@ export function createSession(options: SessionOptions): Session {
       clearTimeout(pendingTimer)
       pendingTimer = null
     }
-    if (!dirty) return
+    // Another tab is putting this account's data away. It is dropped or saved once that is done.
+    if (!dirty || isSwitching(storage)) return
+    const owner = loadSyncOwner(storage)
+    if (owner !== null && seenOwner !== null && owner !== seenOwner) {
+      dirty = false // the profile on screen went away with its account
+      return
+    }
     if (saveBlock !== null) {
       onSaveError?.(saveBlock)
       return
@@ -588,9 +608,11 @@ export function createSession(options: SessionOptions): Session {
     unreadableCopies: () => loadUnreadableCopies(storage),
 
     syncFromOtherTab() {
+      if (isSwitching(storage)) return // the last change of the switch calls this again
       writePending()
       const stored = reloadRegistry()
       if (stored.length === 0) return // storage was cleared: this tab still has the data
+      seenOwner = loadSyncOwner(storage)
       const active = profilesStore.getState().activeProfileId
       if (!stored.some((p) => p.id === active)) {
         const next = loadActiveProfileId(storage)

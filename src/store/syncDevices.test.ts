@@ -272,6 +272,48 @@ describe('sync between devices', () => {
     expect(semesters(phone.session)).toEqual(['Spring 2026'])
   })
 
+  it('can sign out and remove the data after a profile lost its contents everywhere', async () => {
+    const { cloud, laptop, phone } = await twoSyncedDevices()
+    phone.close()
+    laptop.session.createProfile('Lost')
+    await settle()
+    laptop.close()
+    const lost = laptop.session.profilesStore.getState().activeProfileId
+    laptop.storage.removeItem(profileKey(lost))
+    const record = JSON.parse(JSON.stringify(await cloud.load())) as {
+      payload: { profiles: Array<{ id: string }> }
+    }
+    record.payload.profiles = record.payload.profiles.filter((p) => p.id !== lost)
+    cloud.setStored(record)
+
+    const reopened = device('laptop', cloud, laptop.storage)
+    await reopened.controller.signIn()
+    await settle()
+    expect(await reopened.controller.signOutAndForget()).toBe('removed')
+  })
+
+  it('deletes everywhere what was added and deleted again while offline', async () => {
+    const { laptop, phone } = await twoSyncedDevices()
+    const add = (d: typeof laptop, title: string) =>
+      d.session.appStore.getState().addHomework('c1', title, '')
+    laptop.goOffline()
+    add(laptop, 'Mistake')
+    await settle()
+    add(phone, 'From phone')
+    await settle()
+
+    // The first edit is still on its way out when this one is made.
+    const mistake = laptop.session.appStore
+      .getState()
+      .data.semesters[0]!.courses[0]!.homework.find((h) => h.title === 'Mistake')!
+    laptop.session.appStore.getState().removeHomework('c1', mistake.id)
+    await settle()
+    laptop.goOnline()
+    await settle()
+    expect(homework(laptop.session)).toEqual(['From phone'])
+    expect(homework(phone.session)).toEqual(['From phone'])
+  })
+
   it('ends up with one of each class when both import the same schedule offline', async () => {
     const { laptop, phone } = await twoSyncedDevices()
     const lesson = { start: '10:30', end: '12:30', title: '', room: 'Taub 2', lecturer: '' }
@@ -401,11 +443,24 @@ describe('sync between devices', () => {
       const { laptop } = await signedIn()
       laptop.session.studyTimer.getState().start({
         profileId: laptop.firstProfile,
-        semesterId: 's',
+        semesterId: laptop.session.appStore.getState().data.semesters[0]!.id,
         session: { id: 'x', examId: 'e', date: '2026-07-04', hours: 1 },
       })
       expect(await laptop.controller.signOutAndForget()).toBe('timing')
       expect(semesters(laptop.session)).toEqual(['Spring 2026'])
+    })
+
+    it.each([
+      ['another account', () => ({ profileId: 'gone', semesterId: 's' })],
+      [
+        'a deleted semester',
+        (d: ReturnType<typeof device>) => ({ profileId: d.firstProfile, semesterId: 'gone' }),
+      ],
+    ])('doesn’t wait for a study session of %s, which nobody can stop', async (_, target) => {
+      const { laptop } = await twoSyncedDevices()
+      const session = { id: 'x', examId: 'e', date: '2026-07-04', hours: 1 }
+      laptop.session.studyTimer.getState().start({ ...target(laptop), session })
+      expect(await laptop.controller.signOutAndForget()).toBe('removed')
     })
   })
 })
