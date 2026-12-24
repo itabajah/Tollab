@@ -83,7 +83,7 @@ function MoodleFile({ semester, onDone }: { semester: Semester; onDone: () => vo
 
   return (
     <div>
-      <p className="mb-2 text-sm text-ink-muted">{t.moodle.howTo}</p>
+      <p className="mb-3 text-body text-ink-muted">{t.moodle.howTo}</p>
       <Button variant="secondary" onClick={() => fileInput.current?.click()}>
         {t.moodle.open}
       </Button>
