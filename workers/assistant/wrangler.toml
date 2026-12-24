@@ -1,0 +1,26 @@
+# Cloudflare Worker config for the assistant's gate. See README.md.
+# Deploy with:  npx wrangler deploy   (run from this folder)
+name = "tollab-assistant"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# The agent on Kotama. Its address ends in /agents/ and its name.
+AGENT_URL = "https://tollab-assistant-trial.kotama.run/api/v1/prod/agents/study_assistant"
+# The Firebase project students sign in to. Without it everyone is refused.
+FIREBASE_PROJECT_ID = ""
+# How many messages a day. Every question counts, and so does the daily check.
+MESSAGES_PER_STUDENT = "40"
+MESSAGES_PER_SITE = "600"
+
+# The agent's key is a secret, never a line in this file:
+#   npx wrangler secret put KOTAMA_KEY
+
+[[durable_objects.bindings]]
+name = "COUNTS"
+class_name = "MessageCount"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MessageCount"]
