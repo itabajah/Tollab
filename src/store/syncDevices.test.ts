@@ -272,6 +272,26 @@ describe('sync between devices', () => {
     expect(semesters(phone.session)).toEqual(['Spring 2026'])
   })
 
+  it('can sign out and remove the data after a profile lost its contents everywhere', async () => {
+    const { cloud, laptop, phone } = await twoSyncedDevices()
+    phone.close()
+    laptop.session.createProfile('Lost')
+    await settle()
+    laptop.close()
+    const lost = laptop.session.profilesStore.getState().activeProfileId
+    laptop.storage.removeItem(profileKey(lost))
+    const record = JSON.parse(JSON.stringify(await cloud.load())) as {
+      payload: { profiles: Array<{ id: string }> }
+    }
+    record.payload.profiles = record.payload.profiles.filter((p) => p.id !== lost)
+    cloud.setStored(record)
+
+    const reopened = device('laptop', cloud, laptop.storage)
+    await reopened.controller.signIn()
+    await settle()
+    expect(await reopened.controller.signOutAndForget()).toBe('removed')
+  })
+
   it('deletes everywhere what was added and deleted again while offline', async () => {
     const { laptop, phone } = await twoSyncedDevices()
     const add = (d: typeof laptop, title: string) =>
