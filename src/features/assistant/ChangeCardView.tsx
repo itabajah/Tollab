@@ -191,7 +191,10 @@ export function ChangeCardView({ messageId, card }: { messageId: string; card: C
         </span>
       ) : null}
       <span
-        className={cn('min-w-40 flex-1 break-words', !done && state !== 'waiting' && 'opacity-60')}
+        className={cn(
+          'min-w-[min(10rem,100%)] flex-1 break-words',
+          !done && state !== 'waiting' && 'opacity-60',
+        )}
       >
         <span className="block text-body font-semibold text-ink">
           {href ? (
@@ -216,7 +219,7 @@ export function ChangeCardView({ messageId, card }: { messageId: string; card: C
         </span>
       </span>
       {state === 'waiting' ? (
-        <span className="flex gap-1">
+        <span className="flex max-w-full flex-wrap gap-1">
           <Button
             size="sm"
             className={PHONE_SIZE}

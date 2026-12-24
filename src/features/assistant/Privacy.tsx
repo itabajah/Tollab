@@ -60,7 +60,7 @@ export function Agreement() {
       <h2 className="text-xl font-semibold">{t.assistant.introTitle}</h2>
       <p>{t.assistant.intro}</p>
       <p>{t.assistant.daily}</p>
-      <div className="rounded-control bg-inset px-4 py-3.5">
+      <div className="panel rounded-control bg-inset px-4 py-3.5">
         <WhatIsSent />
       </div>
       <p>

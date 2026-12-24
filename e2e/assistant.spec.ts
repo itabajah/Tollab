@@ -129,3 +129,40 @@ test('turning it off in one tab turns it off in the other, and forgets the chat'
   const saved = await other.evaluate(() => JSON.stringify({ ...localStorage }))
   expect(saved).not.toContain('a secret')
 })
+
+for (const style of ['petrol', 'pomegranate', 'tiles', 'ink', 'lilac']) {
+  // The narrowest phone in use, and the largest text a browser offers.
+  test(`it is on Today and fits a phone in the ${style} style`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem('tollab:v3:style', value), style)
+    await fakeAgent(page, () => ({
+      reply: 'Free Friday?',
+      changes: [{ type: 'day_off', date: '2026-12-25', off: true }],
+    }))
+    await page.setViewportSize({ width: 320, height: 740 })
+    const fits = async () => {
+      for (const size of ['100%', '200%']) {
+        await page.evaluate((value) => (document.documentElement.style.fontSize = value), size)
+        const extra = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        )
+        expect(extra, `text at ${size}`).toBe(0)
+      }
+      await page.evaluate(() => (document.documentElement.style.fontSize = ''))
+    }
+    await page.goto('/#/assistant')
+    const agree = page.getByRole('button', { name: 'Agree and turn on' })
+    await expect(agree).toBeVisible()
+    await fits()
+    await agree.click()
+    await expect(page.getByText('Free Friday?')).toBeVisible()
+    await fits()
+
+    // The next day it suggests something again, and Today says so.
+    await page.goto('/#/today')
+    await page.clock.setFixedTime(new Date(2026, 11, 24, 11, 0))
+    await page.reload()
+    await expect(page.getByRole('link', { name: 'Assistant', exact: true })).toBeVisible()
+    await page.getByRole('link', { name: /suggestions/ }).click()
+    await expect(page.getByText('Free Friday?')).toHaveCount(2)
+  })
+}

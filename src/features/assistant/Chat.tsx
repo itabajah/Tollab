@@ -15,7 +15,7 @@ import { ChangeCardView } from './ChangeCardView'
 import { PHONE_SIZE } from './phoneSize'
 
 const CHIP =
-  'min-h-11 lg:min-h-9 rounded-full bg-inset px-3.5 py-1.5 text-start text-sm text-ink transition-colors hover:bg-line'
+  'chip min-h-11 lg:min-h-9 rounded-full bg-inset px-3.5 py-1.5 text-start text-sm text-ink transition-colors hover:bg-line'
 
 /** From here on it is worth knowing how many messages are left today. */
 const FEW_LEFT = 5
@@ -185,7 +185,7 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
     <>
       {said}
       {chips ? <div className="mt-5">{chips}</div> : null}
-      <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] mt-4 bg-surface pt-1 pb-3 lg:bottom-0">
+      <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] mt-4 bg-page pt-1 pb-3 lg:bottom-0">
         {composer}
       </div>
       <div ref={end} className="scroll-mb-28 lg:scroll-mb-6" />
@@ -228,7 +228,7 @@ function Message({ message }: { message: ChatMessage }) {
     <li className="flex flex-col gap-2.5">
       <span className="sr-only">{`${t.menu.assistant}: `}</span>
       {check ? (
-        <h2 className="text-sm font-semibold text-ink-muted">{t.assistant.dailyTitle}</h2>
+        <h2 className="!text-sm font-semibold text-ink-muted">{t.assistant.dailyTitle}</h2>
       ) : null}
       {text ? <Reply text={text} /> : null}
       {cut ? <p className="text-sm text-ink-muted">{t.assistant.cut}</p> : null}
@@ -302,7 +302,7 @@ function Composer({
             </IconButton>
           </div>
         ) : null}
-        <div className="flex items-end gap-1">
+        <div className="flex flex-wrap items-end justify-end gap-1">
           <IconButton variant="ghost" aria-label={t.assistant.addFile} onClick={onPickFile}>
             <FileIcon size={21} />
           </IconButton>
@@ -320,7 +320,7 @@ function Composer({
               event.preventDefault()
               submit()
             }}
-            className="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-2.5 text-body text-ink outline-none placeholder:text-ink-muted"
+            className="field-sizing-content max-h-40 min-h-11 min-w-24 flex-1 resize-none bg-transparent px-1.5 py-2.5 text-body text-ink outline-none placeholder:text-ink-muted"
           />
           <Button type="submit" variant="primary" disabled={!ready}>
             {t.assistant.send}

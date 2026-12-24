@@ -392,6 +392,10 @@
 :is([data-style='petrol'], [data-style='tiles'], [data-style='lilac']) main .panel.tile-pink {
   background: var(--tile-pink);
 }
+/* A gray chip on the page would hardly show there. Inside a panel it stays gray. */
+:is([data-style='petrol'], [data-style='tiles'], [data-style='lilac']) main .chip:not(:hover) {
+  background: var(--bg-secondary);
+}
 :is([data-style='petrol'], [data-style='tiles'], [data-style='lilac']) main :is(h1, h2) {
   letter-spacing: -0.01em;
 }
