@@ -8,6 +8,7 @@ export interface AppDialogsApi {
   openAddHomework: (courseId?: string) => void
   openAddCourse: () => void
   openAddSemester: () => void
+  /** Of the selected semester. */
   openEditSemester: () => void
 }
 

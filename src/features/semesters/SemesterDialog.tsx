@@ -6,6 +6,7 @@ import { formatDay } from '@/lib/dates'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { Field, Input } from '@/components/ui/Field'
 import { CloseIcon } from '@/components/ui/icons'
@@ -32,6 +33,7 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
   const others = useAppState((s) => s.data.semesters).filter((s) => s.id !== semester.id)
   const { renameSemester, updateSemesterDates, deleteSemester } = useAppActions()
   const undoable = useUndoable()
+  const confirm = useConfirm()
   const [name, setName] = useState(semesterLabel(semester.name))
   const [startDate, setStartDate] = useState(semester.startDate)
   const [endDate, setEndDate] = useState(semester.endDate)
@@ -58,6 +60,19 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
       updateSemesterDates(semester.id, { startDate, endDate, daysOff: days })
     })
     onDone()
+  }
+
+  const remove = async () => {
+    const label = semesterLabel(semester.name)
+    const agreed = await confirm({
+      title: t.common.askDelete(label),
+      message: t.semesters.deleteText,
+      confirmLabel: t.semesters.delete,
+      dangerous: true,
+    })
+    if (!agreed) return
+    onDone()
+    undoable(t.common.deleted(label), () => deleteSemester(semester.id))
   }
 
   return (
@@ -143,16 +158,7 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
         </ul>
       ) : null}
       <DialogActions>
-        <Button
-          variant="danger"
-          className="me-auto"
-          onClick={() => {
-            undoable(t.common.deleted(semesterLabel(semester.name)), () =>
-              deleteSemester(semester.id),
-            )
-            onDone()
-          }}
-        >
+        <Button variant="danger" className="me-auto" onClick={() => void remove()}>
           {t.semesters.delete}
         </Button>
         <Button type="submit" variant="primary">

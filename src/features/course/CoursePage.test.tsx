@@ -156,9 +156,14 @@ describe('CoursePage', () => {
     await option('Rename Extra')
     await user.type(await screen.findByLabelText('Name'), '2{Enter}')
     await screen.findByRole('button', { name: 'Extra2' })
+    // Nothing is in it, so there is nothing to ask.
     await option('Delete Extra2')
     expect(course().recordings.tabs).toHaveLength(1)
+    const before = items().length
     await option('Remove all of Lectures')
+    expect(await screen.findByText(`Lectures has ${before} recordings.`)).toBeInTheDocument()
+    expect(items()).toHaveLength(before)
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
     expect(items()).toHaveLength(0)
   })
 
@@ -178,6 +183,9 @@ describe('CoursePage', () => {
     expect(course().color).toMatch(/^hsl\(100/)
 
     await user.click(details.getByRole('button', { name: 'Delete course' }))
+    expect(semesterNow().courses).toHaveLength(2)
+    const asking = within(await screen.findByRole('dialog'))
+    await user.click(asking.getByRole('button', { name: 'Delete course' }))
     expect(semesterNow().courses).toHaveLength(1)
     await user.click(screen.getAllByRole('button', { name: 'Undo' }).at(-1)!)
     expect(semesterNow().courses).toHaveLength(2)

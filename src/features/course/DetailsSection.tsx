@@ -5,6 +5,7 @@ import { useAppActions, useAppState } from '@/hooks/session'
 import { useUndoable } from '@/hooks/useUndoable'
 import { navigate } from '@/hooks/useRoute'
 import { Button } from '@/components/ui/Button'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input, Select, TextArea } from '@/components/ui/Field'
 import { Rows, Section } from '@/components/ui/Section'
@@ -60,7 +61,20 @@ export function DetailsSection({ course }: { course: Course }) {
   const { removeCourse } = useAppActions()
   const colorTheme = useAppState((s) => s.data.settings.colorTheme)
   const undoable = useUndoable()
+  const confirm = useConfirm()
   const [editing, setEditing] = useState<DetailKey | 'gradeType' | null>(null)
+
+  const remove = async () => {
+    const agreed = await confirm({
+      title: t.common.askDelete(course.name),
+      message: t.course.deleteText,
+      confirmLabel: t.course.delete,
+      dangerous: true,
+    })
+    if (!agreed) return
+    undoable(t.common.deleted(course.name), () => removeCourse(course.id))
+    navigate({ screen: 'courses' })
+  }
 
   return (
     <Section title={t.course.details}>
@@ -100,14 +114,7 @@ export function DetailsSection({ course }: { course: Course }) {
           </li>
         )}
       </Rows>
-      <Button
-        variant="danger"
-        className="-ms-4 mt-4"
-        onClick={() => {
-          undoable(t.common.deleted(course.name), () => removeCourse(course.id))
-          navigate({ screen: 'courses' })
-        }}
-      >
+      <Button variant="danger" className="-ms-4 mt-4" onClick={() => void remove()}>
         {t.course.delete}
       </Button>
     </Section>

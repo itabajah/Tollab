@@ -14,7 +14,7 @@ import { t } from '@/lib/i18n'
 
 /**
  * Toast notifications: bottom-right stack, max 5 visible (oldest evicted), 4s
- * auto-dismiss (6s for errors), colored left bar + status glyph per type, optional
+ * auto-dismiss (6s for errors, 10s with an action), colored left bar + status glyph per type, optional
  * action (undo pattern). The auto-dismiss timer pauses while the toast is hovered
  * or focused, and toasts animate out (not just in) before unmounting.
  */
@@ -49,6 +49,8 @@ const ToastContext = createContext<ToastApi | null>(null)
 const MAX_VISIBLE = 5
 const DEFAULT_DURATION = 4000
 const ERROR_DURATION = 6000
+// Time to notice a mistake and reach the button.
+const ACTION_DURATION = 10000
 // Grace period for the exit animation before the toast is unmounted (a fallback
 // for environments — e.g. jsdom — where `animationend` never fires).
 const EXIT_MS = 200
@@ -130,7 +132,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback(
     (type: ToastType, message: string, options: ToastOptions = {}) => {
       const id = newId()
-      const duration = options.duration ?? (type === 'error' ? ERROR_DURATION : DEFAULT_DURATION)
+      const duration =
+        options.duration ??
+        (options.action ? ACTION_DURATION : type === 'error' ? ERROR_DURATION : DEFAULT_DURATION)
       const entry: ToastEntry = { id, type, message, ...options, duration }
       setToasts((current) => {
         const next = [...current, entry]
