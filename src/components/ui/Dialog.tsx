@@ -38,7 +38,7 @@ export function Dialog({
             // keyframes animate `transform`, so they must own the -50%/-50%
             // centering too — otherwise the two compose and the dialog animates
             // in off-center, then snaps to center when the animation ends.
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[90vh] w-[95vw] [transform:translate(-50%,-50%)] flex-col rounded-overlay border border-line bg-panel shadow-lg focus:outline-none data-[state=closed]:animate-[dialog-out_var(--duration-fast)_var(--ease-standard)] data-[state=open]:animate-[dialog-in_var(--duration-base)_var(--ease-emphasized)]',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[90vh] w-[95vw] [transform:translate(-50%,-50%)] flex-col overflow-hidden rounded-overlay border border-line bg-panel shadow-lg focus:outline-none data-[state=closed]:animate-[dialog-out_var(--duration-fast)_var(--ease-standard)] data-[state=open]:animate-[dialog-in_var(--duration-base)_var(--ease-emphasized)]',
             wide ? 'max-w-[700px]' : 'max-w-[480px]',
           )}
         >
