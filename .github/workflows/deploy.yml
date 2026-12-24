@@ -1,36 +1,59 @@
-# Deploys the built app (dist/ only) to GitHub Pages at tollab.co.il.
+# Publishes the built app (dist/ only) to GitHub Pages at tollab.co.il after every
+# merge into main, once all checks of ci.yml pass. If anything fails, the site
+# stays as it was. It can also be started by hand from the Actions tab.
 #
-# Manual-dispatch only while the rebuild branch is in progress, so the live
-# site is never replaced accidentally. At cutover, add:
-#   push:
-#     branches: [main]
+# To publish only by hand, add the repository variable PUBLISH_BY_HAND with the
+# value `true` (Settings > Secrets and variables > Actions > Variables). A merge
+# then only runs the checks, and "Run workflow" in the Actions tab publishes.
 name: Deploy to GitHub Pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   build-and-deploy:
+    needs: checks
+    # A fork has neither the settings nor the site, so there only the checks run.
+    if: >-
+      github.repository == 'itabajah/Tollab' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.PUBLISH_BY_HAND != 'true')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
+      # Without any one of these the build works, but silently has no cloud sync.
       - name: Verify Firebase secrets are configured
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_DATABASE_URL: ${{ secrets.FIREBASE_DATABASE_URL }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: |
-          if [ -z "${{ secrets.FIREBASE_API_KEY }}" ]; then
-            echo "::error::FIREBASE_API_KEY secret is not set — refusing to deploy a build without cloud sync."
+          missing=''
+          for name in FIREBASE_API_KEY FIREBASE_AUTH_DOMAIN FIREBASE_DATABASE_URL FIREBASE_PROJECT_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=Nothing was published::Missing under Settings > Secrets and variables > Actions:$missing. The site is unchanged."
             exit 1
           fi
 
@@ -67,6 +90,14 @@ jobs:
         run: |
           test -f dist/index.html || { echo "::error::dist/index.html missing"; exit 1; }
           test -f dist/CNAME || { echo "::error::dist/CNAME missing — custom domain would break"; exit 1; }
+
+      # The checks above tested a build without the Firebase settings.
+      - name: Try this exact build before it goes up
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm e2e e2e/smoke.spec.ts e2e/csp.spec.ts e2e/saving.spec.ts
+        env:
+          CI: 'true'
 
       - uses: actions/configure-pages@v4
 

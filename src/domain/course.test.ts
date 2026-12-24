@@ -1,12 +1,13 @@
 import {
   buildCourseColor,
+  classRoom,
+  createClass,
   createCourse,
   moveCourseInList,
-  courseProgress,
-  courseMetaParts,
+  withExamDates,
   type CourseInput,
 } from './course'
-import { courseSchema, type Course } from './model'
+import { courseSchema, examDatesSchema, type Course } from './model'
 
 const baseInput: CourseInput = {
   name: 'Algorithms 1',
@@ -40,8 +41,8 @@ describe('createCourse', () => {
     expect(courseSchema.safeParse(course).success).toBe(true)
     expect(course.name).toBe('Algorithms 1')
     expect(course.color).toBe('hsl(137, 45%, 50%)')
-    expect(course.exams).toEqual({ moedA: '2026-02-01', moedB: '' })
-    expect(course.schedule).toEqual([{ day: 0, start: '10:30', end: '12:30' }])
+    expect(course.exams).toMatchObject({ moedA: '2026-02-01', moedB: '' })
+    expect(course.schedule).toMatchObject([{ day: 0, start: '10:30', end: '12:30' }])
     expect(course.recordings.tabs.map((t) => t.id)).toEqual(['lectures', 'tutorials'])
     expect(course.homework).toEqual([])
     expect(course.id).toBeTruthy()
@@ -110,53 +111,27 @@ describe('moveCourseInList', () => {
   })
 })
 
-describe('courseProgress', () => {
-  it('counts watched lectures/tutorials and completed homework', () => {
-    const course = courseSchema.parse({
-      id: 'c1',
-      name: 'A',
-      color: 'x',
-      homework: [
-        { id: 'h1', title: 'x', completed: true },
-        { id: 'h2', title: 'y' },
-      ],
-      recordings: {
-        tabs: [
-          {
-            id: 'lectures',
-            name: 'Lectures',
-            items: [
-              { id: 'l1', name: 'L1', watched: true },
-              { id: 'l2', name: 'L2' },
-            ],
-          },
-          { id: 'tutorials', name: 'Tutorials', items: [{ id: 't1', name: 'T1', watched: true }] },
-        ],
-      },
-    })
-    expect(courseProgress(course)).toEqual({
-      lectures: { watched: 1, total: 2 },
-      tutorials: { watched: 1, total: 1 },
-      homework: { completed: 1, total: 2 },
-    })
-  })
-})
-
-describe('courseMetaParts', () => {
-  it('formats number, points and grade parts', () => {
-    const course = courseSchema.parse({
-      id: 'c',
-      name: 'A',
-      color: 'x',
-      number: '234247',
-      points: '3',
-      grade: '90',
-    })
-    expect(courseMetaParts(course)).toEqual(['#234247', '3 pts', 'Grade: 90%'])
+describe('class and exam details', () => {
+  it('uses the class room, else the course location', () => {
+    const slot = createClass({ day: 0, start: '10:00', end: '12:00' })
+    expect(slot.id).not.toBe('')
+    expect(classRoom({ location: 'Taub 1' }, slot)).toBe('Taub 1')
+    expect(classRoom({ location: 'Taub 1' }, { ...slot, room: 'Ullman 2' })).toBe('Ullman 2')
   })
 
-  it('omits empty parts', () => {
-    const course = courseSchema.parse({ id: 'c', name: 'A', color: 'x', points: '3' })
-    expect(courseMetaParts(course)).toEqual(['3 pts'])
+  it('forgets the times of an exam that moved to another date', () => {
+    const exams = examDatesSchema.parse({
+      moedA: '2026-07-20',
+      moedAStart: '09:00',
+      moedAEnd: '12:00',
+      moedB: '2026-08-20',
+      moedBStart: '13:00',
+    })
+    expect(withExamDates(exams, { moedA: '2026-07-21', moedB: '2026-08-20' })).toEqual({
+      ...exams,
+      moedA: '2026-07-21',
+      moedAStart: '',
+      moedAEnd: '',
+    })
   })
 })

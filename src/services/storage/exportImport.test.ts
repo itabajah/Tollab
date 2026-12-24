@@ -1,4 +1,10 @@
-import { buildExportFile, parseImportFile, exportFileName, ImportError } from './exportImport'
+import {
+  buildBackupFile,
+  buildExportFile,
+  parseImportFile,
+  exportFileName,
+  ImportError,
+} from './exportImport'
 import { createEmptyAppData, appDataSchema } from '@/domain/model'
 
 const NOW = '2026-07-04T10:00:00.000Z'
@@ -16,8 +22,10 @@ describe('buildExportFile / parseImportFile round-trip', () => {
     expect(file.exportedAt).toBe(NOW)
 
     const parsed = parseImportFile(JSON.parse(JSON.stringify(file)))
-    expect(parsed.profileName).toBe('My Profile')
-    expect(parsed.data).toEqual(data)
+    expect(parsed).toEqual({
+      profiles: [{ name: 'My Profile', active: true, data }],
+      unreadable: 0,
+    })
   })
 })
 
@@ -63,8 +71,40 @@ describe('parseImportFile — validation', () => {
     ).toThrow(ImportError)
   })
 
+  it('says so when the file comes from a newer version', () => {
+    const file = buildExportFile('Mine', createEmptyAppData(NOW), NOW)
+    expect(() => parseImportFile({ ...file, dataVersion: 99 })).toThrow(/newer version/)
+    expect(() => parseImportFile({ ...file, version: 4 })).toThrow(/newer version/)
+  })
+
   it('parses an empty export', () => {
     const file = buildExportFile('Empty', createEmptyAppData(NOW), NOW)
-    expect(parseImportFile(JSON.parse(JSON.stringify(file))).data.semesters).toEqual([])
+    const { profiles } = parseImportFile(JSON.parse(JSON.stringify(file)))
+    expect(profiles[0]?.data.semesters).toEqual([])
+  })
+})
+
+describe('a backup of everything', () => {
+  const profile = (name: string) => ({ name, active: false, data: createEmptyAppData(NOW) })
+  const reread = (file: unknown) => parseImportFile(JSON.parse(JSON.stringify(file)))
+
+  it('comes back as it was', () => {
+    const profiles = [profile('One'), { ...profile('Two'), active: true }]
+    expect(reread(buildBackupFile(profiles, NOW))).toEqual({ profiles, unreadable: 0 })
+  })
+
+  it('keeps the readable profiles of a damaged file', () => {
+    const file = buildBackupFile([profile('One')], NOW)
+    expect(reread({ ...file, profiles: [...file.profiles, { name: 'Two' }] })).toMatchObject({
+      profiles: [{ name: 'One' }],
+      unreadable: 1,
+    })
+    expect(() => reread({ ...file, profiles: [{ name: 'Two' }] })).toThrow(/damaged/)
+    expect(() => reread({ ...file, profiles: undefined })).toThrow(/damaged/)
+  })
+
+  it('says so when it comes from a newer version', () => {
+    const file = buildBackupFile([profile('One')], NOW)
+    expect(() => reread({ ...file, dataVersion: 99 })).toThrow(/newer version/)
   })
 })

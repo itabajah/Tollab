@@ -81,7 +81,7 @@ describe('resolveProxies', () => {
     vi.unstubAllEnvs()
   })
 
-  it('ends with the public CORS_PROXIES, in order', () => {
+  it('ends with the public CORS_PROXIES, in order, when no proxy is configured', () => {
     const url = 'https://example.com/x'
     const chain = resolveProxies()
     const tail = chain.slice(chain.length - CORS_PROXIES.length)
@@ -104,6 +104,13 @@ describe('resolveProxies', () => {
     const url = 'https://example.com/x?a=1'
     const built = resolveProxies().map((make) => make(url))
     expect(built).toContain(`https://worker.dev/?u=${encodeURIComponent(url)}`)
+  })
+
+  it('never hands a link to a public proxy when one is configured', () => {
+    vi.stubEnv('VITE_CORS_PROXY', 'https://worker.dev/?u={url}')
+    const url = 'https://example.com/x'
+    const built = resolveProxies().map((make) => make(url))
+    for (const make of CORS_PROXIES) expect(built).not.toContain(make(url))
   })
 
   it('appends the target when VITE_CORS_PROXY has no {url} placeholder', () => {

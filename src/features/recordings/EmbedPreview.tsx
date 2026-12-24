@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { t } from '@/lib/i18n'
 import { getVideoEmbedInfo } from '@/lib/videoEmbed'
 import { safeHref } from '@/lib/safeHref'
 import { Spinner } from '@/components/ui/icons'
@@ -21,7 +22,7 @@ export function EmbedPreview({ url }: { url: string }) {
         rel="noreferrer"
         className="text-sm text-accent underline hover:text-accent-hover"
       >
-        Open video in a new tab
+        {t.recordings.openInTab}
       </a>
     )
   }
@@ -36,7 +37,7 @@ export function EmbedPreview({ url }: { url: string }) {
         ) : null}
         <iframe
           src={embedUrl}
-          title="Video preview"
+          title={t.recordings.preview}
           onLoad={() => setLoaded(true)}
           className="relative h-full w-full"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -49,7 +50,7 @@ export function EmbedPreview({ url }: { url: string }) {
         rel="noreferrer"
         className="self-start text-xs text-ink-faint underline hover:text-ink"
       >
-        Trouble loading? Open in a new tab
+        {t.recordings.trouble}
       </a>
     </div>
   )

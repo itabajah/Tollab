@@ -10,8 +10,8 @@ const variantClasses: Record<Variant, string> = {
 }
 
 const sizeClasses: Record<Size, string> = {
-  sm: 'p-1.5',
-  md: 'p-2',
+  sm: 'min-h-9 min-w-9',
+  md: 'min-h-11 min-w-11',
 }
 
 export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

@@ -1,9 +1,13 @@
-import type { AppData } from '@/domain/model'
+import { clampText, SUPPORTED_DATA_VERSION, VALIDATION_LIMITS, type AppData } from '@/domain/model'
+import { t } from '@/lib/i18n'
+import { fromOlderApp, refillDetails } from './olderApp'
+import { restoreDetails } from './restoreDetails'
+import { compareIso, mergeAppData, sameContent } from './merge3'
 
 /**
- * The framework-free cloud-merge core. Mirrors the legacy single-node-per-user
- * model: one payload holds every profile, and login-time reconciliation is a
- * pure last-write-wins union of the local and cloud payloads.
+ * The framework-free cloud-merge core. One payload holds every profile of a
+ * user; reconciling two of them is a three-way merge against the last copy both
+ * sides had in common.
  */
 
 export interface CloudProfile {
@@ -11,109 +15,165 @@ export interface CloudProfile {
   name: string
   lastModified: string | null
   data: AppData | null
+  /** Data version of the app that saved it in this browser; this build's when left out. */
+  dataVersion?: number
 }
 
 export interface CloudPayload {
   activeProfileId: string | null
   profiles: CloudProfile[]
+  /** The latest write by an older app that this copy was built on. */
+  olderWrite?: string | undefined
 }
 
-/**
- * Orders two ISO timestamps the way the legacy sync did: a present value beats a
- * missing one, two missing/unparseable values compare equal, otherwise it is a
- * plain chronological comparison. Returns <0 when `a` is older, >0 when newer,
- * 0 when equal or indeterminate.
- */
-export function compareIso(a: string | null, b: string | null): number {
-  if (!a && !b) return 0
-  if (!a) return -1
-  if (!b) return 1
-  const at = Date.parse(a)
-  const bt = Date.parse(b)
-  if (Number.isNaN(at) && Number.isNaN(bt)) return 0
-  if (Number.isNaN(at)) return -1
-  if (Number.isNaN(bt)) return 1
-  return at - bt
-}
+/** The name given to a profile the app creates by itself. */
+export const DEFAULT_PROFILE_NAME = 'Default Profile'
+
+/** What to call a profile on screen. The first one is saved with an English name. */
+export const profileLabel = (name: string) =>
+  name === DEFAULT_PROFILE_NAME ? t.profile.default : name
 
 /**
- * A profile with no real data — null blob or zero semesters. These are skipped
- * during merge so a freshly-created empty default profile can never clobber real
- * data already living in the cloud.
+ * A profile the app created by itself and nobody has used yet. Every fresh
+ * browser starts with one, so it must not pile up next to real profiles.
  */
-export function isEmptyProfile(p: CloudProfile): boolean {
-  if (!p.data) return true
-  return p.data.semesters.length === 0
+function isPlaceholder(p: CloudProfile): boolean {
+  return p.data !== null && p.data.semesters.length === 0 && p.name === DEFAULT_PROFILE_NAME
 }
 
 function cleanName(name: string): string {
-  return name.trim() || 'Profile'
+  return clampText(name.trim(), VALIDATION_LIMITS.PROFILE_NAME_MAX) || 'Profile'
 }
 
 /** First name in the `Base`, `Base (2)`, `Base (3)`… sequence not already taken. */
 function makeNameUnique(desired: string, taken: Set<string>): string {
-  const base = cleanName(desired)
-  if (!taken.has(base)) return base
-  let counter = 2
-  let next = `${base} (${counter})`
-  while (taken.has(next)) {
-    counter += 1
-    next = `${base} (${counter})`
+  if (!taken.has(desired)) return desired
+  for (let counter = 2; ; counter++) {
+    const suffix = ` (${counter})`
+    const next = clampText(desired, VALIDATION_LIMITS.PROFILE_NAME_MAX - suffix.length) + suffix
+    if (!taken.has(next)) return next
   }
-  return next
+}
+
+function sameProfile(a: CloudProfile, b: CloudProfile): boolean {
+  if (a.name !== b.name) return false
+  if (a.data === null || b.data === null) return a.data === b.data
+  return sameContent(a.data, b.data)
+}
+
+/** Whether two payloads hold the same profiles, ignoring order and which one is active. */
+export function samePayload(a: CloudPayload, b: CloudPayload): boolean {
+  const byId = new Map(b.profiles.map((p) => [p.id, p]))
+  return (
+    a.profiles.length === b.profiles.length &&
+    a.profiles.every((p) => {
+      const other = byId.get(p.id)
+      return other !== undefined && sameProfile(p, other)
+    })
+  )
+}
+
+function mergeProfile(
+  base: CloudProfile | undefined,
+  local: CloudProfile,
+  cloud: CloudProfile,
+  now: Date,
+  options: PayloadMergeOptions & { unseenOlderWrite: boolean },
+): CloudProfile {
+  // Data that can't be read here says nothing about what the user wants.
+  if (local.data === null) return cloud
+  if (cloud.data === null) return local
+  const cloudVersion = options.cloudDataVersion ?? SUPPORTED_DATA_VERSION
+  const localVersion = local.dataVersion ?? SUPPORTED_DATA_VERSION
+  const known = base?.data ?? null
+  let localData: AppData
+  let cloudData: AppData
+  if (known === null) {
+    cloudData = restoreDetails(cloud.data, local.data, cloudVersion)
+    localData = restoreDetails(local.data, cloudData, localVersion)
+  } else {
+    localData = fromOlderApp(local.data, known, localVersion)
+    cloudData =
+      options.unseenOlderWrite && cloudVersion >= SUPPORTED_DATA_VERSION
+        ? refillDetails(cloud.data, known, now)
+        : fromOlderApp(cloud.data, known, cloudVersion)
+  }
+  const data = mergeAppData(known, localData, cloudData, now, {
+    remoteDeletes: options.cloudDeletes ?? true,
+  })
+  let name = compareIso(local.lastModified, cloud.lastModified) >= 0 ? local.name : cloud.name
+  if (base && local.name === base.name) name = cloud.name
+  else if (base && cloud.name === base.name) name = local.name
+  return { id: local.id, name, lastModified: data.lastModified, data }
+}
+
+export interface PayloadMergeOptions {
+  /**
+   * The last cloud copy already merged into `local`. Tells a deletion on one
+   * side from an addition on the other; without it nothing counts as deleted.
+   */
+  base?: CloudPayload | null
+  /** False when the cloud copy was written by a client that may drop data by mistake. */
+  cloudDeletes?: boolean
+  /** Data version of the build that wrote the cloud copy; this build's when left out. */
+  cloudDataVersion?: number
 }
 
 /**
- * Unions two payloads by profile id. For a profile present on both sides the
- * newer `lastModified` wins (ties and unparseable timestamps favour local).
- * Empty profiles are dropped, colliding names are de-duped with numeric
- * suffixes, and the active profile resolves to local → cloud → first survivor.
- * Pure: inputs are never mutated.
- *
- * `_now` is accepted for signature parity with the record builders; the merged
- * payload carries no top-level timestamp of its own.
+ * Merges two payloads by profile id, and each shared profile item by item (see
+ * {@link mergeAppData}). A deleted profile stays deleted unless the other side
+ * changed it since. Unused default profiles are dropped once there is a real
+ * one, colliding names get numeric suffixes, and the active profile resolves to
+ * local → cloud → first survivor. Pure: inputs are never mutated.
  */
-export function mergePayloads(local: CloudPayload, cloud: CloudPayload, _now: Date): CloudPayload {
-  const taken = new Set<string>()
-  const byId = new Map<string, CloudProfile>()
-
-  for (const lp of local.profiles) {
-    if (!lp.id || isEmptyProfile(lp)) continue
-    const name = cleanName(lp.name)
-    taken.add(name)
-    byId.set(lp.id, { ...lp, name })
+export function mergePayloads(
+  local: CloudPayload,
+  cloud: CloudPayload,
+  now: Date,
+  mergeOptions: PayloadMergeOptions = {},
+): CloudPayload {
+  // An empty cloud was never written or was wiped. Neither is a request to
+  // delete everything on this device.
+  const base = cloud.profiles.length > 0 ? (mergeOptions.base ?? null) : null
+  // An older app wrote in between, and may have dropped things on the way.
+  const unseenOlderWrite =
+    base !== null && cloud.olderWrite !== undefined && cloud.olderWrite !== base.olderWrite
+  const options = {
+    ...mergeOptions,
+    unseenOlderWrite,
+    cloudDeletes: mergeOptions.cloudDeletes !== false && !unseenOlderWrite,
   }
+  const index = (payload: CloudPayload | null) =>
+    new Map(
+      (payload?.profiles ?? [])
+        .filter((p) => p.id)
+        .map((p) => [p.id, { ...p, name: cleanName(p.name) }] as const),
+    )
+  const [b, l, c] = [index(base), index(local), index(cloud)]
 
-  for (const raw of cloud.profiles) {
-    if (!raw.id || isEmptyProfile(raw)) continue
-    const cp: CloudProfile = { ...raw, name: cleanName(raw.name) }
-    const existing = byId.get(cp.id)
-
-    if (existing) {
-      const localWins = compareIso(existing.lastModified, cp.lastModified) >= 0
-      const chosen = localWins ? existing : cp
-      let finalName = cleanName(chosen.name)
-      if (finalName !== existing.name && taken.has(finalName)) {
-        finalName = makeNameUnique(finalName, taken)
-      }
-      byId.set(cp.id, { ...chosen, name: finalName })
-    } else {
-      const uniqueName = makeNameUnique(cp.name, taken)
-      byId.set(cp.id, { ...cp, name: uniqueName })
+  const survivors: CloudProfile[] = []
+  for (const id of new Set([...l.keys(), ...c.keys()])) {
+    const [before, mine, theirs] = [b.get(id), l.get(id), c.get(id)]
+    if (mine && theirs) {
+      survivors.push(mergeProfile(before, mine, theirs, now, options))
+      continue
     }
-
-    // Rebuild the taken-name set from the live profiles so a rename (the winning
-    // side changed the name of a shared-id profile) doesn't leave the old name
-    // orphaned in the set and spuriously suffix a later distinct profile.
-    taken.clear()
-    for (const p of byId.values()) taken.add(p.name)
+    const only = (mine ?? theirs)!
+    // On the other side it was deleted, if that side ever had it.
+    const deleted = before !== undefined && (theirs !== undefined || options.cloudDeletes)
+    if (!deleted || !sameProfile(only, before)) survivors.push(only)
   }
 
-  const profiles = Array.from(byId.values())
+  const used = survivors.filter((p) => !isPlaceholder(p) || b.has(p.id))
+  const taken = new Set<string>()
+  const profiles = (used.length > 0 ? used : survivors.slice(0, 1)).map((profile) => {
+    const name = makeNameUnique(profile.name, taken)
+    taken.add(name)
+    return { ...profile, name }
+  })
 
-  let activeProfileId = local.activeProfileId
-  if (!activeProfileId || !byId.has(activeProfileId)) activeProfileId = cloud.activeProfileId
-  if (!activeProfileId || !byId.has(activeProfileId)) activeProfileId = profiles[0]?.id ?? null
-
+  const has = (id: string | null) => profiles.some((p) => p.id === id)
+  const activeProfileId =
+    [local.activeProfileId, cloud.activeProfileId].find(has) ?? profiles[0]?.id ?? null
   return { activeProfileId, profiles }
 }

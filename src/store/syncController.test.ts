@@ -3,8 +3,9 @@ import { createSession } from './session'
 import { createFakeBackend, type FakeBackend } from '@/services/sync/fakeBackend'
 import { buildCloudRecord } from '@/services/sync/protocol'
 import type { AuthService, AuthUser } from '@/services/firebase/auth'
-import { createMemoryStorage } from '@/services/storage/localStore'
-import { appDataSchema } from '@/domain/model'
+import { createMemoryStorage, loadProfiles } from '@/services/storage/localStore'
+import { profileKey } from '@/services/storage/keys'
+import { appDataSchema, semesterSchema } from '@/domain/model'
 import type { CloudPayload } from '@/domain/merge'
 
 const NOW = new Date('2026-07-04T12:00:00Z')
@@ -89,11 +90,12 @@ describe('createSyncController', () => {
 
   it('forwards debounced local changes to the engine', async () => {
     vi.useFakeTimers()
-    const { controller, getBackend } = setup()
+    const { controller, session, getBackend } = setup()
     await controller.signIn()
     const backend = getBackend()!
     backend.saved.length = 0
 
+    session.appStore.getState().addSemester('Spring 2026')
     controller.notifyLocalChange()
     await vi.advanceTimersByTimeAsync(500)
     expect(backend.saved).toHaveLength(1)
@@ -112,24 +114,16 @@ describe('createSyncController', () => {
           name: 'Cloud Name',
           lastModified: NOW.toISOString(),
           data: {
-            semesters: [
-              {
-                id: 'rs',
-                name: 'Cloud Semester',
-                courses: [],
-                calendarSettings: { startHour: 8, endHour: 20, visibleDays: [0, 1, 2, 3, 4, 5] },
-                examViewMode: 'auto',
-                hiddenExamIds: [],
-                customExams: [],
-              },
-            ],
+            semesters: [semesterSchema.parse({ id: 'rs', name: 'Cloud Semester' })],
             settings: {
               theme: 'light',
+              themeFromDevice: false,
               colorTheme: 'colorful',
               baseColorHue: 200,
               showCompleted: true,
               showWatchedRecordings: false,
             },
+            gradeGoal: { target: null, priorPoints: 0, priorAverage: 0 },
             lastModified: NOW.toISOString(),
           },
         },
@@ -179,6 +173,69 @@ describe('createSyncController', () => {
     expect(session.appStore.getState().data.semesters[0]!.name).toBe('Cloud Semester')
   })
 
+  it('keeps the data of two accounts on one browser apart', async () => {
+    const { controller, session, emitUser, getBackends } = setup()
+    const names = () => session.appStore.getState().data.semesters.map((s) => s.name)
+    const synced = () => vi.waitFor(() => expect(controller.store.getState().status).toBe('synced'))
+
+    session.appStore.getState().addSemester('A’s semester')
+    emitUser({ uid: 'A', email: 'a@technion.ac.il' })
+    await synced()
+    emitUser(null)
+    session.appStore.getState().addSemester('A’s offline semester')
+
+    emitUser({ uid: 'B', email: 'b@technion.ac.il' })
+    await synced()
+    expect(names()).toEqual([])
+    expect(controller.store.getState().accountSwitched).toBe(true)
+    session.appStore.getState().addSemester('B’s semester')
+    await controller.flush()
+    expect(JSON.stringify(getBackends()[1]!.saved)).not.toContain('A’s')
+
+    emitUser(null)
+    emitUser({ uid: 'A', email: 'a@technion.ac.il' })
+    await synced()
+    expect(names()).toEqual(['A’s semester', 'A’s offline semester'])
+    expect(JSON.stringify(getBackends()[2]!.saved)).not.toContain('B’s')
+  })
+
+  it('never lists a profile without its data, which another tab would take as empty', async () => {
+    const { controller, session, storage, emitUser } = setup()
+    const bare: string[] = []
+    const watch = <A extends unknown[]>(write: (...args: A) => void) =>
+      function (...args: A) {
+        write(...args)
+        for (const { id } of loadProfiles(storage)) {
+          if (storage.getItem(profileKey(id)) === null) bare.push(`${String(args[0])} (${id})`)
+        }
+      }
+    storage.setItem = watch(storage.setItem)
+    storage.removeItem = watch(storage.removeItem)
+    const synced = () => vi.waitFor(() => expect(controller.store.getState().status).toBe('synced'))
+
+    for (const uid of ['A', 'B', 'A', 'B']) {
+      emitUser({ uid, email: `${uid}@technion.ac.il` })
+      await synced()
+      session.createProfile(`Second ${uid}`)
+      await controller.flush()
+      emitUser(null)
+    }
+    for (const { id } of session.profilesStore.getState().profiles) session.deleteProfile(id)
+    expect(bare).toEqual([])
+  })
+
+  it('does not sync when there is no room to keep two accounts apart', async () => {
+    const { controller, storage, emitUser, getBackends } = setup()
+    emitUser({ uid: 'A', email: 'a@technion.ac.il' })
+    await vi.waitFor(() => expect(controller.store.getState().status).toBe('synced'))
+    storage.setItem = () => {
+      throw new DOMException('quota', 'QuotaExceededError')
+    }
+    emitUser({ uid: 'B', email: 'b@technion.ac.il' })
+    expect(controller.store.getState().status).toBe('error')
+    expect(getBackends()).toHaveLength(1)
+  })
+
   it('surfaces a failed engine start as error status without throwing', async () => {
     const storage = createMemoryStorage()
     const session = createSession({ storage, now: () => NOW })
@@ -202,7 +259,7 @@ describe('createSyncController', () => {
   })
 
   it('does not leak account A’s engine when switching directly to account B', async () => {
-    const { controller, emitUser, getBackends } = setup()
+    const { controller, session, emitUser, getBackends } = setup()
 
     emitUser({ uid: 'A', email: 'a@technion.ac.il' })
     await vi.waitFor(() => expect(controller.store.getState().status).toBe('synced'))
@@ -219,6 +276,7 @@ describe('createSyncController', () => {
     // A local change + flush now reaches ONLY B's engine; A's was torn down first.
     backendA.saved.length = 0
     backendB.saved.length = 0
+    session.appStore.getState().addSemester('Spring 2026')
     controller.notifyLocalChange()
     await controller.flush()
     expect(backendB.saved.length).toBeGreaterThanOrEqual(1)

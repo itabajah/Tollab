@@ -4,11 +4,10 @@ import {
   daysBetween,
   daysUntil,
   convertDdMmYyyy,
+  fullYear,
   parseIcsDate,
   weekRangeFor,
-  isYmdInWeek,
   formatShortDate,
-  todayYmd,
   hhmmToMinutes,
 } from './dates'
 
@@ -26,6 +25,13 @@ describe('parseYmd / formatYmd', () => {
     expect(parseYmd('')).toBeNull()
     expect(parseYmd('not-a-date')).toBeNull()
     expect(parseYmd('2026-13-45')).toBeNull()
+  })
+})
+
+describe('fullYear', () => {
+  it('completes a year of two digits only', () => {
+    expect(fullYear('0027-01-05')).toBe('2027-01-05')
+    for (const ymd of ['2027-01-05', '0202-01-05', '']) expect(fullYear(ymd)).toBe(ymd)
   })
 })
 
@@ -80,20 +86,12 @@ describe('parseIcsDate', () => {
   })
 })
 
-describe('weekRangeFor / isYmdInWeek', () => {
+describe('weekRangeFor', () => {
   it('spans Sunday..Saturday around the given date', () => {
     // 2026-07-04 is a Saturday
     const { start, end } = weekRangeFor(new Date('2026-07-04T15:00:00'))
     expect(formatYmd(start)).toBe('2026-06-28') // Sunday
     expect(formatYmd(end)).toBe('2026-07-04') // Saturday
-  })
-
-  it('checks membership by calendar day', () => {
-    const now = new Date('2026-07-01T12:00:00') // Wednesday
-    expect(isYmdInWeek('2026-06-28', now)).toBe(true)
-    expect(isYmdInWeek('2026-07-04', now)).toBe(true)
-    expect(isYmdInWeek('2026-07-05', now)).toBe(false)
-    expect(isYmdInWeek('', now)).toBe(false)
   })
 })
 
@@ -105,16 +103,12 @@ describe('hhmmToMinutes', () => {
   })
 })
 
-describe('formatShortDate / todayYmd', () => {
+describe('formatShortDate', () => {
   it('formats a ymd as a short readable date', () => {
     expect(formatShortDate('2026-02-01')).toBe('Feb 1')
   })
 
   it('returns empty string for invalid ymd', () => {
     expect(formatShortDate('')).toBe('')
-  })
-
-  it('todayYmd formats the given now', () => {
-    expect(todayYmd(new Date('2026-07-04T23:59:00'))).toBe('2026-07-04')
   })
 })

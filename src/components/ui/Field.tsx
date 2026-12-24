@@ -11,7 +11,7 @@ import { ChevronDownIcon } from './icons'
 // Shared control styling: token radius, a visible focus ring, and an automatic
 // error affordance when the control carries aria-invalid (callers opt in).
 const controlClasses =
-  'w-full rounded-control border border-line-strong bg-panel px-2.5 py-1.5 text-sm text-ink transition-colors placeholder:text-ink-faint focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 aria-[invalid=true]:border-error-border aria-[invalid=true]:focus:border-error-border'
+  'w-full rounded-control border border-line-strong bg-panel px-3 py-2.5 text-base text-ink transition-colors placeholder:text-ink-faint focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 aria-[invalid=true]:border-error-border aria-[invalid=true]:focus:border-error-border'
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cn(controlClasses, className)} />
@@ -26,15 +26,15 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
   // caller's className sizes the wrapper (e.g. flex-1); the <select> stays w-full.
   return (
     <div className={cn('relative', className)}>
-      <select {...props} className={cn(controlClasses, 'cursor-pointer appearance-none pr-8')}>
+      <select {...props} className={cn(controlClasses, 'cursor-pointer appearance-none pe-8')}>
         {children}
       </select>
-      <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink-faint" />
+      <ChevronDownIcon className="pointer-events-none absolute top-1/2 end-2.5 size-4 -translate-y-1/2 text-ink-faint" />
     </div>
   )
 }
 
-/** Uppercase micro-label + control, matching the legacy form language. */
+/** A label, its control, and a hint or an error. */
 export function Field({
   label,
   children,
@@ -53,9 +53,9 @@ export function Field({
         {label}
       </label>
       {children(id)}
-      {hint && !error ? <p className="text-xs text-ink-faint">{hint}</p> : null}
+      {hint && !error ? <p className="text-sm text-ink-faint">{hint}</p> : null}
       {error ? (
-        <p role="alert" className="text-xs text-error-text">
+        <p role="alert" className="text-sm text-error-text">
           {error}
         </p>
       ) : null}

@@ -38,6 +38,12 @@ describe('getVideoEmbedInfo', () => {
     )
   })
 
+  it('builds an embed url from /live/ path links', () => {
+    expect(getVideoEmbedInfo('https://www.youtube.com/live/dQw4w9WgXcQ?si=xyz').embedUrl).toBe(
+      'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    )
+  })
+
   it('builds an embed url from a music.youtube.com watch link', () => {
     expect(getVideoEmbedInfo('https://music.youtube.com/watch?v=dQw4w9WgXcQ').embedUrl).toBe(
       'https://www.youtube.com/embed/dQw4w9WgXcQ',
@@ -50,6 +56,13 @@ describe('getVideoEmbedInfo', () => {
     const info = getVideoEmbedInfo(url)
     expect(info.platform).toBe('panopto')
     expect(info.embedUrl).toBeNull()
+  })
+
+  it('embeds Panopto links typed without https://', () => {
+    const id = 'aaaabbbb-cccc-dddd-eeee-ffff00001111'
+    expect(
+      getVideoEmbedInfo(`panopto.technion.ac.il/Panopto/Pages/Viewer.aspx?id=${id}`).embedUrl,
+    ).toContain(`https://panopto.technion.ac.il/Panopto/Pages/Embed.aspx?id=${id}`)
   })
 
   it('returns null embed for youtube urls without a video id', () => {

@@ -1,6 +1,7 @@
 import * as RadixDialog from '@radix-ui/react-dialog'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { t } from '@/lib/i18n'
 import { IconButton } from './IconButton'
 import { CloseIcon } from './icons'
 
@@ -37,16 +38,15 @@ export function Dialog({
             // keyframes animate `transform`, so they must own the -50%/-50%
             // centering too — otherwise the two compose and the dialog animates
             // in off-center, then snaps to center when the animation ends.
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[90vh] w-[95vw] [transform:translate(-50%,-50%)] flex-col rounded-overlay border border-line bg-panel shadow-lg focus:outline-none data-[state=closed]:animate-[dialog-out_var(--duration-fast)_var(--ease-standard)] data-[state=open]:animate-[dialog-in_var(--duration-base)_var(--ease-emphasized)]',
-            wide ? 'max-w-[700px]' : 'max-w-[440px]',
+            // A second click of a double click must not reach a window that is closing.
+            'data-[state=closed]:pointer-events-none! fixed top-1/2 left-1/2 z-50 flex max-h-[90vh] w-[95vw] [transform:translate(-50%,-50%)] flex-col overflow-hidden rounded-overlay border border-line bg-panel shadow-lg focus:outline-none data-[state=closed]:animate-[dialog-out_var(--duration-fast)_var(--ease-standard)] data-[state=open]:animate-[dialog-in_var(--duration-base)_var(--ease-emphasized)]',
+            wide ? 'max-w-[700px]' : 'max-w-[480px]',
           )}
         >
-          <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
-            <RadixDialog.Title className="text-base font-semibold text-ink">
-              {title}
-            </RadixDialog.Title>
+          <div className="flex items-center justify-between px-5 pt-4 pb-2">
+            <RadixDialog.Title className="text-xl font-bold text-ink">{title}</RadixDialog.Title>
             <RadixDialog.Close asChild>
-              <IconButton aria-label="Close" variant="ghost" size="sm" className="-mr-1.5">
+              <IconButton aria-label={t.common.close} variant="ghost" className="-me-2">
                 <CloseIcon />
               </IconButton>
             </RadixDialog.Close>
@@ -54,7 +54,7 @@ export function Dialog({
           {description ? (
             <RadixDialog.Description className="sr-only">{description}</RadixDialog.Description>
           ) : null}
-          <div className="overflow-y-auto px-5 py-4">{children}</div>
+          <div className="overflow-y-auto px-5 pt-2 pb-5">{children}</div>
           {footer ? (
             <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3.5">
               {footer}
@@ -67,5 +67,5 @@ export function Dialog({
 }
 
 export function DialogActions({ children }: { children: ReactNode }) {
-  return <div className="mt-5 flex items-center justify-end gap-2">{children}</div>
+  return <div className="mt-2 flex flex-wrap items-center justify-end gap-2">{children}</div>
 }

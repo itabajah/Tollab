@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { appDataSchema, type AppData } from '@/domain/model'
+import {
+  appDataSchema,
+  isFromNewerVersion,
+  SUPPORTED_DATA_VERSION,
+  type AppData,
+} from '@/domain/model'
+import { t } from '@/lib/i18n'
 
 export class ImportError extends Error {
   constructor(message: string) {
@@ -19,6 +25,7 @@ const exportFileSchemaV3 = z.object({
 export interface ExportFileV3 {
   format: 'tollab'
   version: 3
+  dataVersion: number
   exportedAt: string
   profile: { name: string }
   data: AppData
@@ -29,26 +36,79 @@ export function buildExportFile(
   data: AppData,
   exportedAt: string,
 ): ExportFileV3 {
-  return { format: 'tollab', version: 3, exportedAt, profile: { name: profileName }, data }
+  return {
+    format: 'tollab',
+    version: 3,
+    dataVersion: SUPPORTED_DATA_VERSION,
+    exportedAt,
+    profile: { name: profileName },
+    data,
+  }
 }
 
-export interface ParsedImport {
-  profileName: string | null
+/** A profile as it goes into a file and comes out of it. */
+export interface SavedProfile {
+  name: string
+  /** It was the open one. */
+  active: boolean
   data: AppData
 }
 
-/** Accepts only v3 export files (`{format:'tollab', version:3, ...}`). */
-export function parseImportFile(raw: unknown): ParsedImport {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new ImportError('Not a Tollab export file')
+/**
+ * Every profile in one file. The format has a name of its own, so that a version
+ * that only knows single profiles refuses the file instead of reading a part.
+ */
+export interface BackupFile {
+  format: 'tollab-backup'
+  version: 3
+  dataVersion: number
+  exportedAt: string
+  profiles: SavedProfile[]
+}
+
+export function buildBackupFile(profiles: SavedProfile[], exportedAt: string): BackupFile {
+  return {
+    format: 'tollab-backup',
+    version: 3,
+    dataVersion: SUPPORTED_DATA_VERSION,
+    exportedAt,
+    profiles,
   }
-  const obj = raw as Record<string, unknown>
+}
 
-  if (obj.format !== 'tollab') throw new ImportError('Not a Tollab export file')
+const savedProfileSchema = z.object({
+  name: z.string().catch(''),
+  active: z.boolean().catch(false),
+  data: appDataSchema,
+})
 
-  const result = exportFileSchemaV3.safeParse(obj)
-  if (!result.success) throw new ImportError('Corrupt Tollab v3 export file')
-  return { profileName: result.data.profile?.name ?? null, data: result.data.data }
+export interface ParsedImport {
+  profiles: SavedProfile[]
+  /** How many more the file holds that can't be read. */
+  unreadable: number
+}
+
+/** Reads a backup of everything, or a file with one profile from any version. */
+export function parseImportFile(raw: unknown): ParsedImport {
+  const obj = (typeof raw === 'object' ? raw : null) as Record<string, unknown> | null
+  if (obj?.format !== 'tollab' && obj?.format !== 'tollab-backup') {
+    throw new ImportError(t.backup.errors.notBackup)
+  }
+  if (isFromNewerVersion(obj)) {
+    throw new ImportError(t.backup.errors.newer)
+  }
+
+  if (obj.format === 'tollab') {
+    const result = exportFileSchemaV3.safeParse(obj)
+    if (!result.success) throw new ImportError(t.backup.errors.damaged)
+    const { profile, data } = result.data
+    return { profiles: [{ name: profile?.name ?? '', active: true, data }], unreadable: 0 }
+  }
+
+  const entries = Array.isArray(obj.profiles) ? (obj.profiles as unknown[]) : []
+  const profiles = entries.flatMap((entry) => savedProfileSchema.safeParse(entry).data ?? [])
+  if (profiles.length === 0) throw new ImportError(t.backup.errors.damaged)
+  return { profiles, unreadable: entries.length - profiles.length }
 }
 
 /** `tollab-<safe name>-<YYYY-MM-DD>.json`, matching the legacy convention. */

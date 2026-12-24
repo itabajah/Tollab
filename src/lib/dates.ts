@@ -4,6 +4,8 @@
  * matching the legacy app.
  */
 
+import { t } from '@/lib/i18n'
+
 const YMD = /^(\d{4})-(\d{2})-(\d{2})$/
 
 /** Parses a ymd string to a local-midnight Date; null when invalid. */
@@ -23,9 +25,11 @@ export function formatYmd(date: Date): string {
   return `${date.getFullYear()}-${mm}-${dd}`
 }
 
-export function todayYmd(now: Date): string {
-  return formatYmd(now)
-}
+/** The dates that can be typed. With a limit, browsers also end a year after four digits. */
+export const DATE_LIMITS = { min: '2000-01-01', max: '2099-12-31' } as const
+
+/** '0027-01-05' is 5 January 2027 with a year typed in two digits. Anything else stays. */
+export const fullYear = (ymd: string): string => ymd.replace(/^00(\d{2}-\d{2}-\d{2})$/, '20$1')
 
 /** Minutes since midnight for an `HH:MM` string (no validation; see `hhmmSchema`). */
 export function hhmmToMinutes(hhmm: string): number {
@@ -81,18 +85,35 @@ export function weekRangeFor(date: Date): { start: Date; end: Date } {
   return { start, end }
 }
 
-export function isYmdInWeek(ymd: string, now: Date): boolean {
-  const date = parseYmd(ymd)
-  if (!date) return false
-  const { start, end } = weekRangeFor(now)
-  return date >= start && date <= end
-}
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-/** "Feb 1" style short date for chips and roadmap nodes. */
+/** "Feb 1" style short date for chips and roadmap nodes, in the current language. */
 export function formatShortDate(ymd: string): string {
   const date = parseYmd(ymd)
-  if (!date) return ''
-  return `${MONTHS[date.getMonth()]} ${date.getDate()}`
+  return date ? t.dates.short(date) : ''
+}
+
+/** "Sun 7 Feb" in the current language; '' when there is no date. */
+export function formatDay(ymd: string): string {
+  const date = parseYmd(ymd)
+  return date ? t.dates.day(date) : ''
+}
+
+/** Sunday first, as `Date.getDay` counts them. */
+export const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const
+
+export function addDays(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
+}
+
+/** "HH:MM" on the clock. */
+export function formatClock(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+/** "12 min", "1 h" or "2 h 10 min". Never negative. */
+export function formatDuration(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes))
+  const hours = Math.floor(total / 60)
+  const mins = total % 60
+  if (hours === 0) return t.dates.minutes(mins)
+  return mins === 0 ? t.dates.hours(hours) : t.dates.hoursAndMinutes(hours, mins)
 }

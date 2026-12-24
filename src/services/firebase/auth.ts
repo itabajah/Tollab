@@ -17,6 +17,8 @@ export interface AuthUser {
 export interface AuthService {
   currentUser(): AuthUser | null
   onChange(callback: (user: AuthUser | null) => void): () => void
+  /** Called when a sign-in button appears, to have everything ready for the click. */
+  prepare?(): void
   signIn(): Promise<void>
   signOut(): Promise<void>
 }

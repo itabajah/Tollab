@@ -6,16 +6,18 @@ import {
   nextLinkLabel,
   dueBucket,
   isOverdue,
-  homeworkProgress,
 } from '@/domain/homework'
 
 function hw(overrides: Partial<Homework> & { id: string }): Homework {
   return {
     title: overrides.id,
     dueDate: '',
+    dueTime: '',
     completed: false,
     notes: '',
     links: [],
+    groupId: '',
+    mark: null,
     ...overrides,
   }
 }
@@ -336,22 +338,29 @@ describe('isOverdue', () => {
   })
 })
 
-describe('homeworkProgress', () => {
-  it('returns zeros for an empty list', () => {
-    expect(homeworkProgress([])).toEqual({ done: 0, total: 0 })
+describe('due times', () => {
+  const at = (h: number, m: number) => new Date(2026, 6, 4, h, m, 30)
+  const timed = hw({ id: 'a', dueDate: '2026-07-04', dueTime: '14:00' })
+
+  it('is late once the due minute has ended', () => {
+    expect(dueBucket(timed, at(14, 0))).toBe('today')
+    expect(isOverdue(timed, at(14, 1))).toBe(true)
+    expect(isOverdue({ ...timed, completed: true }, at(14, 1))).toBe(false)
   })
 
-  it('counts completed items', () => {
+  it('without a time is late only after the day ends', () => {
+    expect(isOverdue({ ...timed, dueTime: '' }, at(23, 59))).toBe(false)
+  })
+
+  it('sorts by time within a day, with untimed homework at the end of it', () => {
     const items = [
-      hw({ id: 'a', completed: true }),
-      hw({ id: 'b', completed: false }),
-      hw({ id: 'c', completed: true }),
+      hw({ id: 'untimed', dueDate: '2026-07-04' }),
+      hw({ id: 'late', dueDate: '2026-07-04', dueTime: '23:59' }),
+      hw({ id: 'early', dueDate: '2026-07-04', dueTime: '09:00' }),
+      hw({ id: 'next', dueDate: '2026-07-05', dueTime: '08:00' }),
     ]
-    expect(homeworkProgress(items)).toEqual({ done: 2, total: 3 })
-  })
-
-  it('handles all-complete and none-complete', () => {
-    expect(homeworkProgress([hw({ id: 'a', completed: true })])).toEqual({ done: 1, total: 1 })
-    expect(homeworkProgress([hw({ id: 'a' })])).toEqual({ done: 0, total: 1 })
+    const ids = (order: 'date_asc' | 'date_desc') => sortHomework(items, order).map((h) => h.id)
+    expect(ids('date_asc')).toEqual(['early', 'late', 'untimed', 'next'])
+    expect(ids('date_desc')).toEqual(['next', 'untimed', 'late', 'early'])
   })
 })

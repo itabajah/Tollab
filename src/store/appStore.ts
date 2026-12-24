@@ -2,16 +2,25 @@ import { createStore } from 'zustand/vanilla'
 import { immer } from 'zustand/middleware/immer'
 import { current, produce } from 'immer'
 import {
+  calendarSettingsSchema,
+  courseSchema,
+  gradeGoalSchema,
+  semesterSchema,
+  settingsSchema,
+  studyPlanSchema,
   VALIDATION_LIMITS,
   type AppData,
   type CalendarSettings,
   type Course,
+  type GradeGoal,
   type Homework,
   type HomeworkSort,
   type RecordingSort,
+  type Semester,
   type Settings,
+  type StudyPlanData,
 } from '@/domain/model'
-import { createSemester, sortSemesters } from '@/domain/semester'
+import { createSemester, semesterTerm, sortSemesters } from '@/domain/semester'
 import { generateCourseColor } from '@/domain/colors'
 import { courseDetailFields, moveCourseInList, type CourseInput } from '@/domain/course'
 import { moveHomeworkAmongVisible, nextLinkLabel } from '@/domain/homework'
@@ -22,11 +31,13 @@ import {
   canRenameTab,
   newCustomTabId,
 } from '@/domain/recordings'
-import { examNodeId, newId } from '@/domain/ids'
+import { newId } from '@/domain/ids'
+import { deepEqual } from '@/lib/deepEqual'
 
 /** Detail fields patched by the course form (everything except id/recordings/homework). */
 export type CourseDetailPatch = ReturnType<typeof courseDetailFields>
 export type { CourseInput }
+export type SemesterDates = Pick<Semester, 'startDate' | 'endDate' | 'daysOff' | 'term'>
 
 /**
  * The per-profile application store: the active profile's AppData plus the
@@ -43,8 +54,12 @@ export interface AppStoreState {
   selectSemester: (id: string | null) => void
   addSemester: (name: string) => string
   renameSemester: (id: string, name: string) => void
+  /** First and last day of classes, days off and catalog term. */
+  updateSemesterDates: (id: string, patch: Partial<SemesterDates>) => void
   deleteSemester: (id: string) => void
   updateSettings: (patch: Partial<Settings>) => void
+  updateGradeGoal: (patch: Partial<GradeGoal>) => void
+  updateStudyPlan: (semesterId: string, patch: Partial<StudyPlanData>) => void
   updateCalendarSettings: (semesterId: string, patch: Partial<CalendarSettings>) => void
   /** Sets the color scheme and regenerates every course color (legacy resetAllColors). */
   applyColorTheme: (colorTheme: Settings['colorTheme'], baseColorHue: number) => void
@@ -58,11 +73,11 @@ export interface AppStoreState {
   updateCourse: (courseId: string, recipe: (course: Course) => void) => void
 
   // Homework (within a course of the current semester)
-  addHomework: (courseId: string, title: string, dueDate: string) => string | null
+  addHomework: (courseId: string, title: string, dueDate: string, dueTime?: string) => string | null
   updateHomework: (
     courseId: string,
     homeworkId: string,
-    patch: Partial<Pick<Homework, 'title' | 'dueDate' | 'notes'>>,
+    patch: Partial<Pick<Homework, 'title' | 'dueDate' | 'dueTime' | 'notes' | 'groupId' | 'mark'>>,
   ) => void
   removeHomework: (courseId: string, homeworkId: string) => void
   toggleHomework: (courseId: string, homeworkId: string) => void
@@ -109,6 +124,18 @@ function newestSemesterId(data: AppData): string | null {
   return sortSemesters(data.semesters)[0]?.id ?? null
 }
 
+/**
+ * Runs a value through the schema that will read it back after a reload, so the
+ * store can never hold something the next page load can't open. Returns null
+ * when it isn't valid; keeps the original reference when nothing had to change.
+ */
+function readable<T>(schema: { safeParse: (v: unknown) => SafeResult<T> }, value: T): T | null {
+  const result = schema.safeParse(value)
+  if (!result.success) return null
+  return deepEqual(result.data, value) ? value : result.data
+}
+type SafeResult<T> = { success: true; data: T } | { success: false }
+
 export type AppStore = ReturnType<typeof createAppStore>
 
 export function createAppStore(initial: AppData, options: AppStoreOptions = {}) {
@@ -126,14 +153,12 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
           const semester = s.data.semesters.find((sem) => sem.id === s.currentSemesterId)
           const index = semester?.courses.findIndex((c) => c.id === courseId) ?? -1
           if (!semester || index === -1) return
-          // Run the recipe through immer's `produce`, which returns the SAME
-          // reference when nothing changed — a cheap, structural no-op check
-          // (no deep JSON.stringify). A no-op must not bump lastModified and then
-          // win an LWW merge against a real edit from another device; this also
-          // makes the protected-tab guards below true no-ops.
+          // A no-op must not bump lastModified and then win an LWW merge against a
+          // real edit from another device; this also makes the protected-tab
+          // guards below true no-ops.
           const prev = current(semester.courses[index]!)
-          const next = produce(prev, recipe)
-          if (next === prev) return
+          const next = readable(courseSchema, produce(prev, recipe))
+          if (next === null || deepEqual(next, prev)) return
           semester.courses[index] = next
           stamp(s)
         })
@@ -175,6 +200,19 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
             const semester = s.data.semesters.find((sem) => sem.id === id)
             if (!semester || semester.name === trimmed) return
             semester.name = trimmed
+            // The catalog follows the season and year of the name, when it has them.
+            semester.term &&= semesterTerm({ name: trimmed, term: '' }) ?? semester.term
+            stamp(s)
+          }),
+
+        updateSemesterDates: (id, patch) =>
+          set((s) => {
+            const index = s.data.semesters.findIndex((sem) => sem.id === id)
+            if (index === -1) return
+            const prev = current(s.data.semesters[index]!)
+            const next = readable(semesterSchema, { ...prev, ...patch })
+            if (next === null || deepEqual(next, prev)) return
+            s.data.semesters[index] = next
             stamp(s)
           }),
 
@@ -189,7 +227,29 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
 
         updateSettings: (patch) =>
           set((s) => {
-            Object.assign(s.data.settings, patch)
+            const next = readable(settingsSchema, { ...current(s.data.settings), ...patch })
+            if (next === null) return
+            s.data.settings = next
+            stamp(s)
+          }),
+
+        updateGradeGoal: (patch) =>
+          set((s) => {
+            const prev = current(s.data.gradeGoal)
+            const next = readable(gradeGoalSchema, { ...prev, ...patch })
+            if (next === null || deepEqual(next, prev)) return
+            s.data.gradeGoal = next
+            stamp(s)
+          }),
+
+        updateStudyPlan: (semesterId, patch) =>
+          set((s) => {
+            const semester = s.data.semesters.find((sem) => sem.id === semesterId)
+            if (!semester) return
+            const prev = current(semester.studyPlan)
+            const next = readable(studyPlanSchema, { ...prev, ...patch })
+            if (next === null || deepEqual(next, prev)) return
+            semester.studyPlan = next
             stamp(s)
           }),
 
@@ -197,7 +257,12 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
           set((s) => {
             const semester = s.data.semesters.find((sem) => sem.id === semesterId)
             if (!semester) return
-            Object.assign(semester.calendarSettings, patch)
+            const next = readable(calendarSettingsSchema, {
+              ...current(semester.calendarSettings),
+              ...patch,
+            })
+            if (next === null) return
+            semester.calendarSettings = next
             stamp(s)
           }),
 
@@ -219,8 +284,9 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
         addCourse: (course) =>
           set((s) => {
             const semester = s.data.semesters.find((sem) => sem.id === s.currentSemesterId)
-            if (!semester) return
-            semester.courses.push(course)
+            const next = readable(courseSchema, course)
+            if (!semester || next === null) return
+            semester.courses.push(next)
             stamp(s)
           }),
 
@@ -229,10 +295,15 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
             const semester = s.data.semesters.find((sem) => sem.id === s.currentSemesterId)
             if (!semester) return
             semester.courses = semester.courses.filter((c) => c.id !== courseId)
-            // Drop any hidden-exam ids that referenced this course's roadmap nodes,
-            // so deleting a course doesn't leave orphaned ids that sync forever.
-            const orphaned = new Set([examNodeId(courseId, 'A'), examNodeId(courseId, 'B')])
-            semester.hiddenExamIds = semester.hiddenExamIds.filter((id) => !orphaned.has(id))
+            // Drop what referred to this course's exams, so deleting a course
+            // doesn't leave orphaned ids that sync forever.
+            const orphaned = (id: string) => id.startsWith(`${courseId}:`)
+            const { studyPlan } = semester
+            semester.hiddenExamIds = semester.hiddenExamIds.filter((id) => !orphaned(id))
+            studyPlan.sessions = studyPlan.sessions.filter((s) => !orphaned(s.examId))
+            for (const id of Object.keys(studyPlan.hours)) {
+              if (orphaned(id)) delete studyPlan.hours[id]
+            }
             stamp(s)
           }),
 
@@ -252,7 +323,7 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
         updateCourse: (courseId, recipe) => mutateCourse(courseId, recipe),
 
         // -- Homework --------------------------------------------------------
-        addHomework: (courseId, title, dueDate) => {
+        addHomework: (courseId, title, dueDate, dueTime = '') => {
           const trimmed = title.trim()
           if (trimmed.length === 0) return null
           const id = newId()
@@ -261,9 +332,12 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
               id,
               title: trimmed,
               dueDate,
+              dueTime,
               completed: false,
               notes: '',
               links: [],
+              groupId: '',
+              mark: null,
             })
           })
           return id
@@ -272,7 +346,11 @@ export function createAppStore(initial: AppData, options: AppStoreOptions = {}) 
         updateHomework: (courseId, homeworkId, patch) =>
           mutateCourse(courseId, (course) => {
             const hw = course.homework.find((h) => h.id === homeworkId)
-            if (hw) Object.assign(hw, patch)
+            if (!hw) return
+            const { title, ...rest } = patch
+            Object.assign(hw, rest)
+            // A blank title is half-finished typing, not an edit to keep.
+            if (title?.trim()) hw.title = title
           }),
 
         removeHomework: (courseId, homeworkId) =>

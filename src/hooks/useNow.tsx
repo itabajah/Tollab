@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
  * A single ticking clock shared through context. Mounting one `NowProvider`
  * near the app root means only the components that actually read the time
  * (`useNow()` consumers: the calendar now-line, exam urgency, homework due
- * labels, the radar) re-render on each tick — the rest of the tree (e.g. the
+ * labels, Today) re-render on each tick — the rest of the tree (e.g. the
  * course list) is untouched. Previously a `useNow()` at the app root re-rendered
  * everything every minute.
  */
@@ -19,8 +19,14 @@ export function NowProvider({
 }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), intervalMs)
-    return () => clearInterval(id)
+    const tick = () => setNow(new Date())
+    const id = setInterval(tick, intervalMs)
+    // A phone stops the interval in the background, and would come back to an old time.
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', tick)
+    }
   }, [intervalMs])
   return <NowContext.Provider value={now}>{children}</NowContext.Provider>
 }

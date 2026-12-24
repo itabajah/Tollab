@@ -1,4 +1,4 @@
-import { buildCloudRecord, normalizeCloudRecord, cloudRecordSchema } from './protocol'
+import { buildCloudRecord, readCloudRecord, cloudRecordSchema } from './protocol'
 import { appDataSchema, type AppData } from '@/domain/model'
 import type { CloudPayload } from '@/domain/merge'
 
@@ -10,6 +10,11 @@ function data(name: string): AppData {
     settings: {},
     lastModified: NOW.toISOString(),
   })
+}
+
+function read(raw: unknown) {
+  const result = readCloudRecord(raw)
+  return result.status === 'ok' ? result.record : null
 }
 
 const payload: CloudPayload = {
@@ -28,7 +33,7 @@ describe('buildCloudRecord / v3 round-trip', () => {
 
   it('normalizes a v3 record back, preserving echo fields', () => {
     const record = buildCloudRecord(payload, 'client-a', 'write-1', NOW)
-    const normalized = normalizeCloudRecord(record)
+    const normalized = read(record)
     expect(normalized).not.toBeNull()
     expect(normalized!.clientId).toBe('client-a')
     expect(normalized!.writeId).toBe('write-1')
@@ -47,7 +52,7 @@ describe('buildCloudRecord / v3 round-trip', () => {
         profiles: [{ id: 'p1', name: 'Main' /* lastModified + data omitted */ }],
       },
     }
-    const normalized = normalizeCloudRecord(fromFirebase)
+    const normalized = read(fromFirebase)
     expect(normalized).not.toBeNull()
     expect(normalized!.payload.activeProfileId).toBeNull()
     expect(normalized!.payload.profiles[0]!.lastModified).toBeNull()
@@ -55,13 +60,24 @@ describe('buildCloudRecord / v3 round-trip', () => {
   })
 })
 
-describe('normalizeCloudRecord — rejects non-v3', () => {
-  it('returns null for junk and for legacy (v1/v2) records', () => {
-    expect(normalizeCloudRecord(null)).toBeNull()
-    expect(normalizeCloudRecord('nope')).toBeNull()
-    expect(normalizeCloudRecord({ foo: 'bar' })).toBeNull()
-    // Legacy shapes are no longer understood — they must be ignored, not decoded.
-    expect(normalizeCloudRecord({ v: 2, payload: { a: 'p1', p: [] } })).toBeNull()
-    expect(normalizeCloudRecord({ version: 1, profiles: [] })).toBeNull()
+describe('readCloudRecord — anything it cannot read', () => {
+  const status = (raw: unknown) => readCloudRecord(raw).status
+
+  it('only calls missing data empty', () => {
+    expect(status(null)).toBe('empty')
+    expect(status(undefined)).toBe('empty')
+  })
+
+  it('reports junk and legacy (v1/v2) records as damaged, never as empty', () => {
+    expect(status('nope')).toBe('damaged')
+    expect(status({ foo: 'bar' })).toBe('damaged')
+    expect(status({ v: 2, payload: { a: 'p1', p: [] } })).toBe('damaged')
+    expect(status({ version: 1, profiles: [] })).toBe('damaged')
+  })
+
+  it('recognizes records from a newer version', () => {
+    const record = buildCloudRecord(payload, 'client-a', 'write-1', NOW)
+    expect(status({ ...record, v: 4 })).toBe('newer')
+    expect(status({ ...record, dataVersion: 99 })).toBe('newer')
   })
 })

@@ -3,16 +3,21 @@ import { buildCloudRecord } from './protocol'
 import type { CloudPayload } from '@/domain/merge'
 
 const NOW = new Date('2026-07-04T12:00:00Z')
-const payload: CloudPayload = { activeProfileId: null, profiles: [] }
+const payload: CloudPayload = {
+  activeProfileId: null,
+  profiles: [{ id: 'a', name: 'A', lastModified: null, data: null }],
+}
 
 describe('fakeBackend', () => {
-  it('records saves and returns the last stored value from load', async () => {
+  it('records writes and stores them without nulls, like Firebase', async () => {
     const backend = createFakeBackend()
     expect(await backend.load()).toBeNull()
     const record = buildCloudRecord(payload, 'c', 'w', NOW)
-    await backend.save(record)
-    expect(backend.saved).toHaveLength(1)
-    expect(await backend.load()).toEqual(record)
+    await backend.update((current) => (current === null ? record : undefined))
+    await backend.update((current) => (current === null ? record : undefined)) // left alone
+    expect(backend.saved).toEqual([record])
+    const stored = (await backend.load()) as { payload: unknown }
+    expect(stored.payload).toEqual({ profiles: [{ id: 'a', name: 'A' }] })
   })
 
   it('notifies subscribers on emitRemote and stops after unsubscribe', () => {

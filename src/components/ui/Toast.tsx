@@ -10,10 +10,11 @@ import {
 } from 'react'
 import { newId } from '@/domain/ids'
 import { cn } from '@/lib/cn'
+import { t } from '@/lib/i18n'
 
 /**
  * Toast notifications: bottom-right stack, max 5 visible (oldest evicted), 4s
- * auto-dismiss (6s for errors), colored left bar + status glyph per type, optional
+ * auto-dismiss (6s for errors, 10s with an action), colored left bar + status glyph per type, optional
  * action (undo pattern). The auto-dismiss timer pauses while the toast is hovered
  * or focused, and toasts animate out (not just in) before unmounting.
  */
@@ -48,6 +49,8 @@ const ToastContext = createContext<ToastApi | null>(null)
 const MAX_VISIBLE = 5
 const DEFAULT_DURATION = 4000
 const ERROR_DURATION = 6000
+// Time to notice a mistake and reach the button.
+const ACTION_DURATION = 10000
 // Grace period for the exit animation before the toast is unmounted (a fallback
 // for environments — e.g. jsdom — where `animationend` never fires).
 const EXIT_MS = 200
@@ -129,7 +132,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback(
     (type: ToastType, message: string, options: ToastOptions = {}) => {
       const id = newId()
-      const duration = options.duration ?? (type === 'error' ? ERROR_DURATION : DEFAULT_DURATION)
+      const duration =
+        options.duration ??
+        (options.action ? ACTION_DURATION : type === 'error' ? ERROR_DURATION : DEFAULT_DURATION)
       const entry: ToastEntry = { id, type, message, ...options, duration }
       setToasts((current) => {
         const next = [...current, entry]
@@ -165,8 +170,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <div
-        className="pointer-events-none fixed right-4 bottom-4 z-[70] flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2"
-        aria-label="Notifications"
+        role="region"
+        className="pointer-events-none fixed end-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[70] lg:bottom-4 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2"
+        aria-label={t.common.notifications}
       >
         {toasts.map((toast) => (
           <ToastCard
@@ -232,7 +238,7 @@ function ToastCard({
         {toast.action ? (
           <button
             type="button"
-            className="shrink-0 rounded-control border border-line-strong px-2 py-0.5 text-xs font-semibold text-ink transition-colors hover:bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="shrink-0 rounded-control border border-line-strong min-h-9 px-3 text-sm font-semibold text-ink transition-colors hover:bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             onClick={() => {
               toast.action?.onClick()
               onDismiss(toast.id)
@@ -243,7 +249,7 @@ function ToastCard({
         ) : null}
         <button
           type="button"
-          aria-label="Dismiss notification"
+          aria-label={t.common.dismiss}
           className="shrink-0 rounded-control text-lg leading-none text-ink-faint transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           onClick={() => onDismiss(toast.id)}
         >

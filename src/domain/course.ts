@@ -1,5 +1,8 @@
+import type { z } from 'zod'
 import {
   courseSchema,
+  examDatesSchema,
+  scheduleSlotSchema,
   createDefaultRecordingTabs,
   type Course,
   type ExamDates,
@@ -8,8 +11,10 @@ import {
 } from './model'
 import { newId } from './ids'
 import { courseColorFromHue } from './colors'
+import { tabLabel } from './recordings'
+import { t } from '@/lib/i18n'
 
-/** The editable fields collected by the course form. */
+/** The editable fields collected by the course form. Exam times and class details may be left out. */
 export interface CourseInput {
   name: string
   number: string
@@ -21,8 +26,8 @@ export interface CourseInput {
   syllabus: string
   notes: string
   hue: number
-  exams: ExamDates
-  schedule: ScheduleSlot[]
+  exams: z.input<typeof examDatesSchema>
+  schedule: z.input<typeof scheduleSlotSchema>[]
 }
 
 /** Course color from a hue, honoring the grayscale theme (legacy buildCourseData). */
@@ -57,6 +62,28 @@ export function createCourse(input: CourseInput, colorTheme: Settings['colorThem
   })
 }
 
+export function createClass(input: z.input<typeof scheduleSlotSchema>): ScheduleSlot {
+  return scheduleSlotSchema.parse({ id: newId(), ...input })
+}
+
+/** Where a class meets: its own room, or the course's location. */
+export function classRoom(course: Pick<Course, 'location'>, slot: ScheduleSlot): string {
+  return slot.room || course.location
+}
+
+/** Moves exams to other dates. The times of an exam whose date changed no longer hold. */
+export function withExamDates(
+  exams: ExamDates,
+  dates: Pick<ExamDates, 'moedA' | 'moedB'>,
+): ExamDates {
+  return {
+    ...exams,
+    ...dates,
+    ...(dates.moedA === exams.moedA ? {} : { moedAStart: '', moedAEnd: '' }),
+    ...(dates.moedB === exams.moedB ? {} : { moedBStart: '', moedBEnd: '' }),
+  }
+}
+
 export function moveCourseInList(courses: readonly Course[], id: string, delta: -1 | 1): Course[] {
   const index = courses.findIndex((c) => c.id === id)
   const target = index + delta
@@ -66,33 +93,27 @@ export function moveCourseInList(courses: readonly Course[], id: string, delta: 
   return next
 }
 
-export interface CourseProgress {
-  lectures: { watched: number; total: number }
-  tutorials: { watched: number; total: number }
-  homework: { completed: number; total: number }
+export interface Progress {
+  id: string
+  name: string
+  done: number
+  total: number
 }
 
-function tabProgress(course: Course, tabId: string): { watched: number; total: number } {
-  const items = course.recordings.tabs.find((t) => t.id === tabId)?.items ?? []
-  return { watched: items.filter((i) => i.watched).length, total: items.length }
-}
-
-export function courseProgress(course: Course): CourseProgress {
-  return {
-    lectures: tabProgress(course, 'lectures'),
-    tutorials: tabProgress(course, 'tutorials'),
-    homework: {
-      completed: course.homework.filter((h) => h.completed).length,
+/** How far along a course is: its homework, then each group of recordings. Empty lists are left out. */
+export function courseProgress(course: Pick<Course, 'homework' | 'recordings'>): Progress[] {
+  return [
+    {
+      id: 'homework',
+      name: t.homework.title,
+      done: course.homework.filter((hw) => hw.completed).length,
       total: course.homework.length,
     },
-  }
-}
-
-/** `#234247 • 3 pts • Grade: 90%` parts, omitting empties (legacy buildCourseMetaParts). */
-export function courseMetaParts(course: Course): string[] {
-  const parts: string[] = []
-  if (course.number) parts.push(`#${course.number}`)
-  if (course.points) parts.push(`${course.points} pts`)
-  if (course.grade) parts.push(`Grade: ${course.grade}%`)
-  return parts
+    ...course.recordings.tabs.map((tab) => ({
+      id: `recordings-${tab.id}`,
+      name: tabLabel(tab),
+      done: tab.items.filter((item) => item.watched).length,
+      total: tab.items.length,
+    })),
+  ].filter((part) => part.total > 0)
 }

@@ -1,12 +1,14 @@
-import { useRef } from 'react'
+import { profileLabel } from '@/domain/merge'
 import { useProfilesState, useSession } from '@/hooks/session'
 import { Button } from '@/components/ui/Button'
 import { Field, Select } from '@/components/ui/Field'
-import { useConfirm, usePrompt } from '@/components/ui/ConfirmProvider'
+import { usePrompt } from '@/components/ui/ConfirmProvider'
 import { useToast } from '@/components/ui/Toast'
-import { exportFileName, parseImportFile, ImportError } from '@/services/storage/exportImport'
+import { useSyncState } from '@/hooks/syncContext'
 import { CloudStatus } from '@/features/sync/CloudStatus'
-import { downloadJson } from './download'
+import { t } from '@/lib/i18n'
+import { BackupSection } from './BackupSection'
+import { DeleteProfileSection } from './DeleteProfileSection'
 import { SectionTitle } from './SectionTitle'
 
 export function ProfileTab() {
@@ -14,80 +16,44 @@ export function ProfileTab() {
   const profiles = useProfilesState((s) => s.profiles)
   const activeProfileId = useProfilesState((s) => s.activeProfileId)
   const prompt = usePrompt()
-  const confirm = useConfirm()
   const toast = useToast()
-  const fileInput = useRef<HTMLInputElement>(null)
+  const hasCloud = useSyncState((s) => s.status !== 'unavailable')
 
   const active = profiles.find((p) => p.id === activeProfileId)
 
   const addProfile = async () => {
     const name = await prompt({
-      title: 'New Profile',
-      label: 'Profile name',
-      saveLabel: 'Create',
-      validate: (v) => (v.trim() ? null : 'Profile name is required'),
+      title: t.profile.new,
+      label: t.profile.name,
+      saveLabel: t.profile.create,
+      validate: (v) => (v.trim() ? null : t.profile.nameRequired),
     })
     if (name === null) return
     const result = session.createProfile(name)
-    if (result.ok) toast.success(`Created profile ${name.trim()}`)
+    if (result.ok) toast.success(t.profile.created(name.trim()))
     else toast.error(result.error)
   }
 
   const renameActive = async () => {
     if (!active) return
     const name = await prompt({
-      title: 'Rename Profile',
-      label: 'Profile name',
-      initialValue: active.name,
-      validate: (v) => (v.trim() ? null : 'Profile name is required'),
+      title: t.profile.renameProfile,
+      label: t.profile.name,
+      initialValue: profileLabel(active.name),
+      validate: (v) => (v.trim() ? null : t.profile.nameRequired),
     })
-    if (name === null) return
+    if (name === null || name.trim() === profileLabel(active.name)) return
     const result = session.renameProfile(active.id, name)
-    if (result.ok) toast.success('Profile renamed')
+    if (result.ok) toast.success(t.profile.renamed)
     else toast.error(result.error)
-  }
-
-  const deleteActive = async () => {
-    if (!active) return
-    const ok = await confirm({
-      title: 'Delete Profile?',
-      message: `Delete "${active.name}" and all of its data? This cannot be undone.`,
-      confirmLabel: 'Delete',
-      dangerous: true,
-    })
-    if (!ok) return
-    session.deleteProfile(active.id)
-    toast.success('Profile deleted')
-  }
-
-  const exportProfile = () => {
-    const file = session.buildExport()
-    downloadJson(exportFileName(file.profile.name, new Date()), file)
-    toast.success('Profile exported')
-  }
-
-  const importProfile = (fileList: FileList | null) => {
-    const file = fileList?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      try {
-        const parsed = parseImportFile(JSON.parse(String(reader.result)))
-        const imported = session.importProfile(parsed)
-        toast.success(`Imported as ${imported.name}`)
-      } catch (error) {
-        toast.error(error instanceof ImportError ? error.message : 'Could not read this file')
-      }
-    }
-    reader.readAsText(file)
   }
 
   return (
     <div>
-      <SectionTitle>Profiles</SectionTitle>
-      <div className="flex items-end gap-2">
-        <div className="flex-1">
-          <Field label="Active profile">
+      <SectionTitle>{t.profile.title}</SectionTitle>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-[min(14rem,100%)] flex-1">
+          <Field label={t.profile.active}>
             {(id) => (
               <Select
                 id={id}
@@ -96,48 +62,29 @@ export function ProfileTab() {
               >
                 {profiles.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {profileLabel(p.name)}
                   </option>
                 ))}
               </Select>
             )}
           </Field>
         </div>
-        <Button onClick={() => void renameActive()} aria-label="Rename profile">
-          Rename
+        <Button onClick={() => void renameActive()} aria-label={t.profile.renameProfile}>
+          {t.profile.rename}
         </Button>
-        <Button onClick={() => void addProfile()} aria-label="Add profile">
-          Add
+        <Button onClick={() => void addProfile()} aria-label={t.profile.addProfile}>
+          {t.profile.add}
         </Button>
       </div>
 
-      <SectionTitle>Cloud Sync</SectionTitle>
+      <SectionTitle>{t.profile.cloudSync}</SectionTitle>
       <CloudStatus />
+      {hasCloud ? <p className="mt-3 text-xs text-ink-faint">{t.profile.errorReports}</p> : null}
 
-      <SectionTitle>Local Data</SectionTitle>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={exportProfile}>Export Data</Button>
-        <Button onClick={() => fileInput.current?.click()}>Import Data</Button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="application/json,.json"
-          className="hidden"
-          aria-label="Import file"
-          onChange={(e) => {
-            importProfile(e.target.files)
-            e.target.value = ''
-          }}
-        />
-        <Button
-          variant="danger"
-          className="ml-auto"
-          onClick={() => void deleteActive()}
-          aria-label="Delete profile"
-        >
-          Delete Profile
-        </Button>
-      </div>
+      <SectionTitle>{t.profile.backup}</SectionTitle>
+      <BackupSection />
+
+      <DeleteProfileSection />
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useToast } from '@/components/ui/Toast'
-import { SAVE_ERROR_EVENT } from './saveError'
+import { t } from '@/lib/i18n'
+import { SAVE_ERROR_EVENT, takeSaveError, type SaveErrorKind } from './saveError'
 
 /**
  * Surfaces a failed local write (e.g. storage quota exceeded) as a toast.
@@ -11,22 +12,22 @@ import { SAVE_ERROR_EVENT } from './saveError'
 export function SaveErrorWatcher() {
   const toast = useToast()
   useEffect(() => {
-    let cooldown = false
-    let timer: ReturnType<typeof setTimeout> | undefined
+    // One cooldown per kind, so a "storage full" toast can't hide a different problem.
+    const timers = new Map<SaveErrorKind, ReturnType<typeof setTimeout>>()
     const handler = () => {
-      if (cooldown) return
-      cooldown = true
-      toast.error('Couldn’t save your changes', {
-        description: 'Your device storage may be full. Tollab will keep trying in the background.',
-      })
-      timer = setTimeout(() => {
-        cooldown = false
-      }, 30_000)
+      const kind = takeSaveError()
+      if (kind === null || timers.has(kind)) return
+      toast.error(t.saveError[kind].title, { description: t.saveError[kind].description })
+      timers.set(
+        kind,
+        setTimeout(() => timers.delete(kind), 30_000),
+      )
     }
+    handler() // a failure from before mount
     window.addEventListener(SAVE_ERROR_EVENT, handler)
     return () => {
       window.removeEventListener(SAVE_ERROR_EVENT, handler)
-      if (timer) clearTimeout(timer)
+      timers.forEach((timer) => clearTimeout(timer))
     }
   }, [toast])
   return null

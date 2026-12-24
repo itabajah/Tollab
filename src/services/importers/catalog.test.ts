@@ -1,13 +1,14 @@
 import catalogRaw from './__fixtures__/technion-catalog.json?raw'
+import winterRaw from './__fixtures__/catalog-2026-200.json?raw'
 import lastSemestersRaw from './__fixtures__/last-semesters.json?raw'
-import { courseSchema, type Course } from '@/domain/model'
 import {
   TECHNION_SAP_BASE_URL,
+  catalogTermOf,
   catalogUrls,
-  enrichCourse,
-  matchCatalogEntry,
+  matchCatalog,
   parseCatalog,
   parseLastSemesters,
+  withoutDates,
   type CatalogEntry,
 } from './catalog'
 
@@ -19,8 +20,7 @@ const entryOf = (key: string): CatalogEntry => {
   return entry
 }
 
-const makeCourse = (overrides: Record<string, unknown> = {}): Course =>
-  courseSchema.parse({ id: 'c1', name: 'אלגוריתמים 1', color: 'hsl(0, 45%, 50%)', ...overrides })
+const winter = parseCatalog(JSON.parse(winterRaw))
 
 describe('parseCatalog', () => {
   it('keys entries by digit-stripped course number and skips numberless items', () => {
@@ -35,22 +35,31 @@ describe('parseCatalog', () => {
       lecturer: "פרופ' יובל רבני",
       faculty: 'מדעי המחשב',
       syllabus: 'עקרונות בתכנון וניתוח של אלגוריתמים: חמדנות, תכנות דינמי, זרימה ברשתות.',
-      moedA: '2026-07-13',
-      moedB: '2026-08-10',
+      exams: {
+        moedA: '2026-07-13',
+        moedAStart: '',
+        moedAEnd: '',
+        moedB: '2026-08-10',
+        moedBStart: '',
+        moedBEnd: '',
+      },
+      examNotes: { A: '', B: '' },
+      midterms: [],
+      classes: [],
     })
   })
 
   it('converts bare dd-MM-yyyy exam dates and leaves absent fields empty', () => {
     const entry = entryOf('02340123')
-    expect(entry.moedA).toBe('2026-07-05')
-    expect(entry.moedB).toBe('')
+    expect(entry.exams.moedA).toBe('2026-07-05')
+    expect(entry.exams.moedB).toBe('')
     expect(entry.syllabus).toBe('')
   })
 
   it('yields empty strings for non-date exam text and missing lecturer', () => {
     const entry = entryOf('01040031')
-    expect(entry.moedB).toBe('')
-    expect(entry.moedA).toBe('')
+    expect(entry.exams.moedB).toBe('')
+    expect(entry.exams.moedA).toBe('')
     expect(entry.lecturer).toBe('')
   })
 
@@ -91,159 +100,133 @@ describe('parseCatalog', () => {
         },
       },
     ])
-    expect(parsed.get('00000001')?.moedA).toBe('2026-07-13')
-    expect(parsed.get('00000001')?.moedB).toBe('2026-08-10')
+    expect(parsed.get('00000001')?.exams.moedA).toBe('2026-07-13')
+    expect(parsed.get('00000001')?.exams.moedB).toBe('2026-08-10')
   })
 })
 
-describe('matchCatalogEntry', () => {
-  it('matches an exact digit-normalized number', () => {
-    expect(matchCatalogEntry(catalog, { number: '02340247', name: '' })).toBe(entryOf('02340247'))
-    expect(matchCatalogEntry(catalog, { number: '0234-0247', name: '' })).toBe(entryOf('02340247'))
+describe('parseCatalog — real extracts', () => {
+  it('reads exam hours and midterms', () => {
+    expect(winter.get('02340247')).toMatchObject({
+      exams: { moedA: '2027-02-07', moedB: '2027-03-07' },
+      midterms: [
+        { moed: 'A', date: '2026-12-08', start: '17:30', end: '19:30' },
+        { moed: 'B', date: '2027-01-06', start: '17:30', end: '19:30' },
+      ],
+    })
   })
 
-  it('matches when the local number lacks the leading zero', () => {
-    expect(matchCatalogEntry(catalog, { number: '2340247', name: '' })).toBe(entryOf('02340247'))
+  it('uses the exam that is for everybody', () => {
+    expect(winter.get('00340054')?.exams).toMatchObject({
+      moedA: '2027-02-18',
+      moedB: '2027-03-26',
+    })
   })
 
-  it('matches leading-zero-stripped equality in the other direction', () => {
-    const inline = parseCatalog([
-      { general: { 'מספר מקצוע': '2340247', 'שם מקצוע': 'אלגוריתמים 1' } },
-    ])
-    expect(matchCatalogEntry(inline, { number: '02340247', name: '' })).toBe(inline.get('2340247'))
-  })
-
-  it('falls back to a contains match for 5+ digit numbers', () => {
-    expect(matchCatalogEntry(catalog, { number: '23402', name: '' })).toBe(entryOf('02340247'))
-  })
-
-  it('does not fuzzy-match numbers shorter than 5 digits', () => {
-    expect(matchCatalogEntry(catalog, { number: '4031', name: 'אין כזה מקצוע' })).toBeNull()
-  })
-
-  it('falls back to catalog-name-contains-local-name', () => {
-    expect(matchCatalogEntry(catalog, { number: '', name: 'אלגוריתמים' })).toBe(entryOf('02340247'))
-  })
-
-  it('prefers an exact name match over an earlier merely-containing entry', () => {
-    // 'פיזיקה 1מ' is inserted first and *contains* 'פיזיקה 1', but the exact
-    // 'פיזיקה 1' must win — auto-enrich would otherwise write the wrong course.
-    const inline = parseCatalog([
-      { general: { 'מספר מקצוע': '00970001', 'שם מקצוע': 'פיזיקה 1מ' } },
-      { general: { 'מספר מקצוע': '00970002', 'שם מקצוע': 'פיזיקה 1' } },
-    ])
-    expect(matchCatalogEntry(inline, { number: '', name: 'פיזיקה 1' })).toBe(inline.get('00970002'))
-  })
-
-  it('matches a legacy 6-digit number via the name fallback', () => {
-    // 234247 is not a substring of the SAP number 02340247, so only the name matches.
-    expect(matchCatalogEntry(catalog, { number: '234247', name: 'אלגוריתמים 1' })).toBe(
-      entryOf('02340247'),
-    )
-  })
-
-  it('compares names case-insensitively', () => {
-    const inline = parseCatalog([
-      { general: { 'מספר מקצוע': '01230123', 'שם מקצוע': 'Linear Algebra 1' } },
-    ])
-    expect(matchCatalogEntry(inline, { number: '', name: 'linear algebra' })).toBe(
-      inline.get('01230123'),
-    )
-  })
-
-  it('ignores whitespace-only names', () => {
-    expect(matchCatalogEntry(catalog, { number: '', name: '   ' })).toBeNull()
-  })
-
-  it('returns null when nothing matches or the catalog is empty', () => {
-    expect(matchCatalogEntry(catalog, { number: '999999', name: 'מקצוע עלום' })).toBeNull()
-    expect(matchCatalogEntry(new Map(), { number: '02340247', name: 'אלגוריתמים 1' })).toBeNull()
+  it('reads the classes of each group', () => {
+    expect(winter.get('02340123')?.classes[0]).toMatchObject({
+      type: expect.any(String),
+      group: '11',
+      room: expect.stringMatching(/\S/),
+      start: expect.stringMatching(/^\d\d:\d\d$/),
+    })
   })
 })
 
-describe('enrichCourse', () => {
-  it('fills every empty field from the catalog entry', () => {
-    const course = makeCourse()
-    const enriched = enrichCourse(course, entryOf('02340247'))
+describe('matchCatalog', () => {
+  const numbers = (course: Parameters<typeof matchCatalog>[1], from = catalog) =>
+    matchCatalog(from, course).map((entry) => entry.number)
 
-    expect(enriched).toMatchObject({
-      number: '02340247',
+  it.each(['02340247', '0234-0247', '2340247', '234247'])('finds number %s', (number) => {
+    expect(numbers({ number, name: 'שם אחר' })).toEqual(['02340247'])
+  })
+
+  it('never matches on part of a number or a name', () => {
+    expect(numbers({ number: '40247', name: '' })).toEqual([])
+    expect(numbers({ number: '', name: 'אלגוריתמים' })).toEqual([])
+    expect(numbers({ number: '', name: '   ' })).toEqual([])
+  })
+
+  it('does not take a course of the same name when the number is another one', () => {
+    expect(numbers({ number: '999999', name: 'אלגוריתמים 1' })).toEqual([])
+  })
+
+  it('compares whole names, ignoring case and spacing', () => {
+    const inline = parseCatalog([{ 'מספר מקצוע': '1', 'שם מקצוע': 'Linear Algebra 1' }])
+    expect(numbers({ number: '', name: 'linear  algebra 1' }, inline)).toEqual(['1'])
+  })
+
+  it('returns every course that shares the name', () => {
+    expect(numbers({ number: '', name: 'מערכות הפעלה' }, winter).sort()).toEqual([
+      '01040823',
+      '02340123',
+    ])
+  })
+
+  it('trusts no number that a course of the same name can have had by mistake', () => {
+    const saved = { number: '01040823', name: 'מערכות הפעלה' }
+    const right = winter.get('02340123')!
+    expect(numbers(saved, winter)).toEqual(['01040823', '02340123'])
+    expect(numbers({ ...saved, classes: right.classes }, winter)).toEqual(['02340123'])
+    expect(numbers({ ...saved, exams: right.exams }, winter)).toEqual(['02340123'])
+  })
+
+  it('tells them apart by their classes', () => {
+    const own = winter.get('02340123')!.classes
+    expect(numbers({ number: '', name: 'מערכות הפעלה', classes: own }, winter)).toEqual([
+      '02340123',
+    ])
+  })
+})
+
+describe('withoutDates', () => {
+  it('keeps the details only', () => {
+    expect(withoutDates(entryOf('02340247'))).toMatchObject({
       points: '3.0',
-      lecturer: "פרופ' יובל רבני",
-      faculty: 'מדעי המחשב',
-      syllabus: 'עקרונות בתכנון וניתוח של אלגוריתמים: חמדנות, תכנות דינמי, זרימה ברשתות.',
-      exams: { moedA: '2026-07-13', moedB: '2026-08-10' },
+      exams: { moedA: '', moedB: '' },
+      midterms: [],
+      classes: [],
     })
-    expect(enriched.name).toBe(course.name)
-    expect(enriched.color).toBe(course.color)
+  })
+})
+
+describe('examNotes', () => {
+  const notes = (value: string) =>
+    [...parseCatalog([{ general: { 'מספר מקצוע': '1', 'מועד א': value } }]).values()][0]!.examNotes
+      .A
+
+  it('names who a date is for only when there is none for everybody', () => {
+    expect(notes('11-02-2027 (עבור סטודנטים בינ"ל בלבד)')).toBe('עבור סטודנטים בינ"ל בלבד')
+    expect(notes('18-02-2027\n11-02-2027 (עבור סטודנטים בינ"ל בלבד)')).toBe('')
+  })
+})
+
+describe('exam values with several lines', () => {
+  const moedA = (value: string) =>
+    parseCatalog([{ 'מספר מקצוע': '1', 'מועד א': value }]).get('1')?.exams.moedA
+
+  it('skips a sitting that is only for some students when there is another', () => {
+    expect(moedA('11-02-2027 (עבור סטודנטים בינ"ל בלבד)\n18-02-2027')).toBe('2027-02-18')
+    expect(moedA('18-02-2027\n11-02-2027 (עבור סטודנטים בינ"ל בלבד)')).toBe('2027-02-18')
   })
 
-  it('never overwrites non-empty course fields', () => {
-    const course = makeCourse({
-      number: '123456',
-      points: '4.0',
-      lecturer: 'מרצה קיים',
-      faculty: 'פקולטה קיימת',
-      syllabus: 'סילבוס קיים',
-      exams: { moedA: '2026-01-01', moedB: '2026-02-02' },
-    })
-    const enriched = enrichCourse(course, entryOf('02340247'))
+  it('uses a restricted sitting when it is the only one', () => {
+    expect(moedA('02-02-2027 (עבור סטודנטים בינ"ל בלבד)')).toBe('2027-02-02')
+  })
+})
 
-    expect(enriched).toEqual(course)
+describe('catalogTermOf', () => {
+  it.each([
+    ['Winter 2025-2026', 2025, 200],
+    ['Spring 2026', 2025, 201],
+    ['קיץ 2026', 2025, 202],
+  ])('files %s under %i-%i', (name, year, semester) => {
+    expect(catalogTermOf({ name, term: '' })).toEqual({ year, semester })
   })
 
-  it('keeps empty course fields empty when the entry is empty too', () => {
-    const emptyEntry: CatalogEntry = {
-      number: '',
-      name: '',
-      points: '',
-      lecturer: '',
-      faculty: '',
-      syllabus: '',
-      moedA: '',
-      moedB: '',
-    }
-    const course = makeCourse({ lecturer: 'מרצה' })
-
-    expect(enrichCourse(course, emptyEntry)).toEqual(course)
-  })
-
-  it('fills only the empty fields in a mixed course', () => {
-    const course = makeCourse({
-      points: '5.0',
-      exams: { moedA: '2026-01-01', moedB: '' },
-    })
-    const enriched = enrichCourse(course, entryOf('02340247'))
-
-    expect(enriched.points).toBe('5.0')
-    expect(enriched.exams).toEqual({ moedA: '2026-01-01', moedB: '2026-08-10' })
-    expect(enriched.faculty).toBe('מדעי המחשב')
-  })
-
-  it('returns a new object and leaves the input untouched', () => {
-    const course = makeCourse()
-    const snapshot = structuredClone(course)
-    const enriched = enrichCourse(course, entryOf('02340247'))
-
-    expect(course).toEqual(snapshot)
-    expect(enriched).not.toBe(course)
-    expect(enriched.exams).not.toBe(course.exams)
-    // Untouched nested structures may keep their identity.
-    expect(enriched.schedule).toBe(course.schedule)
-    expect(enriched.recordings).toBe(course.recordings)
-  })
-
-  it('returns the same course reference when no field actually changes', () => {
-    const course = makeCourse({
-      number: '02340247',
-      points: '3.0',
-      lecturer: "פרופ' יובל רבני",
-      faculty: 'מדעי המחשב',
-      syllabus: 'עקרונות בתכנון וניתוח של אלגוריתמים: חמדנות, תכנות דינמי, זרימה ברשתות.',
-      exams: { moedA: '2026-07-13', moedB: '2026-08-10' },
-    })
-
-    expect(enrichCourse(course, entryOf('02340247'))).toBe(course)
+  it('knows no file for a name without a season or a year', () => {
+    expect(catalogTermOf({ name: 'Exchange 2026', term: '' })).toBeNull()
+    expect(catalogTermOf({ name: 'Spring', term: '' })).toBeNull()
   })
 })
 

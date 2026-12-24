@@ -9,7 +9,7 @@
  *
  * It's locked down two ways:
  *   1. Target host allowlist  → it can't be turned into an open proxy / SSRF.
- *   2. Caller origin allowlist → only your site's pages can use it.
+ *   2. Caller origin allowlist → requests from anywhere else are refused.
  *
  * Deploy and wiring: see README.md in this folder. In short, after deploying set
  * the GitHub Actions repository variable
@@ -53,18 +53,16 @@ function isYouTubeHost(hostname) {
   return ['youtube.com', 'youtu.be'].some((s) => h === s || h.endsWith('.' + s))
 }
 
+/** Browsers always send Origin on the app's cross-origin fetches, so a request
+ *  without one is not from the app. */
+function originAllowed(origin) {
+  return ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes(origin)
+}
+
 function corsHeaders(origin) {
-  // Open to all when no origins are configured; otherwise echo an allowed
-  // caller and fall back to the first configured origin for anyone else (so a
-  // stranger's page gets a mismatched ACAO and the browser blocks the read).
-  const allowOrigin =
-    ALLOWED_ORIGINS.length === 0
-      ? '*'
-      : origin && ALLOWED_ORIGINS.includes(origin)
-        ? origin
-        : ALLOWED_ORIGINS[0]
   return {
-    'Access-Control-Allow-Origin': allowOrigin,
+    // Only allowed callers get this far, so their origin can be echoed.
+    'Access-Control-Allow-Origin': ALLOWED_ORIGINS.length === 0 ? '*' : origin,
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': '*',
     // So the client can read the not-found signal (see the 404 handling below).
@@ -76,6 +74,9 @@ function corsHeaders(origin) {
 export default {
   async fetch(request) {
     const origin = request.headers.get('Origin')
+    if (!originAllowed(origin)) {
+      return new Response('Origin not allowed', { status: 403, headers: { Vary: 'Origin' } })
+    }
     const cors = corsHeaders(origin)
 
     if (request.method === 'OPTIONS') {

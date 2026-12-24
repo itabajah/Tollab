@@ -1,468 +1,526 @@
-import icsFixture from './__fixtures__/cheesefork.ics?raw'
-import { appDataSchema, type AppData } from '@/domain/model'
-import { applyImportedCourses, reconcileImport } from './applyImport'
-import { parseIcs, type ImportedCourse } from './ics'
+import { appDataSchema, scheduleSlotSchema, type AppData } from '@/domain/model'
+import catalogRaw from './__fixtures__/catalog-2026-200.json?raw'
+import {
+  applyImport,
+  applyImports,
+  findTargetSemester,
+  type CourseReport,
+  type ImportChoices,
+} from './applyImport'
+import { parseCatalog } from './catalog'
+import type { ImportedClass } from './ics'
+import type { ImportedCourse, ImportedSemester } from './readImport'
 
-const NOW = '2026-07-05T10:00:00.000Z'
+const catalog = parseCatalog(JSON.parse(catalogRaw))
+const entry = (number: string) => catalog.get(number)!
 
-function makeImported(partial: Partial<ImportedCourse> & { name: string }): ImportedCourse {
+const NO_EXAMS = {
+  moedA: '',
+  moedB: '',
+  moedAStart: '',
+  moedAEnd: '',
+  moedBStart: '',
+  moedBEnd: '',
+}
+
+const lecture = (day: number, start: string, more: Partial<ImportedClass> = {}): ImportedClass => ({
+  day,
+  start,
+  end: `${String(Number(start.slice(0, 2)) + 2).padStart(2, '0')}${start.slice(2)}`,
+  type: 'lecture',
+  number: '10',
+  title: '',
+  room: 'טאוב 2',
+  lecturer: 'ד"ר כהן',
+  ...more,
+})
+
+const course = (more: Partial<ImportedCourse> = {}): ImportedCourse => {
+  const name = more.name ?? 'אלגוריתמים 1'
   return {
+    key: `${more.number ?? ''}|${name}`,
+    name,
     number: '',
-    lecturers: [],
-    locations: [],
-    schedule: [],
-    exams: { moedA: '', moedB: '' },
-    ...partial,
+    classes: [],
+    exams: NO_EXAMS,
+    isCourse: true,
+    matches: [],
+    ...more,
   }
 }
 
-function makeData(semesters: unknown[] = [], settings: Record<string, unknown> = {}): AppData {
-  return appDataSchema.parse({ semesters, settings, lastModified: '2026-01-01T00:00:00.000Z' })
+const winter = (
+  courses: ImportedCourse[],
+  more: Partial<ImportedSemester> = {},
+): ImportedSemester => ({
+  name: 'Winter 2026-2027',
+  term: '2026-200',
+  dates: null,
+  datesAreOfficial: false,
+  courses,
+  ...more,
+})
+
+const makeData = (semesters: unknown[] = [], settings = {}): AppData =>
+  appDataSchema.parse({ semesters, settings, lastModified: '2026-01-01T00:00:00.000Z' })
+
+/** Data with one Winter 2026-2027 semester that holds these saved courses. */
+const saved = (...courses: Array<Record<string, unknown>>) =>
+  makeData([
+    {
+      id: 'sem1',
+      name: 'Winter 2026-2027',
+      courses: courses.map((c, i) => ({
+        id: `c${i + 1}`,
+        name: 'אלגוריתמים 1',
+        color: 'hsl(0, 45%, 50%)',
+        ...c,
+      })),
+    },
+  ])
+
+/** Applies one course and returns it as saved, with its part of the report. */
+function importOne(data: AppData, imported: ImportedCourse, choices: ImportChoices = {}) {
+  const result = applyImport(data, winter([imported]), choices)
+  const report: CourseReport = result.report.courses[0]!
+  const all = result.data.semesters.flatMap((s) => s.courses)
+  return { ...result, report, course: all.find((c) => c.name === report.name)! }
 }
 
-const springWith = (courses: unknown[]): unknown => ({
-  id: 'sem1',
-  name: 'Spring 2026',
-  courses,
+describe('applyImport — which semester', () => {
+  it('creates the semester the file names', () => {
+    const { data, report } = applyImport(makeData(), winter([course()]))
+    expect(report.created).toBe(true)
+    expect(data.semesters).toMatchObject([
+      { name: 'Winter 2026-2027', term: '2026-200', courses: [{ name: 'אלגוריתמים 1' }] },
+    ])
+  })
+
+  it.each(['WINTER 2026-2027', 'חורף 2026-2027'])('uses the saved semester %s', (name) => {
+    const data = makeData([{ id: 'sem1', name, courses: [] }])
+    const result = applyImport(data, winter([course()]))
+    expect(result.data.semesters).toMatchObject([{ id: 'sem1', name, courses: [{}] }])
+    expect(result.report.created).toBe(false)
+  })
+
+  it('never puts it into another semester on its own', () => {
+    const data = makeData([{ id: 'sem1', name: 'Spring 2026', courses: [] }])
+    expect(findTargetSemester(data, winter([]))).toBeUndefined()
+    const result = applyImport(data, winter([course()]))
+    expect(result.data.semesters[0]).toBe(data.semesters[0])
+    expect(result.data.semesters).toHaveLength(2)
+  })
+
+  it('follows the user to another semester, but leaves its dates alone', () => {
+    const data = makeData([{ id: 'sem1', name: 'Spring 2026', courses: [] }])
+    const dates = { startDate: '2026-10-25', endDate: '2027-01-28', daysOff: [] }
+    const { data: next } = applyImport(data, winter([course()], { dates }), {}, 'sem1')
+    expect(next.semesters).toMatchObject([
+      { id: 'sem1', startDate: '', endDate: '', courses: [{ name: 'אלגוריתמים 1' }] },
+    ])
+  })
+
+  it('replaces known dates only with official ones', () => {
+    const data = makeData([
+      { id: 'sem1', name: 'Winter 2026-2027', startDate: '2026-10-20', endDate: '2027-01-20' },
+    ])
+    const dates = { startDate: '2026-10-25', endDate: '2027-01-28', daysOff: ['2026-12-09'] }
+    const guessed = applyImport(data, winter([], { dates }))
+    expect(guessed.data.semesters[0]?.startDate).toBe('2026-10-20')
+    const official = applyImport(data, winter([], { dates, datesAreOfficial: true }))
+    expect(official.data.semesters[0]).toMatchObject(dates)
+    expect(official.report.datesChanged).toBe(true)
+  })
 })
 
-const algoCourse = (overrides: Record<string, unknown> = {}): unknown => ({
-  id: 'c1',
-  name: 'אלגוריתמים 1',
-  color: 'hsl(0, 45%, 50%)',
-  ...overrides,
+describe('applyImport — the dates of the semester', () => {
+  const data = makeData([
+    {
+      id: 'sem1',
+      name: 'Winter 2026-2027',
+      startDate: '2026-10-20',
+      endDate: '2027-01-20',
+      daysOff: ['2026-11-11', '2026-12-09'],
+    },
+  ])
+  const official = (dates: ImportedSemester['dates']) =>
+    winter([], {
+      dates,
+      datesAreOfficial: true,
+      fileDates: { startDate: '2026-10-28', endDate: '' },
+    })
+
+  it('keeps the days off the user added', () => {
+    const dates = { startDate: '2026-10-25', endDate: '2027-01-28', daysOff: ['2026-12-09'] }
+    const { data: next, report } = applyImport(data, official(dates))
+    const expected = { ...dates, daysOff: ['2026-11-11', '2026-12-09'] }
+    expect(next.semesters[0]).toMatchObject(expected)
+    expect(report.dates).toEqual(expected)
+  })
+
+  it('never empties a date, when only the other one is published', () => {
+    const dates = { startDate: '', endDate: '2027-01-28', daysOff: [] }
+    const start = (from: AppData) => applyImport(from, official(dates)).data.semesters[0]
+    expect(start(data)).toMatchObject({ startDate: '2026-10-20', endDate: '2027-01-28' })
+    // A new semester has only the file to go by.
+    expect(start(makeData())).toMatchObject({ startDate: '2026-10-28', endDate: '2027-01-28' })
+  })
 })
 
-describe('applyImportedCourses — semesters', () => {
-  it('creates a semester with a translated Hebrew name when none matches', () => {
-    const result = applyImportedCourses(
+describe('applyImport — new courses', () => {
+  it('fills a course from the file and the catalog', () => {
+    const { course: made, report } = importOne(
       makeData(),
-      'אביב 2026',
-      [makeImported({ name: 'קורס' })],
-      NOW,
+      course({ classes: [lecture(1, '10:30')], matches: [entry('02340247')] }),
     )
-
-    expect(result.report.createdSemester).toBe(true)
-    const semester = result.data.semesters[0]
-    expect(semester?.name).toBe('Spring 2026')
-    expect(semester?.id).toBeTruthy()
-    expect(semester?.calendarSettings).toEqual({
-      startHour: 8,
-      endHour: 20,
-      visibleDays: [0, 1, 2, 3, 4, 5],
+    expect(made).toMatchObject({
+      number: '02340247',
+      points: entry('02340247').points,
+      faculty: entry('02340247').faculty,
+      lecturer: 'ד"ר כהן',
+      location: 'טאוב 2',
+      exams: { moedA: '2027-02-07', moedB: '2027-03-07' },
+      schedule: [{ id: 'lecture-10', type: 'lecture', room: 'טאוב 2', source: 'import' }],
     })
-    expect(semester?.courses.map((c) => c.name)).toEqual(['קורס'])
+    expect(report.status).toBe('new')
+    expect(report.addedExams).toHaveLength(2)
   })
 
-  it('reuses an existing semester case-insensitively and keeps its stored name', () => {
-    const data = makeData([{ id: 'sem1', name: 'SPRING 2026', courses: [] }])
-    const result = applyImportedCourses(data, 'Spring 2026', [makeImported({ name: 'קורס' })], NOW)
-
-    expect(result.report.createdSemester).toBe(false)
-    expect(result.data.semesters).toHaveLength(1)
-    expect(result.data.semesters[0]?.name).toBe('SPRING 2026')
-    expect(result.data.semesters[0]?.courses).toHaveLength(1)
+  it('keeps the calendar’s exam dates when the catalog has none', () => {
+    const exams = { ...NO_EXAMS, moedA: '2027-02-01', moedAStart: '09:00', moedAEnd: '12:00' }
+    expect(importOne(makeData(), course({ exams })).course.exams).toEqual(exams)
   })
 
-  it('creates an empty semester and stamps lastModified even with no courses', () => {
-    const result = applyImportedCourses(makeData(), 'Winter 2026-2027', [], NOW)
+  it('fits any number of lecturers into the field', () => {
+    const classes = Array.from({ length: 30 }, (_, i) =>
+      lecture(i % 6, '08:30', { number: String(i), lecturer: `פרופ׳ ישראל ישראלי ${i}` }),
+    )
+    const made = importOne(makeData(), course({ classes })).course
+    expect(made.lecturer).toMatch(/ישראלי \d+$/)
+    expect(made.lecturer.length).toBeLessThanOrEqual(200)
+    expect(made.location).toBe('טאוב 2')
+  })
 
-    expect(result.report).toEqual({
-      createdSemester: true,
-      createdCourses: [],
-      updatedCourses: [],
-    })
+  it('gives each new course the next colour of the theme', () => {
+    const colors = (settings: object) =>
+      applyImport(
+        makeData([], settings),
+        winter([course(), course({ name: 'ב' })]),
+      ).data.semesters[0]!.courses.map((c) => c.color)
+    expect(new Set(colors({})).size).toBe(2)
+    expect(colors({ colorTheme: 'mono' })).toEqual(['hsl(0, 0%, 50%)', 'hsl(0, 0%, 50%)'])
+  })
+
+  it('leaves out what is not a course, unless the user adds it', () => {
+    const work = course({ name: 'עבודה', isCourse: false })
+    const result = applyImport(makeData(), winter([work]))
+    expect(result.report.courses[0]?.status).toBe('skipped')
     expect(result.data.semesters[0]?.courses).toEqual([])
-    expect(result.data.lastModified).toBe(NOW)
-  })
-
-  it('translates the target name before matching, mirroring legacy', () => {
-    const data = makeData([{ id: 'sem1', name: 'קיץ 2025', courses: [] }])
-    const result = applyImportedCourses(data, 'קיץ 2025', [], NOW)
-
-    // The Hebrew-named semester is not matched; a translated one is created.
-    expect(result.report.createdSemester).toBe(true)
-    expect(result.data.semesters.map((s) => s.name)).toEqual(['קיץ 2025', 'Summer 2025'])
+    const added = applyImport(makeData(), winter([work]), { include: { [work.key]: true } })
+    expect(added.data.semesters[0]?.courses).toHaveLength(1)
   })
 })
 
-describe('applyImportedCourses — creating courses', () => {
-  it('creates a course with joined lists, exams, schedule and schema defaults', () => {
-    const imported = makeImported({
-      name: 'אלגוריתמים 1',
-      lecturers: ['פרופ׳ רבני', 'דניאל כהן'],
-      locations: ['אולמן 305', 'טאוב 9'],
-      schedule: [{ day: 0, start: '10:30', end: '12:30' }],
-      exams: { moedA: '2026-07-01', moedB: '' },
-    })
-    const result = applyImportedCourses(makeData(), 'Spring 2026', [imported], NOW)
+describe('applyImport — which saved course', () => {
+  const names = (data: AppData, imported: ImportedCourse) =>
+    applyImport(data, winter([imported])).data.semesters[0]!.courses.map((c) => c.name)
 
-    const course = result.data.semesters[0]?.courses[0]
-    expect(course).toMatchObject({
-      name: 'אלגוריתמים 1',
-      number: '',
-      lecturer: 'פרופ׳ רבני, דניאל כהן',
-      location: 'אולמן 305, טאוב 9',
-      schedule: [{ day: 0, start: '10:30', end: '12:30' }],
-      exams: { moedA: '2026-07-01', moedB: '' },
-      homeworkSort: 'date_asc',
-      showCompletedHomework: true,
-      homework: [],
-      grade: '',
-      points: '',
-    })
-    expect(course?.id).toBeTruthy()
-    expect(course?.recordings.tabs.map((t) => t.id)).toEqual(['lectures', 'tutorials'])
-    expect(result.report.createdCourses).toEqual(['אלגוריתמים 1'])
+  it('matches the old and new form of a number, whatever the name', () => {
+    const data = saved({ name: 'Algorithms', number: '234247' })
+    expect(names(data, course({ matches: [entry('02340247')] }))).toEqual(['Algorithms'])
   })
 
-  it('extracts a leading 6-8 digit number prefix from the name', () => {
-    const result = applyImportedCourses(
-      makeData(),
-      'Spring 2026',
-      [
-        makeImported({ name: '234247 - אלגוריתמים 1' }),
-        makeImported({ name: '23624700 – מערכות' }),
-      ],
-      NOW,
-    )
-
-    const courses = result.data.semesters[0]?.courses ?? []
-    expect(courses.map((c) => ({ name: c.name, number: c.number }))).toEqual([
-      { name: 'אלגוריתמים 1', number: '234247' },
-      { name: 'מערכות', number: '23624700' },
-    ])
-    expect(result.report.createdCourses).toEqual(['אלגוריתמים 1', 'מערכות'])
-  })
-
-  it('keeps the name intact when a number is already provided or the prefix is too short', () => {
-    const result = applyImportedCourses(
-      makeData(),
-      'Spring 2026',
-      [
-        makeImported({ name: '234247 - אלגוריתמים 1', number: '104031' }),
-        makeImported({ name: '12345 - קורס קצר' }),
-      ],
-      NOW,
-    )
-
-    const courses = result.data.semesters[0]?.courses ?? []
-    expect(courses.map((c) => ({ name: c.name, number: c.number }))).toEqual([
-      { name: '234247 - אלגוריתמים 1', number: '104031' },
-      { name: '12345 - קורס קצר', number: '' },
+  it('keeps courses apart when one name contains the other', () => {
+    expect(names(saved({ name: 'מעבדה לפיסיקה 1' }), course({ name: 'פיסיקה 1' }))).toEqual([
+      'מעבדה לפיסיקה 1',
+      'פיסיקה 1',
     ])
   })
 
-  it('walks the colorful palette from the existing course count', () => {
-    const data = makeData([springWith([algoCourse()])])
-    const result = applyImportedCourses(
-      data,
-      'Spring 2026',
-      [makeImported({ name: 'קורס חדש' }), makeImported({ name: 'קורס נוסף' })],
-      NOW,
-    )
-
-    const colors = result.data.semesters[0]?.courses.map((c) => c.color)
-    expect(colors).toEqual(['hsl(0, 45%, 50%)', 'hsl(137, 45%, 50%)', 'hsl(274, 45%, 50%)'])
-  })
-
-  it('respects the mono and single color themes from settings', () => {
-    const mono = applyImportedCourses(
-      makeData([], { colorTheme: 'mono' }),
-      'Spring 2026',
-      [makeImported({ name: 'קורס' })],
-      NOW,
-    )
-    expect(mono.data.semesters[0]?.courses[0]?.color).toBe('hsl(0, 0%, 50%)')
-
-    const single = applyImportedCourses(
-      makeData([], { colorTheme: 'single', baseColorHue: 200 }),
-      'Spring 2026',
-      [makeImported({ name: 'קורס' })],
-      NOW,
-    )
-    expect(single.data.semesters[0]?.courses[0]?.color).toBe('hsl(200, 45%, 50%)')
-  })
-
-  it('throws when an imported course has an empty name', () => {
-    const data = makeData([springWith([algoCourse()])])
-
-    expect(() =>
-      applyImportedCourses(data, 'Spring 2026', [makeImported({ name: '' })], NOW),
-    ).toThrow()
-    // In particular the empty name must not merge into the first course.
-    expect(data.semesters[0]?.courses).toHaveLength(1)
+  it('keeps courses apart when they share a name but not a number', () => {
+    const data = saved({ name: 'מערכות הפעלה', number: '02340123' })
+    const other = course({ name: 'מערכות הפעלה', number: '01040823' })
+    expect(names(data, other)).toHaveLength(2)
   })
 })
 
-describe('applyImportedCourses — merging into existing courses', () => {
-  it('returns the input data by reference on a no-op re-import (preserves concurrent edits)', () => {
-    const data = makeData([springWith([algoCourse({ number: '234247' })])])
-    // Re-import the same course (matched by number) with nothing new to add.
-    const imported = makeImported({ name: 'אלגוריתמים 1', number: '234247' })
-    const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
+describe('applyImport — a name that several courses share', () => {
+  const both = [entry('01040823'), entry('02340123')]
+  const shared = course({ name: 'מערכות הפעלה', matches: both })
 
-    expect(result.report).toEqual({
-      createdSemester: false,
-      createdCourses: [],
-      updatedCourses: [],
-    })
-    // Reference-equal so reconcileImport treats the semester as unchanged and a
-    // concurrent remote edit that synced in during the fetch isn't reverted.
-    expect(result.data).toBe(data)
+  it('fills in nothing until it is known which one it is', () => {
+    const { course: made, report } = importOne(makeData(), shared)
+    expect(made).toMatchObject({ number: '', points: '', exams: NO_EXAMS })
+    expect(report.candidates.map((c) => c.number)).toEqual(['01040823', '02340123'])
   })
 
-  it('matches by exact course number and fills empty exam dates', () => {
-    const data = makeData([springWith([algoCourse({ number: '234247' })])])
-    const imported = makeImported({
-      name: 'שם שונה לגמרי',
-      number: '234247',
-      exams: { moedA: '2026-07-01', moedB: '2026-08-01' },
+  it('uses the one the user picks, and still offers the choice', () => {
+    const { course: made, report } = importOne(makeData(), shared, {
+      numbers: { [shared.key]: '02340123' },
     })
-    const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
-
-    const courses = result.data.semesters[0]?.courses ?? []
-    expect(courses).toHaveLength(1)
-    expect(courses[0]?.exams).toEqual({ moedA: '2026-07-01', moedB: '2026-08-01' })
-    expect(result.report.updatedCourses).toEqual(['אלגוריתמים 1'])
-    expect(result.report.createdCourses).toEqual([])
+    expect(made.number).toBe('02340123')
+    expect(report.candidates).toHaveLength(2)
   })
 
-  it('matches when the existing course name contains the imported number', () => {
-    const data = makeData([springWith([algoCourse({ name: '234247 - אלגוריתמים' })])])
-    const imported = makeImported({
-      name: 'אחר',
-      number: '234247',
-      exams: { moedA: '2026-07-01', moedB: '' },
-    })
-    const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
-
-    expect(result.data.semesters[0]?.courses).toHaveLength(1)
-    expect(result.report.updatedCourses).toEqual(['234247 - אלגוריתמים'])
-  })
-
-  it('matches when the existing name contains the imported name', () => {
-    const data = makeData([springWith([algoCourse({ name: 'אלגוריתמים 1 מורחב' })])])
-    const imported = makeImported({
-      name: 'אלגוריתמים 1',
-      exams: { moedA: '2026-07-01', moedB: '' },
-    })
-    const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
-
-    expect(result.data.semesters[0]?.courses).toHaveLength(1)
-    expect(result.report.updatedCourses).toEqual(['אלגוריתמים 1 מורחב'])
-  })
-
-  it('never overwrites an existing exam date', () => {
-    const data = makeData([springWith([algoCourse({ exams: { moedA: '2026-01-01', moedB: '' } })])])
-    const imported = makeImported({
-      name: 'אלגוריתמים 1',
-      exams: { moedA: '2026-02-02', moedB: '2026-03-03' },
-    })
-    const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
-
-    expect(result.data.semesters[0]?.courses[0]?.exams).toEqual({
-      moedA: '2026-01-01',
-      moedB: '2026-03-03',
-    })
-  })
-
-  it('adds only the missing schedule slots', () => {
-    const data = makeData([
-      springWith([algoCourse({ schedule: [{ day: 0, start: '10:30', end: '12:30' }] })]),
-    ])
-    const imported = makeImported({
-      name: 'אלגוריתמים 1',
-      schedule: [
-        { day: 0, start: '10:30', end: '12:30' },
-        { day: 3, start: '14:30', end: '15:30' },
-      ],
-    })
-    const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
-
-    expect(result.data.semesters[0]?.courses[0]?.schedule).toEqual([
-      { day: 0, start: '10:30', end: '12:30' },
-      { day: 3, start: '14:30', end: '15:30' },
-    ])
-    expect(result.report.updatedCourses).toEqual(['אלגוריתמים 1'])
-  })
-
-  it('reports nothing and keeps course identity when nothing changed', () => {
-    const data = makeData([
-      springWith([
-        algoCourse({
-          exams: { moedA: '2026-07-01', moedB: '' },
-          schedule: [{ day: 0, start: '10:30', end: '12:30' }],
-        }),
-      ]),
-    ])
-    const imported = makeImported({
-      name: 'אלגוריתמים 1',
-      exams: { moedA: '2026-07-01', moedB: '' },
-      schedule: [{ day: 0, start: '10:30', end: '12:30' }],
-    })
-    const result = applyImportedCourses(data, 'Spring 2026', [imported], NOW)
-
-    expect(result.report.updatedCourses).toEqual([])
-    expect(result.report.createdCourses).toEqual([])
-    expect(result.data.semesters[0]?.courses[0]).toBe(data.semesters[0]?.courses[0])
-  })
-
-  it('lets a later duplicate match a course created earlier in the same run', () => {
-    const result = applyImportedCourses(
-      makeData(),
-      'Spring 2026',
-      [
-        makeImported({ name: 'תורת החישוביות' }),
-        makeImported({ name: 'תורת החישוביות', exams: { moedA: '2026-07-09', moedB: '' } }),
-      ],
-      NOW,
-    )
-
-    expect(result.data.semesters[0]?.courses).toHaveLength(1)
-    expect(result.data.semesters[0]?.courses[0]?.exams.moedA).toBe('2026-07-09')
-    expect(result.report.createdCourses).toEqual(['תורת החישוביות'])
-    expect(result.report.updatedCourses).toEqual(['תורת החישוביות'])
+  it('asks again when a course is saved with a number, since that was a guess', () => {
+    const data = saved({ name: 'מערכות הפעלה', number: '1040823' })
+    const { report, data: next } = importOne(data, shared)
+    expect(report.candidates).toHaveLength(2)
+    expect(next.semesters[0]!.courses).toEqual(data.semesters[0]!.courses)
   })
 })
 
-describe('applyImportedCourses — purity', () => {
-  it('does not mutate the input AppData', () => {
-    const data = makeData([
-      springWith([algoCourse({ schedule: [{ day: 0, start: '10:30', end: '12:30' }] })]),
-      { id: 'sem2', name: 'Winter 2025-2026', courses: [] },
-    ])
-    const snapshot = structuredClone(data)
+describe('applyImport — a number the old Tollab guessed', () => {
+  const [wrong, right] = [entry('01040823'), entry('02340123')]
+  const homework = [{ id: 'h', title: 'גיליון 1' }]
+  const guessed = {
+    name: 'מערכות הפעלה',
+    number: wrong.number,
+    points: wrong.points,
+    faculty: wrong.faculty,
+    lecturer: 'המרצה שלי',
+    homework,
+  }
+  const found = course({ name: guessed.name, matches: [right], lookalikes: [wrong, right] })
 
-    const result = applyImportedCourses(
-      data,
-      'Spring 2026',
-      [
-        makeImported({ name: 'אלגוריתמים 1', exams: { moedA: '2026-07-01', moedB: '' } }),
-        makeImported({ name: 'קורס חדש' }),
-      ],
-      NOW,
-    )
-
-    expect(data).toEqual(snapshot)
-    expect(result.data).not.toBe(data)
-    expect(result.data.semesters).not.toBe(data.semesters)
-    // The untouched semester keeps its identity; the modified one is replaced.
-    expect(result.data.semesters[1]).toBe(data.semesters[1])
-    expect(result.data.semesters[0]).not.toBe(data.semesters[0])
+  it('finds the course by its name, and corrects what came with the number', () => {
+    const { data, course: next } = importOne(saved(guessed), found)
+    expect(data.semesters[0]!.courses).toHaveLength(1)
+    expect(next).toMatchObject({
+      id: 'c1',
+      number: right.number,
+      points: right.points,
+      faculty: right.faculty,
+      lecturer: 'המרצה שלי',
+      homework,
+    })
   })
 
-  it('sets lastModified on the result only', () => {
-    const data = makeData()
-    const result = applyImportedCourses(data, 'Spring 2026', [], NOW)
+  it('keeps a number that nothing explains, because the user typed it', () => {
+    const { course: next } = importOne(saved({ ...guessed, number: '555555' }), found)
+    expect(next).toMatchObject({ id: 'c1', number: '555555', points: wrong.points })
+  })
 
-    expect(result.data.lastModified).toBe(NOW)
-    expect(data.lastModified).toBe('2026-01-01T00:00:00.000Z')
+  it('does not mix up two courses when one has the number of the other', () => {
+    const data = saved({ name: 'מערכות', number: right.number }, { ...guessed, homework: [] })
+    const imported = winter([course({ name: 'מערכות' }), found])
+    const { courses } = applyImport(data, imported).data.semesters[0]!
+    expect(courses.map((c) => c.id)).toEqual(['c1', 'c2'])
+    expect(courses[1]!.number).toBe(right.number)
+  })
+
+  it('asks before it uses a course with a longer name', () => {
+    const longer = { ...entry('02340247'), name: 'אלגוריתמים 1 מתקדם' }
+    const data = saved({ number: longer.number, exams: { moedA: '2027-02-01' } })
+    const imported = course({ key: 'c1', matches: [longer], lookalikes: [longer] })
+    const { report, data: next } = importOne(data, imported)
+    expect(next.semesters[0]!.courses).toEqual(data.semesters[0]!.courses)
+    expect(report.candidates.map((c) => c.number)).toEqual([longer.number])
+    const picked = importOne(data, imported, { numbers: { c1: longer.number } })
+    expect(picked.course.exams.moedA).toBe(longer.exams.moedA)
   })
 })
 
-describe('applyImportedCourses — end-to-end with the ICS fixture', () => {
-  it('imports the parsed fixture into a new semester', () => {
-    const { courses, semesterHint } = parseIcs(icsFixture)
-    const result = applyImportedCourses(makeData(), semesterHint ?? 'Imported', courses, NOW)
+describe('applyImport — importing again', () => {
+  const first = importOne(
+    makeData(),
+    course({ classes: [lecture(0, '10:30'), lecture(2, '10:30', { type: 'tutorial' })] }),
+  ).data
 
-    expect(result.report.createdSemester).toBe(true)
-    expect(result.report.createdCourses).toEqual([
-      'אלגוריתמים 1',
-      'מבוא למערכות הפעלה',
-      'תכנות מערכות',
-    ])
-
-    const semester = result.data.semesters[0]
-    expect(semester?.name).toBe('Spring 2026')
-
-    const algo = semester?.courses[0]
-    expect(algo?.exams).toEqual({ moedA: '2026-07-01', moedB: '2026-08-01' })
-    expect(algo?.schedule).toHaveLength(2)
-    expect(algo?.location).toBe('אולמן 305, טאוב 9')
-
-    const systems = semester?.courses[2]
-    expect(systems?.name).toBe('תכנות מערכות')
-    expect(systems?.number).toBe('236363')
+  it('returns the same data when nothing changed', () => {
+    const again = importOne(
+      first,
+      course({ classes: [lecture(0, '10:30'), lecture(2, '10:30', { type: 'tutorial' })] }),
+    )
+    expect(again.data).toBe(first)
+    expect(again.report.status).toBe('unchanged')
   })
 
-  it('is a no-op on re-import of unprefixed courses', () => {
-    const { courses } = parseIcs(icsFixture)
-    const unprefixed = courses.slice(0, 2)
+  it('moves a class that moved, keeping its id', () => {
+    const { course: next, report } = importOne(
+      first,
+      course({
+        classes: [
+          lecture(1, '08:30', { room: 'אולמן 1' }),
+          lecture(2, '10:30', { type: 'tutorial' }),
+        ],
+      }),
+    )
+    expect(next.schedule).toMatchObject([
+      { id: 'lecture-10', day: 1, start: '08:30', room: 'אולמן 1' },
+      { id: 'tutorial-10', day: 2 },
+    ])
+    expect(report.changedClasses).toHaveLength(1)
+    expect(report.questions).toEqual([])
+  })
 
-    const first = applyImportedCourses(makeData(), 'Spring 2026', unprefixed, NOW)
-    const second = applyImportedCourses(first.data, 'Spring 2026', unprefixed, NOW)
+  it('removes an imported class that is gone', () => {
+    const { course: next, report } = importOne(first, course({ classes: [lecture(0, '10:30')] }))
+    expect(next.schedule).toHaveLength(1)
+    expect(report.removedClasses).toMatchObject([{ type: 'tutorial' }])
+  })
 
-    expect(second.report).toEqual({
-      createdSemester: false,
-      createdCourses: [],
-      updatedCourses: [],
-    })
-    expect(second.data.semesters).toEqual(first.data.semesters)
+  it('leaves classes alone when the file has none for the course', () => {
+    expect(importOne(first, course()).data).toBe(first)
   })
 })
 
-describe('reconcileImport', () => {
-  it('overlays the imported semester while preserving a concurrent edit to another semester', () => {
-    const snapshot = makeData([
-      { id: 'sem1', name: 'Spring 2026', courses: [] },
-      { id: 'sem2', name: 'Winter 2025-2026', courses: [] },
-    ])
-    const imported = applyImportedCourses(
-      snapshot,
-      'Spring 2026',
-      [makeImported({ name: 'Imported Course', number: '111111' })],
-      NOW,
-    ).data
+describe('applyImport — what the user entered', () => {
+  const typed = { day: 4, start: '16:00', end: '17:00' }
 
-    // While the fetch was in flight, sem2 gained a course from a remote sync.
-    const fresh = makeData([
-      { id: 'sem1', name: 'Spring 2026', courses: [] },
-      { id: 'sem2', name: 'Winter 2025-2026', courses: [algoCourse({ id: 'cR', name: 'Remote' })] },
-    ])
-
-    const merged = reconcileImport(fresh, snapshot, imported)
-
-    // sem1 carries the import…
-    expect(merged.semesters.find((s) => s.id === 'sem1')?.courses.map((c) => c.name)).toEqual([
-      'Imported Course',
-    ])
-    // …and sem2's concurrent remote edit is NOT clobbered.
-    expect(merged.semesters.find((s) => s.id === 'sem2')?.courses.map((c) => c.name)).toEqual([
-      'Remote',
-    ])
+  it('adds the details to a class saved by the old version', () => {
+    const data = saved({ schedule: [{ day: 0, start: '10:30', end: '12:30' }] })
+    const { course: next } = importOne(data, course({ classes: [lecture(0, '10:30')] }))
+    expect(next.schedule).toMatchObject([{ id: '0-10:30-12:30', type: 'lecture', room: 'טאוב 2' }])
   })
 
-  it('appends a newly-created semester and keeps the latest settings', () => {
-    const snapshot = makeData([{ id: 'sem1', name: 'Spring 2026', courses: [] }], {
-      theme: 'light',
-    })
-    const imported = applyImportedCourses(
-      snapshot,
-      'Winter 2025',
-      [makeImported({ name: 'X' })],
-      NOW,
-    ).data
+  it('keeps a typed class, unless the user agrees to remove it', () => {
+    const data = saved({ schedule: [typed] })
+    const imported = course({ classes: [lecture(0, '10:30')] })
+    const kept = importOne(data, imported)
+    expect(kept.course.schedule).toHaveLength(2)
+    expect(kept.report.questions).toMatchObject([{ kind: 'removeClass', answer: false }])
+    const id = kept.report.questions[0]!.id
+    const removed = importOne(data, imported, { answers: { [id]: true } })
+    expect(removed.course.schedule).toMatchObject([{ day: 0 }])
+    expect(removed.report.removedClasses).toMatchObject([typed])
+  })
 
-    // Fresh state: sem1 got a remote course AND the theme was toggled to dark.
-    const fresh = makeData(
-      [{ id: 'sem1', name: 'Spring 2026', courses: [algoCourse({ id: 'cR', name: 'Remote' })] }],
-      { theme: 'dark' },
+  it('never overwrites details', () => {
+    const details = { points: '9', lecturer: 'אני', faculty: 'שלי', syllabus: 'x', location: 'כאן' }
+    const { course: next } = importOne(
+      saved(details),
+      course({ classes: [lecture(0, '10:30')], matches: [entry('02340247')] }),
     )
-
-    const merged = reconcileImport(fresh, snapshot, imported)
-
-    expect(merged.semesters.map((s) => s.name)).toContain('Winter 2025')
-    expect(merged.semesters.find((s) => s.id === 'sem1')?.courses.map((c) => c.name)).toEqual([
-      'Remote',
-    ])
-    expect(merged.settings.theme).toBe('dark')
+    expect(next).toMatchObject(details)
   })
 
-  it('returns the fresh data untouched when the import changed nothing', () => {
-    const snapshot = makeData([{ id: 'sem1', name: 'Spring 2026', courses: [] }])
-    const fresh = makeData([{ id: 'sem1', name: 'Spring 2026', courses: [] }])
-    // imported === snapshot ⇒ no semester differs by reference.
-    expect(reconcileImport(fresh, snapshot, snapshot)).toBe(fresh)
+  it('moves an exam that was rescheduled, unless the user refuses', () => {
+    const data = saved({
+      exams: { moedA: '2027-02-01', moedAStart: '09:00', moedAEnd: '12:00', moedB: '' },
+    })
+    const imported = course({ matches: [entry('02340247')] })
+    const moved = importOne(data, imported)
+    // The hours belonged to the old date.
+    expect(moved.course.exams).toEqual({ ...NO_EXAMS, moedA: '2027-02-07', moedB: '2027-03-07' })
+    expect(moved.report.questions).toMatchObject([
+      { kind: 'moveExam', moed: 'A', from: '2027-02-01', to: '2027-02-07', answer: true },
+    ])
+    const id = moved.report.questions[0]!.id
+    const stays = importOne(data, imported, { answers: { [id]: false } })
+    expect(stays.course.exams).toMatchObject({ moedA: '2027-02-01', moedAStart: '09:00' })
+  })
+})
+
+describe('applyImport — an exam of another semester', () => {
+  const none = { ...entry('02340247'), exams: NO_EXAMS }
+  const data = saved({ number: '02340247', exams: { moedA: '2026-07-05', moedAStart: '09:00' } })
+
+  it('is removed when the catalog has that date elsewhere, unless the user refuses', () => {
+    const imported = course({
+      matches: [none],
+      strayExams: [{ date: '2026-07-05', certain: true }],
+    })
+    const removed = importOne(data, imported)
+    expect(removed.course.exams).toMatchObject({ moedA: '', moedAStart: '' })
+    const [question] = removed.report.questions
+    expect(question).toMatchObject({ kind: 'removeExam', moed: 'A', answer: true })
+    const kept = importOne(data, imported, { answers: { [question!.id]: false } })
+    expect(kept.course.exams).toMatchObject({ moedA: '2026-07-05', moedAStart: '09:00' })
+  })
+
+  it('stays unless the user agrees when the date is only unlikely', () => {
+    const strayExams = [{ date: '2026-07-05', certain: false }]
+    const { report, course: kept } = importOne(data, course({ matches: [none], strayExams }))
+    expect(report.questions).toMatchObject([{ kind: 'removeExam', answer: false }])
+    expect(kept.exams.moedA).toBe('2026-07-05')
+  })
+
+  it('is not asked about when the date has changed since', () => {
+    const strayExams = [{ date: '2026-07-06', certain: true }]
+    expect(importOne(data, course({ matches: [none], strayExams })).report.questions).toEqual([])
+  })
+})
+
+describe('applyImport — on two devices', () => {
+  it('gives the same classes the same ids', () => {
+    const classes = [
+      lecture(0, '10:30'),
+      lecture(3, '10:30', { type: 'other', title: 'יוגה', number: '' }),
+    ]
+    const ids = () =>
+      importOne(makeData(), course({ classes })).course.schedule.map((slot) => slot.id)
+    expect(ids()).toEqual(ids())
+    expect(new Set(ids()).size).toBe(2)
+  })
+
+  it('gives every class of a course its own id', () => {
+    // A lecture that meets twice a week has one number.
+    const classes = [lecture(0, '10:30'), lecture(3, '10:30')]
+    const slots = importOne(makeData(), course({ classes })).course.schedule
+    expect(new Set(slots.map((slot) => slot.id)).size).toBe(2)
+    expect(slots.every((slot) => scheduleSlotSchema.safeParse(slot).success)).toBe(true)
+  })
+})
+
+describe('applyImports', () => {
+  it('applies one semester after another without touching its input', () => {
+    const data = saved({})
+    const copy = structuredClone(data)
+    const spring = winter([course()], { name: 'Spring 2027', term: '2026-201' })
+    const { data: next, reports } = applyImports(data, [winter([course({ name: 'ב' })]), spring])
+    expect(next.semesters.map((s) => s.courses.length)).toEqual([2, 1])
+    expect(reports.map((r) => r.created)).toEqual([false, true])
+    expect(data).toEqual(copy)
+  })
+})
+
+describe('midterms', () => {
+  const midterm = (more: object = {}) => ({
+    moed: 'A' as const,
+    date: '2026-12-22',
+    start: '18:30',
+    end: '20:30',
+    note: '',
+    ...more,
+  })
+  const withMidterms = (...midterms: ReturnType<typeof midterm>[]) =>
+    winter([course({ number: '02340247', matches: [{ ...entry('02340247'), midterms }] })])
+  const midtermsOf = (data: AppData) => data.semesters[0]!.courses[0]!.midterms
+
+  it('saves the published midterms and reports them', () => {
+    const { data, report } = applyImport(saved({}), withMidterms(midterm()))
+    expect(midtermsOf(data)).toEqual([{ id: 'A', ...midterm() }])
+    expect(report.courses[0]?.addedMidterms).toMatchObject([{ moed: 'A', date: '2026-12-22' }])
+  })
+
+  it('changes nothing when imported again', () => {
+    const { data } = applyImport(saved({}), withMidterms(midterm()))
+    expect(applyImport(data, withMidterms(midterm())).data).toBe(data)
+  })
+
+  it('asks before it moves a midterm, and keeps the saved one on no', () => {
+    const { data } = applyImport(saved({}), withMidterms(midterm()))
+    const moved = withMidterms(midterm({ date: '2026-12-29' }))
+    const yes = applyImport(data, moved)
+    expect(midtermsOf(yes.data)).toMatchObject([{ id: 'A', date: '2026-12-29' }])
+    const question = yes.report.courses[0]!.questions[0]!
+    expect(question).toMatchObject({ kind: 'moveMidterm', from: '2026-12-22', to: '2026-12-29' })
+    const no = applyImport(data, moved, { answers: { [question.id]: false } })
+    expect(midtermsOf(no.data)).toMatchObject([{ date: '2026-12-22' }])
+  })
+
+  it('does not add a midterm the user already typed in for that day', () => {
+    const own = { id: 'mine', moed: 'A', date: '2026-12-22' }
+    const { data } = applyImport(saved({ midterms: [own] }), withMidterms(midterm()))
+    expect(midtermsOf(data)).toMatchObject([{ id: 'mine', start: '18:30', end: '20:30' }])
+  })
+
+  it('prefers the sitting for everybody, else keeps the note about who it is for', () => {
+    const limited = midterm({ date: '2026-12-20', note: 'לקבוצת אשכול הנדסה בלבד' })
+    const both = applyImport(saved({}), withMidterms(limited, midterm()))
+    expect(midtermsOf(both.data)).toMatchObject([{ date: '2026-12-22' }])
+    const only = applyImport(saved({}), withMidterms(limited))
+    expect(midtermsOf(only.data)).toMatchObject([{ date: '2026-12-20', note: limited.note }])
   })
 })
