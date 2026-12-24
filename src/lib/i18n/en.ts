@@ -741,6 +741,8 @@ export const en = {
     midterm: (moed: 'A' | 'B' | 'C', date: string) => `Midterm (Moed ${moed}): ${date}`,
     moveExam: (moed: 'A' | 'B', from: string, to: string) =>
       `Move the Moed ${moed} exam from ${from} to ${to}`,
+    removeExam: (moed: 'A' | 'B', date: string) =>
+      `Remove the Moed ${moed} exam on ${date}. The Technion lists none in this semester`,
     moveMidterm: (moed: 'A' | 'B' | 'C', from: string, to: string) =>
       `Move the midterm (Moed ${moed}) from ${from} to ${to}`,
     removeClass: (time: string) => `Remove ${time}, which is not in this schedule`,

@@ -412,6 +412,36 @@ describe('applyImport — what the user entered', () => {
   })
 })
 
+describe('applyImport — an exam of another semester', () => {
+  const none = { ...entry('02340247'), exams: NO_EXAMS }
+  const data = saved({ number: '02340247', exams: { moedA: '2026-07-05', moedAStart: '09:00' } })
+
+  it('is removed when the catalog has that date elsewhere, unless the user refuses', () => {
+    const imported = course({
+      matches: [none],
+      strayExams: [{ date: '2026-07-05', certain: true }],
+    })
+    const removed = importOne(data, imported)
+    expect(removed.course.exams).toMatchObject({ moedA: '', moedAStart: '' })
+    const [question] = removed.report.questions
+    expect(question).toMatchObject({ kind: 'removeExam', moed: 'A', answer: true })
+    const kept = importOne(data, imported, { answers: { [question!.id]: false } })
+    expect(kept.course.exams).toMatchObject({ moedA: '2026-07-05', moedAStart: '09:00' })
+  })
+
+  it('stays unless the user agrees when the date is only unlikely', () => {
+    const strayExams = [{ date: '2026-07-05', certain: false }]
+    const { report, course: kept } = importOne(data, course({ matches: [none], strayExams }))
+    expect(report.questions).toMatchObject([{ kind: 'removeExam', answer: false }])
+    expect(kept.exams.moedA).toBe('2026-07-05')
+  })
+
+  it('is not asked about when the date has changed since', () => {
+    const strayExams = [{ date: '2026-07-06', certain: true }]
+    expect(importOne(data, course({ matches: [none], strayExams })).report.questions).toEqual([])
+  })
+})
+
 describe('applyImport — on two devices', () => {
   it('gives the same classes the same ids', () => {
     const classes = [

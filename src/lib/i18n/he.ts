@@ -724,6 +724,8 @@ export const he: Messages = {
     exam: (moed, date) => `מבחן מועד ${MOEDS[moed]}: ${date}`,
     midterm: (moed, date) => `בוחן אמצע (מועד ${MOEDS[moed]}): ${date}`,
     moveExam: (moed, from, to) => `מבחן מועד ${MOEDS[moed]} עובר מ-${from} ל-${to}`,
+    removeExam: (moed, date) =>
+      `הסרת מבחן מועד ${MOEDS[moed]} ב-${date}. הטכניון לא פרסם מבחן כזה לסמסטר הזה`,
     moveMidterm: (moed, from, to) => `בוחן האמצע (מועד ${MOEDS[moed]}) עובר מ-${from} ל-${to}`,
     removeClass: (time) => `הסרת ${time}, שלא מופיע במערכת הזאת`,
     removeNamedClass: (time) => `הסרת ${time} ({label}), שלא מופיע במערכת הזאת`,

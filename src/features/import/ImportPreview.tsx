@@ -39,6 +39,9 @@ function questionText(question: ImportQuestion): ReactNode {
       formatShortDate(question.to),
     )
   }
+  if (question.kind === 'removeExam') {
+    return t.import.removeExam(question.moed, formatShortDate(question.date))
+  }
   if (question.kind === 'moveMidterm') {
     return t.import.moveMidterm(
       question.moed,

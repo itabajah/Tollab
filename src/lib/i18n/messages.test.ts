@@ -29,7 +29,7 @@ function samples(path: string, text: (...args: unknown[]) => string): Array<[str
   if (/^dates\.weekday/.test(path)) return [0, 6].map((day) => [`${day}`, text(day, '10:30')])
   if (path === 'semesterName') return [['Winter', text('Winter', '2026-2027')]]
   if (path === 'exam.inDays') return AMOUNTS.map((n) => [`${n}`, text('midterm', n)])
-  if (/\.(midterm|exam|move\w+|moed\w*)$|moed/i.test(path) && path !== 'semester.exam') {
+  if (/\.(midterm|exam|move\w+|removeExam|moed\w*)$|moed/i.test(path) && path !== 'semester.exam') {
     return [['A', text('A', '7.2', '8.2')]]
   }
   return AMOUNTS.map((n) => [`${n}`, text(n, n, n)])
