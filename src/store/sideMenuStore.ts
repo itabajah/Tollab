@@ -3,18 +3,17 @@ import type { StorageLike } from '@/services/storage/localStore'
 import { loadSideMenuSmall, saveSideMenuSmall } from '@/services/storage/sideMenu'
 
 export interface SideMenuState {
-  /** Shrunk to a strip of icons. */
-  small: boolean
-  toggle: () => void
+  /** Shrunk to a strip of icons; null until chosen, which leaves it to the style. */
+  small: boolean | null
+  setSmall: (small: boolean) => void
 }
 export type SideMenuStore = StoreApi<SideMenuState>
 
 /** Belongs to this screen rather than to the data, so it is never synced. */
 export function createSideMenuStore(storage: StorageLike): SideMenuStore {
-  return createStore<SideMenuState>((set, get) => ({
+  return createStore<SideMenuState>((set) => ({
     small: loadSideMenuSmall(storage),
-    toggle: () => {
-      const small = !get().small
+    setSmall: (small) => {
       saveSideMenuSmall(storage, small)
       set({ small })
     },

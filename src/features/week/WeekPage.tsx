@@ -54,7 +54,7 @@ export function WeekPage() {
           <ForwardIcon />
         </IconButton>
       </PageHeader>
-      <div className="mt-4">
+      <div className="panel week-panel mt-4">
         <WeekGrid semester={semester} now={now} weekOf={weekOf} />
       </div>
       {semester.courses.length === 0 ? (

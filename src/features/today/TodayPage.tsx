@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Course, Semester } from '@/domain/model'
 import { laterToday, nextDayWithClasses } from '@/domain/meetings'
 import { semesterPhase } from '@/domain/semesterPhase'
@@ -15,12 +15,14 @@ import {
   type UpcomingExam,
 } from '@/domain/today'
 import { daysBetween, formatDay } from '@/lib/dates'
+import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
 import { t } from '@/lib/i18n'
 import { courseHref, routeHref, type Place } from '@/lib/route'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useNow } from '@/hooks/useNow'
 import { useSemester } from '@/hooks/useSemester'
+import { useStyle } from '@/hooks/session'
 import { useAppDialogs } from '@/features/app/useAppDialogs'
 import { NoCourses } from '@/features/courses/NoCourses'
 import { GradesSection } from '@/features/grades/GradesSection'
@@ -31,6 +33,7 @@ import { WeekGrid } from '@/features/week/WeekGrid'
 import { AddRow, EmptyNote, Rows, Section, TextButton } from '@/components/ui/Section'
 import { GearIcon } from '@/components/ui/icons'
 import { HeadlineBlock } from './HeadlineBlock'
+import { ExamTile, WatchCountTile } from './Tiles'
 import { MeetingList } from './MeetingCard'
 
 /** How many rows of homework show before "Show all". */
@@ -43,6 +46,7 @@ export function TodayPage() {
   const now = useNow()
   const wide = useMediaQuery('(min-width: 1024px)')
   const { openSettings } = useAppDialogs()
+  const tiles = useStyle() === 'tiles'
   if (!semester) return null
 
   const head = headline(semester, now)
@@ -50,16 +54,20 @@ export function TodayPage() {
   const week = semesterWeek(semester, now)
   const date = t.dates.long(now)
 
+  // Inside the colored block, except between tiles, where it lies on the page.
+  const onBlock = tiles ? 'hover:bg-line' : 'hover:bg-white/15'
   const top = wide ? null : (
-    <div className="mb-2 flex items-center justify-between gap-2">
-      <h1 className="font-medium">{week ? t.today.dateAndWeek(date, week.number) : date}</h1>
-      <div className="-my-2 -me-3 flex">
-        <ThemeButton className="hover:bg-white/15" />
+    <div className={cn('mb-2 flex items-center justify-between gap-2', tiles && 'flex-wrap')}>
+      <h1 className={tiles ? 'min-w-0 flex-1 basis-40 text-lg text-ink' : 'font-medium'}>
+        {week ? t.today.dateAndWeek(date, week.number) : date}
+      </h1>
+      <div className="-my-2 -me-3 ms-auto flex">
+        <ThemeButton className={onBlock} />
         <button
           type="button"
           aria-label={t.common.settings}
           onClick={() => openSettings()}
-          className="flex size-11 items-center justify-center rounded-control hover:bg-white/15"
+          className={cn('flex size-11 items-center justify-center rounded-control', onBlock)}
         >
           <GearIcon width={22} height={22} />
         </button>
@@ -68,7 +76,9 @@ export function TodayPage() {
   )
 
   return (
-    <div className="mx-auto w-full max-w-6xl pb-10 lg:px-8 lg:pt-6">
+    <div
+      className={cn('mx-auto w-full pb-10 lg:px-8 lg:pt-6', tiles ? 'max-w-[84rem]' : 'max-w-6xl')}
+    >
       {wide ? (
         <header className="mb-5 flex items-baseline gap-4">
           <h1 className="text-3xl font-bold text-ink">{date}</h1>
@@ -81,11 +91,17 @@ export function TodayPage() {
       ) : null}
       {semester.courses.length === 0 ? (
         <>
-          {top ? <div className="bg-[#23262d] px-5 py-4 text-white">{top}</div> : null}
+          {top ? (
+            <div className={cn('px-5 py-4', !tiles && 'bg-[var(--hero-plain)] text-white')}>
+              {top}
+            </div>
+          ) : null}
           <div className="px-5 pt-6 lg:px-0">
             <NoCourses />
           </div>
         </>
+      ) : tiles ? (
+        <TilesToday semester={semester} head={head} now={now} todo={todo} top={top} />
       ) : (
         <div className="grid grid-cols-1 gap-x-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <div>
@@ -95,20 +111,75 @@ export function TodayPage() {
             </div>
           </div>
           <div className="flex flex-col gap-6 px-5 pt-6 lg:px-0 lg:pt-0">
-            {wide ? (
-              <Section
-                title={t.today.thisWeek}
-                action={<ScreenLink place="week">{t.today.openWeek}</ScreenLink>}
-              >
-                <WeekGrid semester={semester} now={now} weekOf={now} compact />
-              </Section>
-            ) : null}
+            {wide ? <ThisWeek semester={semester} now={now} /> : null}
             <ToWatch courses={semester.courses} />
             <GradesSection onlyWhenUsed />
           </div>
         </div>
       )}
     </div>
+  )
+}
+
+/** The same parts as tiles: three columns on a computer, one below the other on a phone. */
+function TilesToday({
+  semester,
+  head,
+  now,
+  todo,
+  top,
+}: {
+  semester: Semester
+  head: Headline
+  now: Date
+  todo: TodoItem[]
+  /** The date and settings, on a phone. */
+  top: ReactNode
+}) {
+  // While the block at the top counts down to an exam, a second count would repeat it.
+  const next =
+    head.kind === 'exam' ? undefined : upcomingExams(semester, now).find((e) => e.days > 0)
+  const block = <HeadlineBlock head={head} now={now} todo={todo} />
+  const plan = <DayPlan semester={semester} head={head} now={now} todo={todo} />
+  if (top) {
+    return (
+      <div className="flex flex-col gap-3 px-3 pt-3">
+        <div className="-mb-2 ps-2 pe-3">{top}</div>
+        {block}
+        <div className="flex flex-wrap gap-3 *:basis-28">
+          {next ? <ExamTile next={next} /> : null}
+          <WatchCountTile courses={semester.courses} />
+        </div>
+        {plan}
+        <ToWatch courses={semester.courses} />
+        <GradesSection onlyWhenUsed />
+      </div>
+    )
+  }
+  return (
+    <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,4fr)] gap-4 xl:grid-cols-[minmax(0,12fr)_minmax(0,9fr)_minmax(0,5fr)]">
+      <div className="flex flex-col gap-4">
+        {block}
+        <ThisWeek semester={semester} now={now} />
+      </div>
+      <div className="flex flex-col gap-4">{plan}</div>
+      <div className="col-span-2 flex items-start gap-4 *:min-w-0 *:flex-1 xl:col-span-1 xl:flex-col xl:items-stretch xl:*:flex-none">
+        {next ? <ExamTile next={next} /> : null}
+        <ToWatch courses={semester.courses} className="tile-pink" />
+        <GradesSection onlyWhenUsed />
+      </div>
+    </div>
+  )
+}
+
+function ThisWeek({ semester, now }: { semester: Semester; now: Date }) {
+  return (
+    <Section
+      title={t.today.thisWeek}
+      action={<ScreenLink place="week">{t.today.openWeek}</ScreenLink>}
+    >
+      <WeekGrid semester={semester} now={now} weekOf={now} compact />
+    </Section>
   )
 }
 
@@ -296,11 +367,11 @@ function NextDay({ semester, now }: { semester: Semester; now: Date }) {
   )
 }
 
-function ToWatch({ courses }: { courses: Course[] }) {
+function ToWatch({ courses, className }: { courses: Course[]; className?: string }) {
   const behind = courses.filter((course) => unwatched(course) > 0)
   if (behind.length === 0) return null
   return (
-    <Section title={t.today.toWatch}>
+    <Section title={t.today.toWatch} {...(className ? { className } : {})}>
       <Rows>
         {behind.map((course) => (
           <li key={course.id}>
@@ -316,7 +387,7 @@ function WatchLink({ course, label, count }: { course: Course; label: string; co
   return (
     <a
       href={courseHref(course.id, { kind: 'recordings' })}
-      className="group flex min-h-12 items-center gap-2.5 rounded-xs"
+      className="watch-link group flex min-h-12 items-center gap-2.5 rounded-xs"
     >
       <span
         aria-hidden="true"

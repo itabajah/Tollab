@@ -24,7 +24,13 @@
     "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm build"
   },
   "dependencies": {
+    "@fontsource-variable/alexandria": "^5.3.1",
+    "@fontsource-variable/baloo-bhaijaan-2": "^5.3.1",
+    "@fontsource-variable/fredoka": "^5.3.1",
+    "@fontsource-variable/heebo": "^5.3.1",
     "@fontsource-variable/rubik": "^5.3.1",
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
+    "@fontsource/ibm-plex-sans-hebrew": "^5.3.1",
     "@fontsource/pacifico": "^5.3.1",
     "@formkit/auto-animate": "0.11.0",
     "@radix-ui/react-checkbox": "^1.4.6",

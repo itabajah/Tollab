@@ -40,7 +40,7 @@ export function SemesterPage() {
           })}
         </p>
       )}
-      <div className="mt-4">
+      <div className="panel mt-4">
         {semester.courses.length === 0 || weeks.length === 0 ? (
           <EmptyNote>{t.semester.empty}</EmptyNote>
         ) : (

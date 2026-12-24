@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, type ReactNode } from 'react'
-import { SessionProvider, useLanguage } from '@/hooks/session'
+import { SessionProvider, useLanguage, useStyle } from '@/hooks/session'
 import { SyncProvider } from '@/hooks/syncContext'
 import { useShownTheme } from '@/hooks/useShownTheme'
 import { NowProvider } from '@/hooks/useNow'
@@ -12,12 +12,16 @@ import { showDirection } from './showDirection'
 import type { Session } from '@/store/session'
 import type { SyncController } from '@/store/syncController'
 
-/** Keeps the document theme in sync with the active profile's settings and the device. */
+/** Keeps the document in the chosen style, and in the theme of the profile or the device. */
 function ThemeSync() {
   const theme = useShownTheme()
+  const style = useStyle()
   useEffect(() => {
     document.documentElement.dataset.theme = theme
   }, [theme])
+  useLayoutEffect(() => {
+    document.documentElement.dataset.style = style
+  }, [style])
   return null
 }
 

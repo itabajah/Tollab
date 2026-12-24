@@ -4,6 +4,7 @@ import type { Session } from '@/store/session'
 import type { AppStoreState } from '@/store/appStore'
 import type { StudyTimerState } from '@/store/studyTimerStore'
 import type { ProfilesState } from '@/store/profilesStore'
+import type { Style } from '@/lib/styles'
 import type { Language } from '@/lib/i18n/languages'
 
 /** The action functions of the app store, without the reactive state fields. */
@@ -42,6 +43,11 @@ export function useAppActions(): AppActions {
 /** The language on screen, for what depends on more than its texts in `t`. */
 export function useLanguage(): Language {
   return useStore(useSession().language, (state) => state.language)
+}
+
+/** The style on screen, for what differs in more than colors, letters and corners. */
+export function useStyle(): Style {
+  return useStore(useSession().style, (state) => state.style)
 }
 
 export function useStudyTimer<T>(selector: (state: StudyTimerState) => T): T {

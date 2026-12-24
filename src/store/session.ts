@@ -28,6 +28,7 @@ import { loadSyncOwner } from '@/services/storage/accounts'
 import { profileKey } from '@/services/storage/keys'
 import { openingLanguage } from '@/services/storage/language'
 import { createLanguageStore, type LanguageStore } from './languageStore'
+import { createStyleStore, type StyleStore } from './styleStore'
 import { createSideMenuStore, type SideMenuStore } from './sideMenuStore'
 import { createStudyTimerStore, type StudyTimerStore } from './studyTimerStore'
 import { loadSelectedSemester, saveSelectedSemester } from '@/services/storage/selectedSemester'
@@ -117,6 +118,8 @@ export interface Session {
   language: LanguageStore
   /** Whether the side menu is shrunk on this device. */
   sideMenu: SideMenuStore
+  /** The style the interface is drawn in on this device. */
+  style: StyleStore
   /** Safety copies of saved data that could not be read, for the user to download. */
   unreadableCopies: () => UnreadableCopy[]
   /** Picks up what another tab of the same browser saved, keeping this tab's own edits. */
@@ -528,6 +531,7 @@ export function createSession(options: SessionOptions): Session {
 
     language,
     sideMenu: createSideMenuStore(storage),
+    style: createStyleStore(storage),
     studyTimer: createStudyTimerStore(storage, () => now().getTime()),
 
     undoable(edit) {

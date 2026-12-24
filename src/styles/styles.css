@@ -1,0 +1,442 @@
+/*
+ * The styles to choose from in Settings, over the classic one in theme.css.
+ * `data-style` is on the document, and on the small previews in Settings. A
+ * preview's menu is a direct child, so the style on screen doesn't color it.
+ * A style sets every neutral token in both themes; states and course hues are
+ * shared by all of them.
+ */
+
+/* ---------- Petrol: a dark menu, an orange button, white panels on a tint ---------- */
+
+[data-style='petrol'] {
+  --page: #e6f2f2;
+  --bg-primary: #ffffff;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #e2f1f2;
+  --text-primary: #0c2429;
+  --text-secondary: #46626a;
+  --text-tertiary: #46626a;
+  --border-primary: #d2e5e7;
+  --border-secondary: #7a9ba0;
+  --accent: #0b5563;
+  --accent-hover: #083f4a;
+  --on-accent: #ffffff;
+  --hero-plain: #0b4450;
+  --focus-ring: #d9560f;
+  --heading: #0b4450;
+  --menu-bg: #0b4450;
+
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-overlay: 22px;
+  --radius-panel: 22px;
+}
+[data-theme='dark'][data-style='petrol'],
+[data-theme='dark'] [data-style='petrol'] {
+  --page: #08191d;
+  --bg-primary: #10272d;
+  --bg-secondary: #10272d;
+  --bg-tertiary: #1a3a42;
+  --text-primary: #e9f7f8;
+  --text-secondary: #a3c3c8;
+  --text-tertiary: #a3c3c8;
+  --border-primary: #24474f;
+  --border-secondary: #567f87;
+  --accent: #ffbf85;
+  --accent-hover: #ffd2a8;
+  --on-accent: #0c2429;
+  --hero-plain: #0b4450;
+  --focus-ring: #7fdbe6;
+  --heading: #e9f7f8;
+  --menu-bg: #0d333c;
+}
+
+/* The menu is dark in both themes, so everything in it switches to light letters. */
+[data-style='petrol'] aside.side-menu,
+[data-style='petrol'] > .side-menu {
+  --bg-tertiary: var(--menu-bg);
+  --text-primary: #ffffff;
+  --text-secondary: #d3e7ea;
+  --text-tertiary: #d3e7ea;
+  --border-primary: #ffffff2b;
+  --border-secondary: #ffffff80;
+  --accent: #ffb570;
+  --accent-hover: #ffc994;
+  --on-accent: #0c2429;
+  --focus-ring: #ffd2a8;
+}
+
+[data-style='petrol'] .today-hero {
+  isolation: isolate;
+}
+[data-style='petrol'] .today-hero.course-colors {
+  --course-hero: oklch(0.47 calc(0.14 * var(--course-c)) var(--course-h));
+}
+[data-style='petrol'] .today-hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-block-start: -7.5rem;
+  inset-inline-end: -4.5rem;
+  width: 19rem;
+  height: 19rem;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    transparent 0 27%,
+    #ffffff1f 27.3% 40%,
+    transparent 40.3% 53%,
+    #ffffff17 53.3% 66%,
+    transparent 66.3%
+  );
+}
+
+[data-style='petrol'] .tab-bar {
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -4px 20px #0b445022;
+}
+[data-style='petrol'] .tab-bar button {
+  --accent: #ffb570;
+  --accent-hover: #ffc994;
+  --on-accent: #0c2429;
+}
+
+/* ---------- Pomegranate: deep red on pink ---------- */
+
+[data-style='pomegranate'] {
+  --page: #ffffff;
+  --bg-primary: #ffffff;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f8e9ec;
+  --text-primary: #2a0f19;
+  --text-secondary: #6b4450;
+  --text-tertiary: #6b4450;
+  --border-primary: #f0d8dd;
+  --border-secondary: #ad7a89;
+  --accent: #8a1538;
+  --accent-hover: #6b0f2b;
+  --on-accent: #ffffff;
+  --hero-plain: #5a1028;
+  --focus-ring: #0f7c86;
+  /* Heebo has no Arabic letters; those come from Alexandria. */
+  --font-sans: 'Heebo Variable', 'Alexandria Variable', system-ui, sans-serif;
+}
+[data-theme='dark'][data-style='pomegranate'],
+[data-theme='dark'] [data-style='pomegranate'] {
+  --page: #1c0c13;
+  --bg-primary: #1c0c13;
+  --bg-secondary: #29131d;
+  --bg-tertiary: #331823;
+  --text-primary: #fdeef2;
+  --text-secondary: #d3a9b5;
+  --text-tertiary: #d3a9b5;
+  --border-primary: #4b2433;
+  --border-secondary: #8d5567;
+  --accent: #ff9db4;
+  --accent-hover: #ffbccb;
+  --on-accent: #2a0f19;
+  --hero-plain: #5a1028;
+  --focus-ring: #6fd6de;
+}
+
+/* ---------- Tiles: round tiles in soft colors ---------- */
+
+[data-style='tiles'] {
+  --page: #dfe9da;
+  --bg-primary: #ffffff;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #e9f1e5;
+  --text-primary: #143a31;
+  --text-secondary: #45625a;
+  --text-tertiary: #45625a;
+  --border-primary: #d3e0ce;
+  --border-secondary: #7d988c;
+  --accent: #17443a;
+  --accent-hover: #0f3129;
+  --on-accent: #ffffff;
+  --hero-plain: #17443a;
+  --focus-ring: #c2410c;
+  --tile-apricot: #ffb36b;
+  --tile-apricot-ink: #3a1c00;
+  --tile-pink: #f8d3e2;
+  --tile-pink-ink: #5a1238;
+
+  /* Fredoka has no Arabic letters; those come from Baloo Bhaijaan. */
+  --font-sans: 'Fredoka Variable', 'Baloo Bhaijaan 2 Variable', system-ui, sans-serif;
+  --radius-control: 16px;
+  --radius-card: 22px;
+  --radius-overlay: 28px;
+  --radius-panel: 28px;
+}
+[data-theme='dark'][data-style='tiles'],
+[data-theme='dark'] [data-style='tiles'] {
+  --page: #0d1f1a;
+  --bg-primary: #163029;
+  --bg-secondary: #163029;
+  --bg-tertiary: #21433a;
+  --text-primary: #eaf6ee;
+  --text-secondary: #abc9bd;
+  --text-tertiary: #abc9bd;
+  --border-primary: #2a4d43;
+  --border-secondary: #638a7c;
+  --accent: #b7e6c4;
+  --accent-hover: #d2f2da;
+  --on-accent: #0d1f1a;
+  --hero-plain: #23604f;
+  --focus-ring: #ffb07a;
+  --tile-apricot: #6b3c0c;
+  --tile-apricot-ink: #ffe3c4;
+  --tile-pink: #5c2441;
+  --tile-pink-ink: #ffdcea;
+}
+
+/* The menu lies on the page itself, and its links are pills. */
+[data-style='tiles'] aside.side-menu,
+[data-style='tiles'] > .side-menu {
+  --bg-tertiary: var(--page);
+  --border-primary: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+[data-style='tiles'] .side-menu nav [aria-current='page'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+[data-style='tiles'] :is(.side-menu .add-homework, .tab-bar button) {
+  --accent: #ffb36b;
+  --accent-hover: #ffc48a;
+  --on-accent: #3a1c00;
+}
+[data-style='tiles'] .tab-bar {
+  border: 0;
+  border-radius: 26px 26px 0 0;
+  box-shadow: 0 -4px 20px #143a311f;
+}
+/* The ring shows how much of the class is over, so the color needn't. */
+[data-style='tiles'] .today-hero {
+  background: var(--hero-plain);
+  border-radius: var(--radius-overlay);
+}
+/* Their own letters, so that what is inside keeps its usual classes. */
+[data-style='tiles'] .tile-apricot {
+  --text-primary: var(--tile-apricot-ink);
+  --text-secondary: var(--tile-apricot-ink);
+  background: var(--tile-apricot);
+}
+[data-style='tiles'] .tile-pink {
+  --text-primary: var(--tile-pink-ink);
+  --text-secondary: var(--tile-pink-ink);
+  --border-primary: color-mix(in oklab, var(--tile-pink-ink) 25%, transparent);
+  background: var(--tile-pink);
+}
+
+/* The tile is narrow, so the number of recordings goes under the name. */
+@media (min-width: 80rem) {
+  [data-style='tiles'] .tile-pink .watch-link {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+    padding-block: 0.5rem;
+  }
+  [data-style='tiles'] .tile-pink .watch-link > :nth-child(3) {
+    grid-column: 2;
+  }
+}
+/* Fredoka is wide, and five days share one tile. */
+[data-style='tiles'] main .compact-week .course-colors {
+  padding-inline: 3px;
+  font-size: 0.75rem;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- Blue ink: a strong blue menu on white, with sharp corners ---------- */
+
+[data-style='ink'] {
+  --page: #ffffff;
+  --bg-primary: #ffffff;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #e9eefd;
+  --text-primary: #10163a;
+  --text-secondary: #4b5374;
+  --text-tertiary: #4b5374;
+  --border-primary: #d7def5;
+  --border-secondary: #7f8bb8;
+  --accent: #1f3fd1;
+  --accent-hover: #182f9e;
+  --on-accent: #ffffff;
+  --hero-plain: #182f9e;
+  --focus-ring: #d9480f;
+  --menu-bg: #1f3fd1;
+
+  /* The Hebrew family has the Latin letters too. */
+  --font-sans: 'IBM Plex Sans Hebrew', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --radius-xs: 2px;
+  --radius-control: 4px;
+  --radius-card: 4px;
+  --radius-overlay: 6px;
+}
+[data-theme='dark'][data-style='ink'],
+[data-theme='dark'] [data-style='ink'] {
+  --page: #0d1230;
+  --bg-primary: #0d1230;
+  --bg-secondary: #151b40;
+  --bg-tertiary: #1e2654;
+  --text-primary: #eef1ff;
+  --text-secondary: #aeb7dd;
+  --text-tertiary: #aeb7dd;
+  --border-primary: #2a3263;
+  --border-secondary: #6470ad;
+  --accent: #a9bbff;
+  --accent-hover: #c6d2ff;
+  --on-accent: #0d1230;
+  --hero-plain: #2a44b8;
+  --focus-ring: #ff9a6b;
+  --menu-bg: #1b2a7a;
+}
+[data-style='ink'] aside.side-menu,
+[data-style='ink'] > .side-menu {
+  --bg-tertiary: var(--menu-bg);
+  --text-primary: #ffffff;
+  --text-secondary: #dbe3ff;
+  --text-tertiary: #dbe3ff;
+  --border-primary: #ffffff2e;
+  --border-secondary: #ffffff80;
+  --accent: #ffffff;
+  --accent-hover: #dbe3ff;
+  --on-accent: #182f9e;
+  --focus-ring: #ffd0b0;
+}
+
+/* ---------- Lilac: a dark plum menu, a lemon button, white panels on soft purple ---------- */
+
+[data-style='lilac'] {
+  --page: #efeafa;
+  --bg-primary: #ffffff;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #efeafa;
+  --text-primary: #24163d;
+  --text-secondary: #5c4f75;
+  --text-tertiary: #5c4f75;
+  --border-primary: #e0d8f0;
+  --border-secondary: #9486b0;
+  --accent: #5b36a8;
+  --accent-hover: #46278a;
+  --on-accent: #ffffff;
+  --hero-plain: #46278a;
+  --focus-ring: #0b7a75;
+  --menu-bg: #321d5c;
+
+  --radius-control: 14px;
+  --radius-card: 18px;
+  --radius-overlay: 26px;
+  --radius-panel: 24px;
+}
+[data-theme='dark'][data-style='lilac'],
+[data-theme='dark'] [data-style='lilac'] {
+  --page: #150e24;
+  --bg-primary: #221836;
+  --bg-secondary: #221836;
+  --bg-tertiary: #32254d;
+  --text-primary: #f4effe;
+  --text-secondary: #bfb2d8;
+  --text-tertiary: #bfb2d8;
+  --border-primary: #3b2d57;
+  --border-secondary: #7c6c9c;
+  --accent: #cdb6ff;
+  --accent-hover: #dfd0ff;
+  --on-accent: #24163d;
+  --hero-plain: #46278a;
+  --focus-ring: #7fe0d4;
+  --menu-bg: #2b1a4e;
+}
+[data-style='lilac'] aside.side-menu,
+[data-style='lilac'] > .side-menu {
+  --bg-tertiary: var(--menu-bg);
+  --text-primary: #ffffff;
+  --text-secondary: #ddd0f5;
+  --text-tertiary: #ddd0f5;
+  --border-primary: #ffffff2b;
+  --border-secondary: #ffffff80;
+  --accent: #ffe066;
+  --accent-hover: #ffea94;
+  --on-accent: #24163d;
+  --focus-ring: #fff2b8;
+}
+[data-style='lilac'] .tab-bar {
+  border: 0;
+  border-radius: 26px 26px 0 0;
+  box-shadow: 0 -4px 20px #321d5c22;
+}
+[data-style='lilac'] .tab-bar button {
+  --accent: #ffe066;
+  --accent-hover: #ffea94;
+  --on-accent: #24163d;
+}
+[data-style='lilac'] .today-hero.course-colors {
+  --course-hero: oklch(0.45 calc(0.13 * var(--course-c)) var(--course-h));
+}
+
+/* The dots of the courses, on the dark menus. */
+:is([data-style='petrol'], [data-style='ink'], [data-style='lilac'])
+  .side-menu
+  .course-colors.course-colors {
+  --course-mark: oklch(0.82 calc(0.11 * var(--course-c)) var(--course-h));
+}
+
+/* ---------- Shared by the styles with panels ---------- */
+
+:is([data-style='petrol'], [data-style='tiles'], [data-style='lilac']) main .panel {
+  background: var(--bg-secondary);
+  border-radius: var(--radius-panel);
+  padding: 1rem 1.125rem;
+}
+:is([data-style='petrol'], [data-style='tiles'], [data-style='lilac']) main .panel.tile-pink {
+  background: var(--tile-pink);
+}
+:is([data-style='petrol'], [data-style='tiles'], [data-style='lilac']) main :is(h1, h2) {
+  letter-spacing: -0.01em;
+}
+[data-style='petrol'] main :is(h1.text-ink, h2.text-ink) {
+  color: var(--heading);
+  font-weight: 800;
+}
+[data-style='tiles'] main :is(h1, h2) {
+  font-weight: 600;
+}
+:is([data-style='petrol'], [data-style='tiles'], [data-style='lilac']) main h2 {
+  font-size: 1.25rem;
+}
+
+/* A little more color in the courses. Dark tints stay as they are. */
+:is(
+    [data-theme='light'][data-style='petrol'],
+    [data-theme='light'][data-style='tiles'],
+    [data-theme='light']:is([data-style='pomegranate'], [data-style='ink'], [data-style='lilac'])
+  )
+  .course-colors {
+  --course-tint: oklch(0.92 calc(0.06 * var(--course-c)) var(--course-h));
+}
+
+@media (min-width: 64rem) {
+  [data-style='petrol'] main h1.text-ink {
+    font-size: 2.25rem;
+  }
+  :is([data-style='petrol'], [data-style='tiles'], [data-style='lilac']) main .panel {
+    padding: 1.125rem 1.375rem;
+  }
+}
+/* A day of the week needs every pixel on a phone, or its words are cut. */
+@media (max-width: 47.99rem) {
+  :is([data-style='petrol'], [data-style='tiles'], [data-style='lilac']) main .week-panel {
+    margin-inline: -0.875rem;
+  }
+}
+@media (max-width: 63.99rem) {
+  :is([data-style='petrol'], [data-style='lilac']) .today-hero {
+    border-radius: 0 0 28px 28px;
+  }
+}
+@media (max-width: 22.5rem) {
+  :is([data-style='petrol'], [data-style='tiles'], [data-style='lilac']) main .panel {
+    padding-inline: 0.75rem;
+  }
+}

@@ -83,7 +83,7 @@ export function WeekGrid({
   ].join(' ')
 
   return (
-    <div className={cn(narrow && '-mx-2.5')}>
+    <div className={cn(narrow && '-mx-2.5', compact && 'compact-week')}>
       <div className="grid pb-2" style={{ gridTemplateColumns: columns }}>
         <span />
         {/* Narrow: the number under the day for all of them, not just where it doesn't fit. */}

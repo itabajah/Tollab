@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn'
 import { courseColors } from '@/lib/courseColor'
 import { t } from '@/lib/i18n'
 import { courseHref } from '@/lib/route'
+import { useStyle } from '@/hooks/session'
 
 const FREE_TIME_MIN_MINUTES = 45
 
@@ -37,11 +38,18 @@ function MeetingCard({ meeting }: { meeting: Meeting }) {
   const { course, slot } = meeting
   const type = classTypeName(slot)
   const room = classRoom(course, slot)
+  const tiles = useStyle() === 'tiles'
+  const outlined = slot.type === 'tutorial'
+  const colors = outlined ? 'border-course bg-surface' : 'border-course-tint bg-course-tint'
   return (
     <a
       href={courseHref(course.id)}
       {...courseColors(course.color)}
-      className="course-colors grid grid-cols-[3rem_minmax(0,1fr)] gap-3 rounded-control"
+      className={cn(
+        'course-colors grid grid-cols-[3rem_minmax(0,1fr)] gap-3 rounded-control',
+        // The whole row is one tile, with the hours inside it.
+        tiles && `border-2 ps-3 ${colors}`,
+      )}
     >
       <span className="pt-2">
         <span className="block text-body font-semibold text-ink">{slot.start}</span>
@@ -49,10 +57,8 @@ function MeetingCard({ meeting }: { meeting: Meeting }) {
       </span>
       <span
         className={cn(
-          'flex flex-col gap-0.5 rounded-control border-2 px-3 py-2 text-course-deep',
-          slot.type === 'tutorial'
-            ? 'border-course bg-surface'
-            : 'border-course-tint bg-course-tint',
+          'flex flex-col gap-0.5 px-3 py-2 text-course-deep',
+          !tiles && `rounded-control border-2 ${colors}`,
         )}
       >
         <span className="font-semibold break-words">

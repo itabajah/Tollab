@@ -8,7 +8,25 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/alexandria':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/baloo-bhaijaan-2':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/fredoka':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/heebo':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/rubik':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/ibm-plex-sans-arabic':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/ibm-plex-sans-hebrew':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/pacifico':
@@ -686,8 +704,26 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
+  '@fontsource-variable/alexandria@5.3.1':
+    resolution: {integrity: sha512-RTmjLP2IPu10/GocMUsbu85p1oe5xTQX4GqqdpUoL4WGQHhucchzhojDnXDyZV9oySec8nz8S/fGCx8wUwDnaA==}
+
+  '@fontsource-variable/baloo-bhaijaan-2@5.3.1':
+    resolution: {integrity: sha512-AJxgkrl33CLA3Xc5CsPCeSpTeyX6+4nSeMffi3qqZGVUz6Nbo3EWsIQUKUwFlX53nntZL2PI42xCOByoGic+8Q==}
+
+  '@fontsource-variable/fredoka@5.3.1':
+    resolution: {integrity: sha512-3LRAz0YVjTw/B4oa9T3J0uN/cuEbrGYXEeWHRvAkqLuhYwgAnLRJA7aeTBC0K2VezY+wXSfYRbhgVLVvJtbr9w==}
+
+  '@fontsource-variable/heebo@5.3.1':
+    resolution: {integrity: sha512-3c+S43gd/ch0cxBO731g7Dcs2BDdlSpfT6845HdGrEMYngHtoHQx8frbAmaxT8NjNK02jM3U5b72sWMolg9Uzw==}
+
   '@fontsource-variable/rubik@5.3.1':
     resolution: {integrity: sha512-PfzyMlMNqx6JblIFiSv8p3YqDWubKu3HlriB5fy9R+GxsOJw7hUkxoDXxvewPhPmHW6DhIEVLvP+tJyk+cvCIA==}
+
+  '@fontsource/ibm-plex-sans-arabic@5.3.1':
+    resolution: {integrity: sha512-MGCFBnmbHH3AAsJCVVQE6MteuXGHhTub4RiRkgWog/Gqso7U1tGVQfH7Y6QgxKaF5am/b3i4g1wMvA/OpKuafw==}
+
+  '@fontsource/ibm-plex-sans-hebrew@5.3.1':
+    resolution: {integrity: sha512-EGs8jyACO9LWGn9fagf+fYO35ofs7i+LksMjiDMFHnpvFrIdGHwYctoOB7KxvYuwLfs0JdUmNhe+Q8h2QXMzgg==}
 
   '@fontsource/pacifico@5.3.1':
     resolution: {integrity: sha512-t6Eh849ji8bdklgZONk3s2ycykL5cBwzFInPBtAgoEOBZDwzRxj44xw93nP8FfORqc5k3GNIJe/8N1rMNVKPuQ==}
@@ -3394,7 +3430,19 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
+  '@fontsource-variable/alexandria@5.3.1': {}
+
+  '@fontsource-variable/baloo-bhaijaan-2@5.3.1': {}
+
+  '@fontsource-variable/fredoka@5.3.1': {}
+
+  '@fontsource-variable/heebo@5.3.1': {}
+
   '@fontsource-variable/rubik@5.3.1': {}
+
+  '@fontsource/ibm-plex-sans-arabic@5.3.1': {}
+
+  '@fontsource/ibm-plex-sans-hebrew@5.3.1': {}
 
   '@fontsource/pacifico@5.3.1': {}
 

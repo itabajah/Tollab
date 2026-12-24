@@ -11,11 +11,14 @@ export interface Choice<T extends string> {
 /** One question with a few answers side by side, each showing what it does. */
 export function ChoiceCards<T extends string>({
   legend,
+  columns = 'grid-cols-[repeat(auto-fit,minmax(4.75rem,1fr))]',
   choices,
   value,
   onChange,
 }: {
   legend: string
+  /** For more answers than fit in one row on a phone. */
+  columns?: string
   choices: ReadonlyArray<Choice<T>>
   value: T
   onChange: (value: T) => void
@@ -24,7 +27,7 @@ export function ChoiceCards<T extends string>({
   return (
     <fieldset>
       <legend className="label-caps mb-1.5 text-ink-muted">{legend}</legend>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(4.75rem,1fr))] gap-2">
+      <div className={cn('grid gap-2', columns)}>
         {choices.map((choice) => (
           <label
             key={choice.value}
