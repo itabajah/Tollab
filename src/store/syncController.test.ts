@@ -3,7 +3,8 @@ import { createSession } from './session'
 import { createFakeBackend, type FakeBackend } from '@/services/sync/fakeBackend'
 import { buildCloudRecord } from '@/services/sync/protocol'
 import type { AuthService, AuthUser } from '@/services/firebase/auth'
-import { createMemoryStorage } from '@/services/storage/localStore'
+import { createMemoryStorage, loadProfiles } from '@/services/storage/localStore'
+import { profileKey } from '@/services/storage/keys'
 import { appDataSchema, semesterSchema } from '@/domain/model'
 import type { CloudPayload } from '@/domain/merge'
 
@@ -196,6 +197,31 @@ describe('createSyncController', () => {
     await synced()
     expect(names()).toEqual(['A’s semester', 'A’s offline semester'])
     expect(JSON.stringify(getBackends()[2]!.saved)).not.toContain('B’s')
+  })
+
+  it('never lists a profile without its data, which another tab would take as empty', async () => {
+    const { controller, session, storage, emitUser } = setup()
+    const bare: string[] = []
+    const watch = <A extends unknown[]>(write: (...args: A) => void) =>
+      function (...args: A) {
+        write(...args)
+        for (const { id } of loadProfiles(storage)) {
+          if (storage.getItem(profileKey(id)) === null) bare.push(`${String(args[0])} (${id})`)
+        }
+      }
+    storage.setItem = watch(storage.setItem)
+    storage.removeItem = watch(storage.removeItem)
+    const synced = () => vi.waitFor(() => expect(controller.store.getState().status).toBe('synced'))
+
+    for (const uid of ['A', 'B', 'A', 'B']) {
+      emitUser({ uid, email: `${uid}@technion.ac.il` })
+      await synced()
+      session.createProfile(`Second ${uid}`)
+      await controller.flush()
+      emitUser(null)
+    }
+    for (const { id } of session.profilesStore.getState().profiles) session.deleteProfile(id)
+    expect(bare).toEqual([])
   })
 
   it('does not sync when there is no room to keep two accounts apart', async () => {
