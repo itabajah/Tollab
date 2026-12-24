@@ -1,5 +1,5 @@
 import { useStore } from 'zustand'
-import { useEffect, useRef, type ComponentType, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ComponentType, type ReactNode } from 'react'
 import { useCourses, useSemester } from '@/hooks/useSemester'
 import { useNow } from '@/hooks/useNow'
 import { isExamSeason } from '@/domain/examMode'
@@ -59,7 +59,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const previous = useRef(address)
 
   // A new screen starts at its top, and keyboard and screen reader users start in it.
-  useEffect(() => {
+  // In a layout effect, so that a link to one exam or homework can scroll to it after.
+  useLayoutEffect(() => {
     if (previous.current === address) return
     previous.current = address
     window.scrollTo?.(0, 0)
