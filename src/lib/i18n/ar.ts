@@ -793,6 +793,8 @@ export const ar: Messages = {
     exam: (moed, date) => `امتحان موعد ${MOEDS[moed]}: ${date}`,
     midterm: (moed, date) => `امتحان نصف الفصل (موعد ${MOEDS[moed]}): ${date}`,
     moveExam: (moed, from, to) => `امتحان موعد ${MOEDS[moed]} ينتقل من ${from} إلى ${to}`,
+    removeExam: (moed, date) =>
+      `إزالة امتحان موعد ${MOEDS[moed]} بتاريخ ${date}. لم ينشر التخنيون امتحانًا كهذا لهذا الفصل`,
     moveMidterm: (moed, from, to) =>
       `امتحان نصف الفصل (موعد ${MOEDS[moed]}) ينتقل من ${from} إلى ${to}`,
     removeClass: (time) => `إزالة ${time}، غير موجود في هذا البرنامج`,

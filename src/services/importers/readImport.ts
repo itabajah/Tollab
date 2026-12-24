@@ -1,5 +1,5 @@
-import { isSameCourse } from '@/domain/courseIdentity'
-import { examDatesSchema, type ExamDates, type Semester } from '@/domain/model'
+import { canonicalCourseNumber, isSameCourse } from '@/domain/courseIdentity'
+import { examDatesSchema, type Course, type ExamDates, type Semester } from '@/domain/model'
 import { buildSemesterRange, semesterName, semesterTerm, type SemesterRef } from '@/domain/semester'
 import { t } from '@/lib/i18n'
 import {
@@ -34,6 +34,14 @@ export interface ImportedCourse {
   matches: CatalogEntry[]
   /** Courses whose number may have been saved for this one by mistake. */
   lookalikes?: CatalogEntry[]
+  /** Saved exam dates that belong to another semester or course. */
+  strayExams?: StrayExam[]
+}
+
+export interface StrayExam {
+  date: string
+  /** The catalog has it elsewhere. Otherwise it is only far from the exams of the semester. */
+  certain: boolean
 }
 
 export interface ImportedSemester {
@@ -123,6 +131,36 @@ export async function readCalendar(
 }
 
 /**
+ * The saved exam dates that can't be of this semester. Tollab used to take dates
+ * from whichever recent semester had the course, or from a course with a similar
+ * name, and they stay where the Technion lists no exam to replace them.
+ */
+async function findStrayExams(
+  { number, exams }: Course,
+  matches: readonly CatalogEntry[],
+  own: Catalog,
+  source: CatalogSource,
+): Promise<StrayExam[]> {
+  const listed = [...own.values()]
+    .flatMap((entry) => [entry.exams.moedA, entry.exams.moedB])
+    .filter(Boolean)
+    .sort()
+  const [first, last] = [listed[0], listed.at(-1)]
+  if (!first || !last || matches.length === 0) return []
+  const unlisted = (['moedA', 'moedB'] as const).filter(
+    (moed) => exams[moed] && matches.some((entry) => !entry.exams[moed]),
+  )
+  if (unlisted.length === 0) return []
+  const saved = canonicalCourseNumber(number)
+  const origins = [own.get(saved), (await source.recent()).get(saved)]
+  return unlisted.flatMap((moed) => {
+    const date = exams[moed]
+    const certain = origins.some((entry) => entry?.exams[moed] === date)
+    return certain || date < first || date > last ? [{ date, certain }] : []
+  })
+}
+
+/**
  * The saved courses of a semester, looked up again in the catalog. Has no
  * classes, so applying it only fills in details, exam dates and semester dates.
  */
@@ -142,6 +180,10 @@ export async function readCatalogFor(
       const mistaken =
         recent && lookalikes(recent, course).some((e) => isSameCourse(e, { ...course, name: '' }))
       const renamed = mistaken ? matchCatalog(own, { ...known, number: '' }) : []
+      const matches =
+        [inOwn, renamed, recent ? matchCatalog(recent, known).map(withoutDates) : []].find(
+          (found) => found.length > 0,
+        ) ?? []
       return {
         key: course.id,
         name: course.name,
@@ -150,11 +192,9 @@ export async function readCatalogFor(
         classes: [],
         exams: examDatesSchema.parse({}),
         isCourse: true,
-        matches:
-          [inOwn, renamed, recent ? matchCatalog(recent, known).map(withoutDates) : []].find(
-            (found) => found.length > 0,
-          ) ?? [],
+        matches,
         lookalikes: lookalikes(recent ?? own, course),
+        strayExams: await findStrayExams(course, matches, own, source),
       }
     }),
   )

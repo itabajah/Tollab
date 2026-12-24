@@ -175,6 +175,32 @@ describe('readCatalogFor', () => {
     ])
   })
 
+  it('finds exam dates that were taken from another semester', async () => {
+    // The spring lists no exams for this course, and one for another.
+    const spring = JSON.parse(catalogRaw).map((item: { general: Record<string, string> }) => ({
+      ...item,
+      general: {
+        ...item.general,
+        ...(item.general['מספר מקצוע'] === '02340247'
+          ? { 'מועד א': '', 'מועד ב': '' }
+          : { 'מועד א': '05-07-2027', 'מועד ב': '20-09-2027' }),
+      },
+    }))
+    const { source } = sourceOf({ ...TECHNION, 'courses_2026_201.json': JSON.stringify(spring) })
+    const strays = async (exams: object) => {
+      const course = { id: 'c1', name: 'Algorithms', number: '234247', color: '', exams }
+      const saved = semesterSchema.parse({ id: 's1', name: 'Spring 2027', courses: [course] })
+      return (await readCatalogFor(saved, source)).courses[0]!.strayExams
+    }
+    // As the winter has it, then only too early, then one the student may have typed.
+    expect(await strays({ moedA: '2027-02-07', moedB: '2027-03-01' })).toEqual([
+      { date: '2027-02-07', certain: true },
+      { date: '2027-03-01', certain: false },
+    ])
+    expect(await strays({ moedA: '2027-07-20' })).toEqual([])
+    expect(await strays({})).toEqual([])
+  })
+
   it('has no dates for a semester without a season and year', async () => {
     const read = await readCatalogFor(semester('Exchange'), sourceOf(TECHNION).source)
     expect(read).toMatchObject({

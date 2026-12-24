@@ -53,7 +53,9 @@ export type ImportQuestion =
       from: string
       to: string
     }
-  /** The same for a midterm. */
+  /** The saved exam date is not of this semester, and the Technion lists none. */
+  | { id: string; kind: 'removeExam'; answer: boolean; moed: 'A' | 'B'; date: string }
+  /** `moveExam` for a midterm. */
   | {
       id: string
       kind: 'moveMidterm'
@@ -335,7 +337,14 @@ function applyCourse(
   for (const moed of MOEDS) {
     const key = `moed${moed}` as const
     const [from, to] = [exams[key], published[key]]
-    if (!to) continue
+    if (!to) {
+      const stray = entry && from && imported.strayExams?.find(({ date }) => date === from)
+      if (!stray) continue
+      const id = `${base.id}:${key}:remove:${from}`
+      if (ask({ id, kind: 'removeExam', answer: stray.certain, moed, date: from }))
+        exams = withExamDates(exams, { ...exams, [key]: '' })
+      continue
+    }
     if (!from) report.addedExams.push({ moed, date: to })
     else if (
       from !== to &&
