@@ -14,6 +14,19 @@ One is already running, at `https://tollab-assistant.tollab-app.workers.dev`, an
 `.github/workflows/deploy.yml` builds the site with that address. Nothing below is needed
 to use it.
 
+## The Kotama project behind it
+
+The address in [`wrangler.toml`](./wrangler.toml) says "trial" because the assistant was
+first tried out there. The same project is meant to serve students too, for now. What to
+know about it:
+
+- The agent there is the one the test requests in [`evals/`](../../evals/) were run on.
+- It has **no budget of its own**. Only the daily message limits below hold back what is
+  used.
+- Kotama gives no promise that it is always up, and the project may end. The assistant
+  then stops answering, and the rest of Tollab works as before.
+  "[Move away from Kotama](#move-away-from-kotama)" says how to go on with another service.
+
 ## Switch the assistant off
 
 1. In GitHub, under **Settings → Secrets and variables → Actions → Variables**, add
@@ -28,15 +41,14 @@ bring it back. Everything else in Tollab works the same without it.
 - A free Cloudflare account. The free plan is enough: it allows 100,000 requests a
   day and includes the Durable Objects that do the counting.
 - The Firebase project the site already uses for signing in. Nothing changes there.
-- A Kotama project with the agent published, and a key that may call it. For real
-  students use a project of its own with a **fixed budget**, not the trial's.
+- A Kotama project with the agent published, and a key that may call it.
 
 ## Set up your own
 
 From this folder:
 
 1. In [`wrangler.toml`](./wrangler.toml), check that `FIREBASE_PROJECT_ID` is the
-   site's `VITE_FIREBASE_PROJECT_ID`, and `AGENT_URL` to the agent's address.
+   site's `VITE_FIREBASE_PROJECT_ID`, and set `AGENT_URL` to the agent's address.
    While `FIREBASE_PROJECT_ID` is empty the worker refuses everyone.
 2. Deploy it and give it the agent's key:
 
@@ -69,7 +81,8 @@ the second try the site makes by itself when an answer is unusable. A message th
 agent never started on doesn't count. A missing or misspelled limit means that
 nobody gets an answer, never that there is no limit.
 
-The limits count messages, not money, so keep a fixed budget at Kotama as well.
+The limits count messages, not money, so set a fixed budget at the service as well if it
+has one.
 
 Opening the chat also wakes the agent, which isn't a message. The worker passes that
 on at most once in five minutes for the whole site, however often it is asked. Someone
