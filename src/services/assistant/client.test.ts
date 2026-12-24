@@ -64,7 +64,12 @@ describe('createAssistantClient', () => {
 
   it.each([
     ['the gate', 503, '{"error":"resting","seconds":60}', 60_000],
-    ['the agent itself', 400, '{"detail":"Vault JWT has expired"}', 21 * 60_000],
+    [
+      'the agent itself',
+      400,
+      '{"code":"CONFIG_ERROR","message":"Failed to build 1 agent(s): x: Vault JWT has expired."}',
+      21 * 60_000,
+    ],
   ])('says for how long a stuck agent has to rest, told by %s', async (_, status, body, restMs) => {
     const client = createAssistantClient({
       url: '/a',
@@ -114,6 +119,7 @@ describe('createAssistantClient', () => {
     ['a used up day', async () => Response.json({ limit: 'student' }, { status: 429 }), 'limit'],
     ['a used up site', async () => Response.json({ limit: 'site' }, { status: 429 }), 'siteLimit'],
     ['a server fault', answer({}, 500), 'failed'],
+    ['another fault', async () => new Response('no Vault', { status: 400 }), 'failed'],
     ['a run that failed', answer({ status: 'error' }), 'failed'],
     ['an answer that is not events', async () => new Response('<html>'), 'failed'],
     ['a broken event', async () => new Response('event: result\ndata: {x\n\n'), 'failed'],

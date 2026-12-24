@@ -60,6 +60,11 @@ nobody gets an answer, never that there is no limit.
 
 The limits count messages, not money, so keep a fixed budget at Kotama as well.
 
+Opening the chat also wakes the agent, which isn't a message. The worker passes that
+on at most once in five minutes for the whole site, however often it is asked. Someone
+signed in can still use up Cloudflare's free requests of a day. That would stop the
+assistant until the next day, but costs nothing.
+
 ## Change the company
 
 When the agent's model or its host changes, also change

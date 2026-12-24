@@ -41,8 +41,21 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * (seen in December 2026). Then every question fails until the server has been
  * left alone for about 20 minutes, and each request, a wake too, may put that off.
  */
-const STUCK = /vault/i
 const REST_MS = 21 * 60 * 1000
+
+/** Told by the whole error, so that nothing a student sends can be taken for it. */
+function isStuck(status, body) {
+  if (status !== 400) return false
+  try {
+    const { code, message } = JSON.parse(body)
+    return code === 'CONFIG_ERROR' && /^Failed to build .*: Vault JWT has expired\.?$/.test(message)
+  } catch {
+    return false
+  }
+}
+
+/** The agent stays ready for longer than this, so one wake in this time is enough. */
+const WAKE_EVERY_MS = 5 * 60 * 1000
 
 class Refusal extends Error {
   constructor(status, body) {
@@ -112,7 +125,7 @@ export async function studentOf(token, projectId, now = Date.now()) {
  * Counts the messages of one day. There is one for every student and one for the
  * whole site, and each handles its requests in turn, so two messages at the same
  * moment can't both take the last place. The one for the site also remembers when
- * the agent is to be left alone. All of it is gone two days after the last message.
+ * the agent was last woken and until when it is to be left alone. All of it is gone two days after the last message.
  */
 export class MessageCount {
   constructor(state) {
@@ -137,7 +150,15 @@ export class MessageCount {
     }
     const restUntil = (await this.storage.get('restUntil')) ?? 0
     if (restUntil > Date.now()) return { ok: false, restUntil }
-    if (action === 'check') return { ok: true }
+    if (action === 'wake') {
+      const wokenAt = (await this.storage.get('wokenAt')) ?? 0
+      const awake = Date.now() - wokenAt < WAKE_EVERY_MS
+      if (!awake) {
+        await this.storage.put('wokenAt', Date.now())
+        await this.storage.setAlarm(Date.now() + 2 * DAY_MS)
+      }
+      return { ok: true, awake }
+    }
     if (used >= limit) return { ok: false }
     await this.storage.put('count', { day, used: used + 1 })
     await this.storage.setAlarm(Date.now() + 2 * DAY_MS)
@@ -187,10 +208,11 @@ function counters(env, student) {
     },
     giveBack: () =>
       Promise.all([tell(mine, { action: 'giveBack' }), tell('site', { action: 'giveBack' })]),
-    /** Throws while the agent is to be left alone. */
-    async check() {
-      const { restUntil } = await tell('site', { action: 'check' })
+    /** Whether the agent should be woken now. Throws while it is to be left alone. */
+    async mayWake() {
+      const { restUntil, awake } = await tell('site', { action: 'wake' })
       if (restUntil) throw resting(restUntil)
+      return !awake
     },
     rest: (until) => tell('site', { action: 'rest', until }),
   }
@@ -249,7 +271,7 @@ async function ask(request, env, student) {
   if (!answer?.ok || !answer.body) {
     // The agent never started, so the message doesn't count.
     await counts.giveBack()
-    if (answer?.status === 400 && STUCK.test(await answer.text())) {
+    if (answer && isStuck(answer.status, await answer.text())) {
       const until = Date.now() + REST_MS
       await counts.rest(until)
       throw resting(until)
@@ -265,12 +287,15 @@ async function ask(request, env, student) {
   })
 }
 
-/** Gets the agent's server running, which takes a while after a quiet hour. */
+/**
+ * Gets the agent's server running, which takes a while after a quiet hour. Once in a
+ * few minutes for the whole site, however often it is asked for.
+ */
 async function wake(env, student) {
-  await counters(env, student).check()
-  await fetch(env.AGENT_URL.replace(/\/[^/]*$/, ''), { headers: agentHeaders(env) }).catch(
-    () => null,
-  )
+  if (await counters(env, student).mayWake()) {
+    const agents = env.AGENT_URL.replace(/\/[^/]*$/, '')
+    await fetch(agents, { headers: agentHeaders(env) }).catch(() => null)
+  }
   return new Response(null, { status: 204 })
 }
 

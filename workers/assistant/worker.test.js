@@ -3,7 +3,13 @@ import worker, { MessageCount } from './worker.js'
 const PROJECT = 'tollab-test'
 const ORIGIN = 'https://tollab.co.il'
 const AGENT = 'https://agent.test/api/v1/prod/agents/study_assistant'
-const EXPIRED = '{"detail":"Vault JWT has expired"}'
+/** Word for word what Kotama answered on 24 December 2026, but for the agent's id. */
+const EXPIRED = JSON.stringify({
+  error: 'AgentsFlowConfigError',
+  code: 'CONFIG_ERROR',
+  message:
+    "Failed to build 1 agent(s): study_assistant: Vault unavailable while resolving model API key 'KOTAMA_MODELS_API_KEY' for agent 'x': Vault JWT has expired.",
+})
 
 const algorithm = {
   name: 'RSASSA-PKCS1-v1_5',
@@ -261,6 +267,33 @@ describe('the assistant gate', () => {
     expect(agent).toHaveBeenCalledTimes(1)
     vi.setSystemTime(new Date('2026-12-24T10:21:01Z'))
     expect((await ask({ token: other })).headers.get('X-Messages-Left')).toBe('2')
+  })
+
+  it.each([
+    ['another fault of the vault', 400, '{"code":"CONFIG_ERROR","message":"Vault not found"}'],
+    ['a student’s words', 400, '{"code":"BAD_INPUT","message":"Vault JWT has expired."}'],
+    ['the words with another status', 500, EXPIRED],
+    ['no JSON', 400, 'Vault JWT has expired'],
+    ['null', 400, 'null'],
+  ])('doesn’t take %s for a stuck agent', async (_, status, body) => {
+    const { ask, agent } = setup()
+    agent.mockResolvedValueOnce(new Response(body, { status }))
+    expect((await ask()).status).toBe(502)
+    expect((await ask()).status).toBe(200)
+  })
+
+  it('wakes the agent once in five minutes, however many ask', async () => {
+    const { send, agent } = setup()
+    const token = await tokenOf()
+    const other = await tokenOf({ sub: 'b' })
+    const wakes = Array.from({ length: 20 }, (_, i) =>
+      send('/wake', { token: i % 2 ? token : other }),
+    )
+    for (const { status } of await Promise.all(wakes)) expect(status).toBe(204)
+    expect(agent).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(new Date('2026-12-24T10:05:01Z'))
+    await send('/wake')
+    expect(agent).toHaveBeenCalledTimes(2)
   })
 
   it('wakes the agent without counting a message', async () => {

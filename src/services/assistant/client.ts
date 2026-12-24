@@ -92,20 +92,35 @@ async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<Str
   }
 }
 
+/**
+ * The agent's server can't get at the model's key, because its pass to it has
+ * expired. The whole message, so that nothing else is taken for it.
+ */
+const STUCK = /^Failed to build .*: Vault JWT has expired\.?$/
+
+interface Refusal {
+  limit?: string
+  error?: string
+  seconds?: number
+  code?: string
+  message?: string
+}
+
 /** What a refusal means. */
 async function problemOf(response: Response): Promise<AssistantError> {
   const { status } = response
   const body = await response.text().catch(() => '')
   const said = (() => {
     try {
-      return JSON.parse(body) as { limit?: string; error?: string; seconds?: number } | null
+      return JSON.parse(body) as Refusal | null
     } catch {
       return null
     }
   })()
   if (said?.error === 'resting') return new AssistantError('resting', (said.seconds ?? 0) * 1000)
-  // Without the gate, the agent's own words: its pass to the key it needs has expired.
-  if (status === 400 && /vault/i.test(body)) return new AssistantError('resting', REST_MS)
+  // Without the gate, the agent's own words.
+  if (status === 400 && said?.code === 'CONFIG_ERROR' && STUCK.test(said.message ?? ''))
+    return new AssistantError('resting', REST_MS)
   if (status === 401 || status === 403) return new AssistantError('signIn')
   if (said?.limit === 'student') return new AssistantError('limit')
   if (said?.limit === 'site') return new AssistantError('siteLimit')
