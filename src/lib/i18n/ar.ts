@@ -115,6 +115,7 @@ export const ar: Messages = {
     weekdayShort: (day) => WEEKDAYS_SHORT[day]!,
     weekdayTime: (day, time) => `${WEEKDAYS[day]!} ${isolate(time)}`,
     short,
+    shortInMonth: short,
     day: (date) => `${WEEKDAYS[date.getDay()]!} ${short(date)}`,
     long: (date) => `${WEEKDAYS[date.getDay()]!}، ${date.getDate()} ${MONTHS[date.getMonth()]!}`,
     range: (from, to) => `${from} حتى ${to}`,
