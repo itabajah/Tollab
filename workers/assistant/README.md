@@ -10,7 +10,18 @@ money. This worker stands between the site and the agent:
 - It keeps the **agent's key**, which must never reach a browser.
 - It doesn't tell Kotama who is asking.
 
-Without it, or without `VITE_ASSISTANT_URL`, the site simply has no assistant.
+One is already running, at `https://tollab-assistant.tollab-app.workers.dev`, and
+`.github/workflows/deploy.yml` builds the site with that address. Nothing below is needed
+to use it.
+
+## Switch the assistant off
+
+1. In GitHub, under **Settings → Secrets and variables → Actions → Variables**, add
+   `VITE_ASSISTANT_URL` with the value `off`.
+2. Under **Actions → Deploy to GitHub Pages**, press **Run workflow**.
+
+The site is then published without an assistant. Delete the variable and run it again to
+bring it back. Everything else in Tollab works the same without it.
 
 ## What you need
 
@@ -20,12 +31,12 @@ Without it, or without `VITE_ASSISTANT_URL`, the site simply has no assistant.
 - A Kotama project with the agent published, and a key that may call it. For real
   students use a project of its own with a **fixed budget**, not the trial's.
 
-## Set it up
+## Set up your own
 
 From this folder:
 
-1. In [`wrangler.toml`](./wrangler.toml), set `FIREBASE_PROJECT_ID` to the same value
-   as the site's `VITE_FIREBASE_PROJECT_ID`, and `AGENT_URL` to the agent's address.
+1. In [`wrangler.toml`](./wrangler.toml), check that `FIREBASE_PROJECT_ID` is the
+   site's `VITE_FIREBASE_PROJECT_ID`, and `AGENT_URL` to the agent's address.
    While `FIREBASE_PROJECT_ID` is empty the worker refuses everyone.
 2. Deploy it and give it the agent's key:
 
@@ -39,8 +50,8 @@ From this folder:
 
 3. In GitHub, under **Settings → Secrets and variables → Actions → Variables**, add
    `VITE_ASSISTANT_URL` with the worker's address, without a `/` at the end, such as
-   `https://tollab-assistant.<your-subdomain>.workers.dev`. The next publish has the
-   assistant in it.
+   `https://tollab-assistant.<your-subdomain>.workers.dev`. The next publish uses it
+   instead of the one above.
 4. Open the site, turn the assistant on and ask something. This is the first time a
    real Google sign-in meets the worker, so check it before telling anyone.
 
