@@ -3,6 +3,7 @@ import { gradeSummary, neededForTarget, type TargetResult } from '@/domain/grade
 import type { GradeGoal } from '@/domain/model'
 import { sortSemesters } from '@/domain/semester'
 import { useAppActions, useAppState } from '@/hooks/session'
+import { useOpenForms } from '@/hooks/useOpenForms'
 import { Button } from '@/components/ui/Button'
 import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input } from '@/components/ui/Field'
@@ -30,7 +31,7 @@ function targetText(result: TargetResult, target: number): string {
 export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean }) {
   const semesters = useAppState((s) => s.data.semesters)
   const goal = useAppState((s) => s.data.gradeGoal)
-  const [editing, setEditing] = useState<'target' | 'prior' | null>(null)
+  const forms = useOpenForms()
 
   // Oldest first: the last grade of a repeated course is the one that counts.
   const courses = [...sortSemesters(semesters)].reverse().flatMap((s) => s.courses)
@@ -41,7 +42,6 @@ export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean
   const withoutPoints = courses.filter(
     (c) => c.gradeType === 'numeric' && !(Number(c.points) > 0),
   ).length
-  const close = () => setEditing(null)
 
   return (
     <Section title={t.grades.title}>
@@ -55,21 +55,21 @@ export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean
           </span>
         </li>
         <li>
-          {editing === 'target' ? (
-            <TargetForm goal={goal} onClose={close} />
+          {forms.has('target') ? (
+            <TargetForm goal={goal} onClose={() => forms.close('target')} />
           ) : (
             <FactRow
               label={t.grades.target}
               value={goal.target === null ? '' : String(goal.target)}
               empty={t.grades.setTarget}
               open={false}
-              onOpen={() => setEditing('target')}
+              onOpen={() => forms.open('target')}
             />
           )}
         </li>
         <li>
-          {editing === 'prior' ? (
-            <PriorForm goal={goal} onClose={close} />
+          {forms.has('prior') ? (
+            <PriorForm goal={goal} onClose={() => forms.close('prior')} />
           ) : (
             <FactRow
               label={t.grades.earlier}
@@ -80,7 +80,7 @@ export function GradesSection({ onlyWhenUsed = false }: { onlyWhenUsed?: boolean
               }
               empty={t.grades.addAverage}
               open={false}
-              onOpen={() => setEditing('prior')}
+              onOpen={() => forms.open('prior')}
             />
           )}
         </li>

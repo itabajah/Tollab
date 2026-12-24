@@ -10,10 +10,12 @@ import { classTypeName } from '@/domain/classType'
 import { classRoom, createClass } from '@/domain/course'
 import { WEEKDAYS } from '@/lib/dates'
 import { useAppActions } from '@/hooks/session'
+import { useOpenForms } from '@/hooks/useOpenForms'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
 import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input, Select } from '@/components/ui/Field'
+import { Foldable } from '@/components/ui/Foldable'
 import { AddRow, EmptyNote, Rows, Section } from '@/components/ui/Section'
 import { t } from '@/lib/i18n'
 
@@ -22,8 +24,8 @@ const byTime = (a: ScheduleSlot, b: ScheduleSlot) => a.day - b.day || a.start.lo
 export function ClassesSection({ course }: { course: Course }) {
   const { updateCourse } = useAppActions()
   const undoable = useUndoable()
-  /** The id of the class being edited, or 'new'. */
-  const [editing, setEditing] = useState<string | null>(null)
+  /** By the id of the class, or 'new'. */
+  const forms = useOpenForms()
 
   const save = (slot: ScheduleSlot) => {
     updateCourse(course.id, (draft) => {
@@ -31,7 +33,6 @@ export function ClassesSection({ course }: { course: Course }) {
       if (index === -1) draft.schedule.push(slot)
       else draft.schedule[index] = slot
     })
-    setEditing(null)
   }
 
   return (
@@ -57,31 +58,33 @@ export function ClassesSection({ course }: { course: Course }) {
                 }
                 value={classRoom(course, slot)}
                 empty={t.course.addRoom}
-                open={editing === slot.id}
-                onOpen={() => setEditing(editing === slot.id ? null : slot.id)}
+                open={forms.isOpen(slot.id)}
+                onOpen={() => forms.toggle(slot.id)}
               />
-              {editing === slot.id ? (
-                <ClassForm
-                  slot={slot}
-                  onSave={save}
-                  onClose={() => setEditing(null)}
-                  onDelete={() =>
-                    undoable(t.course.classDeleted, () =>
-                      updateCourse(course.id, (draft) => {
-                        draft.schedule = draft.schedule.filter((s) => s.id !== slot.id)
-                      }),
-                    )
-                  }
-                />
+              {forms.has(slot.id) ? (
+                <Foldable open={forms.isOpen(slot.id)}>
+                  <ClassForm
+                    slot={slot}
+                    onSave={save}
+                    onClose={() => forms.close(slot.id)}
+                    onDelete={() =>
+                      undoable(t.course.classDeleted, () =>
+                        updateCourse(course.id, (draft) => {
+                          draft.schedule = draft.schedule.filter((s) => s.id !== slot.id)
+                        }),
+                      )
+                    }
+                  />
+                </Foldable>
               ) : null}
             </li>
           )
         })}
       </Rows>
-      {editing === 'new' ? (
-        <ClassForm onSave={save} onClose={() => setEditing(null)} />
+      {forms.has('new') ? (
+        <ClassForm onSave={save} onClose={() => forms.close('new')} />
       ) : (
-        <AddRow onClick={() => setEditing('new')}>{t.course.addClass}</AddRow>
+        <AddRow onClick={() => forms.open('new')}>{t.course.addClass}</AddRow>
       )}
     </Section>
   )
@@ -126,6 +129,7 @@ function ClassForm({
         lecturer: lecturer.trim(),
       }),
     )
+    onClose()
   }
 
   return (

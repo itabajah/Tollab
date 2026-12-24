@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { VALIDATION_LIMITS as MAX, type Course, type GradeType } from '@/domain/model'
 import { courseColorFromHue, hueFromColor } from '@/domain/colors'
 import { useAppActions, useAppState } from '@/hooks/session'
+import { useOpenForms } from '@/hooks/useOpenForms'
 import { useUndoable } from '@/hooks/useUndoable'
 import { navigate } from '@/hooks/useRoute'
 import { Button } from '@/components/ui/Button'
@@ -62,7 +63,8 @@ export function DetailsSection({ course }: { course: Course }) {
   const colorTheme = useAppState((s) => s.data.settings.colorTheme)
   const undoable = useUndoable()
   const confirm = useConfirm()
-  const [editing, setEditing] = useState<DetailKey | 'gradeType' | null>(null)
+  /** By the key of the detail, or 'gradeType'. */
+  const forms = useOpenForms()
 
   const remove = async () => {
     const agreed = await confirm({
@@ -81,28 +83,28 @@ export function DetailsSection({ course }: { course: Course }) {
       <Rows>
         {DETAILS.flatMap((detail) => [
           <li key={detail.key}>
-            {editing === detail.key ? (
-              <DetailForm course={course} detail={detail} onClose={() => setEditing(null)} />
+            {forms.has(detail.key) ? (
+              <DetailForm course={course} detail={detail} onClose={() => forms.close(detail.key)} />
             ) : (
               <FactRow
                 label={t.course.fields[detail.key].label}
                 value={course[detail.key]}
                 empty={t.course.fields[detail.key].empty}
                 open={false}
-                onOpen={() => setEditing(detail.key)}
+                onOpen={() => forms.open(detail.key)}
               />
             )}
           </li>,
           detail.key === 'grade' ? (
             <li key="gradeType">
-              {editing === 'gradeType' ? (
-                <GradeTypeForm course={course} onClose={() => setEditing(null)} />
+              {forms.has('gradeType') ? (
+                <GradeTypeForm course={course} onClose={() => forms.close('gradeType')} />
               ) : (
                 <FactRow
                   label={t.course.inAverage}
                   value={t.course.gradeTypes[course.gradeType]}
                   open={false}
-                  onOpen={() => setEditing('gradeType')}
+                  onOpen={() => forms.open('gradeType')}
                 />
               )}
             </li>

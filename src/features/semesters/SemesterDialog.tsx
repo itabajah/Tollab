@@ -6,6 +6,7 @@ import { formatDay } from '@/lib/dates'
 import { useAppActions, useAppState } from '@/hooks/session'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
+import { DateInput } from '@/components/ui/DateInput'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { Field, Input } from '@/components/ui/Field'
@@ -96,35 +97,16 @@ function SemesterForm({ semester, onDone }: { semester: Semester; onDone: () => 
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t.semesters.firstDay}>
-          {(id) => (
-            <Input
-              id={id}
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-            />
-          )}
+          {(id) => <DateInput id={id} value={startDate} onChange={setStartDate} />}
         </Field>
         <Field label={t.semesters.lastDay} error={dateError}>
-          {(id) => (
-            <Input
-              id={id}
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-            />
-          )}
+          {(id) => <DateInput id={id} value={endDate} onChange={setEndDate} />}
         </Field>
       </div>
       <Field label={t.semesters.daysOff} hint={t.semesters.daysOffHint}>
         {(id) => (
           <div className="flex gap-2">
-            <Input
-              id={id}
-              type="date"
-              value={newDayOff}
-              onChange={(e) => setNewDayOff(e.target.value)}
-            />
+            <DateInput id={id} value={newDayOff} onChange={setNewDayOff} />
             <Button
               disabled={!newDayOff}
               onClick={() => {

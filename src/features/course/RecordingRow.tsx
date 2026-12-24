@@ -4,11 +4,13 @@ import { t } from '@/lib/i18n'
 import { supportsInlinePreview } from '@/lib/videoEmbed'
 import { safeHref } from '@/lib/safeHref'
 import { useAppActions } from '@/hooks/session'
+import { useOpenForms } from '@/hooks/useOpenForms'
 import { useTicking } from '@/hooks/useTicking'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Field, Input } from '@/components/ui/Field'
+import { Foldable } from '@/components/ui/Foldable'
 import { PlayIcon } from '@/components/ui/icons'
 import { EmbedPreview } from '@/features/recordings/EmbedPreview'
 import { cn } from '@/lib/cn'
@@ -32,7 +34,8 @@ export function RecordingRow({
   const undoable = useUndoable()
   const [ticking, tick] = useTicking()
   const [playing, setPlaying] = useState(false)
-  const [editing, setEditing] = useState(false)
+  const forms = useOpenForms()
+  const editing = forms.isOpen(item.id)
   const name = item.name || t.recordings.untitled
 
   const toggle = () => {
@@ -53,7 +56,7 @@ export function RecordingRow({
           type="button"
           aria-expanded={editing}
           aria-label={t.recordings.editNamed(name)}
-          onClick={() => setEditing((e) => !e)}
+          onClick={() => forms.toggle(item.id)}
           className={cn(
             'min-h-11 min-w-0 flex-1 basis-24 rounded-xs text-start font-medium break-words hover:underline',
             item.watched ? 'text-ink-muted' : 'text-ink',
@@ -95,14 +98,16 @@ export function RecordingRow({
           <EmbedPreview url={item.videoLink} />
         </div>
       ) : null}
-      {editing ? (
-        <RecordingEditor
-          courseId={courseId}
-          tabId={tabId}
-          item={item}
-          onMove={onMove}
-          onClose={() => setEditing(false)}
-        />
+      {forms.has(item.id) ? (
+        <Foldable open={editing}>
+          <RecordingEditor
+            courseId={courseId}
+            tabId={tabId}
+            item={item}
+            onMove={onMove}
+            onClose={() => forms.close(item.id)}
+          />
+        </Foldable>
       ) : null}
     </li>
   )

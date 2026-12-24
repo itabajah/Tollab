@@ -6,10 +6,13 @@ import { t } from '@/lib/i18n'
 import type { CourseFocus } from '@/lib/route'
 import { useAppActions } from '@/hooks/session'
 import { useHighlight } from '@/hooks/useHighlight'
+import { useOpenForms } from '@/hooks/useOpenForms'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
+import { DateInput } from '@/components/ui/DateInput'
 import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input, Select } from '@/components/ui/Field'
+import { Foldable } from '@/components/ui/Foldable'
 import { AddRow, EmptyNote, Rows, Section } from '@/components/ui/Section'
 
 const KEYS = {
@@ -34,12 +37,11 @@ export function ExamsSection({
   course: Course
   focus: Extract<CourseFocus, { kind: 'exam' | 'homework' | 'midterm' }> | undefined
 }) {
-  /** A moed, the id of a midterm, or NEW_MIDTERM. */
-  const [editing, setEditing] = useState<string | null>(null)
+  /** By moed, by the id of a midterm, or NEW_MIDTERM. */
+  const forms = useOpenForms()
   const dated = (['A', 'B'] as const).filter((moed) => course.exams[KEYS[moed].date])
   const missing = (['A', 'B'] as const).find((moed) => !course.exams[KEYS[moed].date])
   const midterms = [...course.midterms].sort((a, b) => a.date.localeCompare(b.date))
-  const close = () => setEditing(null)
 
   return (
     <Section title={t.course.exams}>
@@ -52,10 +54,14 @@ export function ExamsSection({
             sitting={midterm}
             note={midterm.note}
             highlight={focus?.kind === 'midterm' && focus.id === midterm.id}
-            open={editing === midterm.id}
-            onOpen={() => setEditing(editing === midterm.id ? null : midterm.id)}
+            id={midterm.id}
+            forms={forms}
           >
-            <MidtermForm course={course} midterm={midterm} onClose={close} />
+            <MidtermForm
+              course={course}
+              midterm={midterm}
+              onClose={() => forms.close(midterm.id)}
+            />
           </ExamRow>
         ))}
         {dated.map((moed) => (
@@ -64,22 +70,27 @@ export function ExamsSection({
             label={t.exam.moed(moed)}
             sitting={finalSitting(course, moed)}
             highlight={focus?.kind === 'exam' && focus.moed === moed}
-            open={editing === moed}
-            onOpen={() => setEditing(editing === moed ? null : moed)}
+            id={moed}
+            forms={forms}
           >
-            <FinalForm course={course} moed={moed} onClose={close} />
+            <FinalForm course={course} moed={moed} onClose={() => forms.close(moed)} />
           </ExamRow>
         ))}
       </Rows>
-      {missing && editing === missing ? (
-        <FinalForm course={course} moed={missing} onClose={close} />
+      {missing && forms.has(missing) ? (
+        <FinalForm
+          key={missing}
+          course={course}
+          moed={missing}
+          onClose={() => forms.close(missing)}
+        />
       ) : missing ? (
-        <AddRow onClick={() => setEditing(missing)}>{t.course.addExam}</AddRow>
+        <AddRow onClick={() => forms.open(missing)}>{t.course.addExam}</AddRow>
       ) : null}
-      {editing === NEW_MIDTERM ? (
-        <MidtermForm course={course} onClose={close} />
+      {forms.has(NEW_MIDTERM) ? (
+        <MidtermForm course={course} onClose={() => forms.close(NEW_MIDTERM)} />
       ) : (
-        <AddRow onClick={() => setEditing(NEW_MIDTERM)}>{t.course.addMidterm}</AddRow>
+        <AddRow onClick={() => forms.open(NEW_MIDTERM)}>{t.course.addMidterm}</AddRow>
       )}
     </Section>
   )
@@ -96,16 +107,16 @@ function ExamRow({
   sitting: { date, start, end },
   note,
   highlight,
-  open,
-  onOpen,
+  id,
+  forms,
   children,
 }: {
   label: string
   sitting: Sitting
   note?: string
   highlight: boolean
-  open: boolean
-  onOpen: () => void
+  id: string
+  forms: ReturnType<typeof useOpenForms>
   /** The form that shows while it is open. */
   children: ReactNode
 }) {
@@ -118,15 +129,15 @@ function ExamRow({
         label={label}
         value={date ? [formatDay(date), time].filter(Boolean).join(t.common.comma) : ''}
         empty={t.course.addDate}
-        open={open}
-        onOpen={onOpen}
+        open={forms.isOpen(id)}
+        onOpen={() => forms.toggle(id)}
       />
       {note ? (
         <p className="-mt-1 pb-2 text-sm text-ink-muted">
           <bdi>{note}</bdi>
         </p>
       ) : null}
-      {open ? children : null}
+      {forms.has(id) ? <Foldable open={forms.isOpen(id)}>{children}</Foldable> : null}
     </li>
   )
 }
@@ -257,9 +268,7 @@ function SittingForm({
       }}
     >
       <Field label={dateLabel}>
-        {(id) => (
-          <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        )}
+        {(id) => <DateInput id={id} value={date} onChange={setDate} />}
       </Field>
       <div className="grid grid-cols-2 gap-4">
         <Field label={t.course.startsOptional}>

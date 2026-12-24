@@ -1,6 +1,12 @@
 import { examNodeId, midtermNodeId, type Moed } from '@/domain/ids'
 import { VALIDATION_LIMITS, type Semester } from '@/domain/model'
-import { daysBetween, daysUntil as ymdDaysUntil, formatYmd, parseYmd } from '@/lib/dates'
+import {
+  DATE_LIMITS,
+  daysBetween,
+  daysUntil as ymdDaysUntil,
+  formatYmd,
+  parseYmd,
+} from '@/lib/dates'
 import { t } from '@/lib/i18n'
 
 // ---------------------------------------------------------------------------
@@ -333,7 +339,8 @@ export function validateCustomExam(input: CustomExamInput): {
   if (input.label.trim().length > VALIDATION_LIMITS.CUSTOM_EXAM_LABEL_MAX) {
     errors.label = t.exam.errors.labelTooLong(VALIDATION_LIMITS.CUSTOM_EXAM_LABEL_MAX)
   }
-  if (!parseYmd(input.date.trim())) {
+  const date = input.date.trim()
+  if (!parseYmd(date) || date < DATE_LIMITS.min || date > DATE_LIMITS.max) {
     errors.date = t.exam.errors.date
   }
   return { valid: Object.keys(errors).length === 0, errors }

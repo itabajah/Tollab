@@ -4,6 +4,7 @@ import {
   daysBetween,
   daysUntil,
   convertDdMmYyyy,
+  fullYear,
   parseIcsDate,
   weekRangeFor,
   formatShortDate,
@@ -24,6 +25,13 @@ describe('parseYmd / formatYmd', () => {
     expect(parseYmd('')).toBeNull()
     expect(parseYmd('not-a-date')).toBeNull()
     expect(parseYmd('2026-13-45')).toBeNull()
+  })
+})
+
+describe('fullYear', () => {
+  it('completes a year of two digits only', () => {
+    expect(fullYear('0027-01-05')).toBe('2027-01-05')
+    for (const ymd of ['2027-01-05', '0202-01-05', '']) expect(fullYear(ymd)).toBe(ymd)
   })
 })
 

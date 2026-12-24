@@ -25,6 +25,12 @@ export function formatYmd(date: Date): string {
   return `${date.getFullYear()}-${mm}-${dd}`
 }
 
+/** The dates that can be typed. With a limit, browsers also end a year after four digits. */
+export const DATE_LIMITS = { min: '2000-01-01', max: '2099-12-31' } as const
+
+/** '0027-01-05' is 5 January 2027 with a year typed in two digits. Anything else stays. */
+export const fullYear = (ymd: string): string => ymd.replace(/^00(\d{2}-\d{2}-\d{2})$/, '20$1')
+
 /** Minutes since midnight for an `HH:MM` string (no validation; see `hhmmSchema`). */
 export function hhmmToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':')

@@ -3,11 +3,13 @@ import { VALIDATION_LIMITS, type Course, type HomeworkGroup } from '@/domain/mod
 import { namesGroup, removeGroup, saveGroup } from '@/domain/homeworkGroups'
 import { newId } from '@/domain/ids'
 import { useAppActions } from '@/hooks/session'
+import { useOpenForms } from '@/hooks/useOpenForms'
 import { useUndoable } from '@/hooks/useUndoable'
 import { Button } from '@/components/ui/Button'
 import { Chip, Choices } from '@/components/ui/Chips'
 import { FactRow } from '@/components/ui/FactRow'
 import { Field, Input } from '@/components/ui/Field'
+import { Foldable } from '@/components/ui/Foldable'
 import { AddRow, EmptyNote, Rows, Section } from '@/components/ui/Section'
 import { t } from '@/lib/i18n'
 import { readNumber } from '@/lib/readNumber'
@@ -18,9 +20,8 @@ const MIN_EXAM = 'min exam'
 
 /** What the homework counts for in the final grade, by the rules the user copied from the syllabus. */
 export function HomeworkGradeSection({ course, now }: { course: Course; now: Date }) {
-  /** The id of a group, NEW_GROUP or MIN_EXAM. */
-  const [editing, setEditing] = useState<string | null>(null)
-  const close = () => setEditing(null)
+  /** By the id of a group, NEW_GROUP or MIN_EXAM. */
+  const forms = useOpenForms()
   const { homeworkGroups: groups, homeworkMinExam } = course
 
   return (
@@ -31,8 +32,8 @@ export function HomeworkGradeSection({ course, now }: { course: Course; now: Dat
           <li key={group.id}>
             <button
               type="button"
-              aria-expanded={editing === group.id}
-              onClick={() => setEditing(editing === group.id ? null : group.id)}
+              aria-expanded={forms.isOpen(group.id)}
+              onClick={() => forms.toggle(group.id)}
               className="block min-h-12 w-full rounded-xs py-3 text-start"
             >
               <GroupProgress course={course} group={group} now={now} />
@@ -42,31 +43,33 @@ export function HomeworkGradeSection({ course, now }: { course: Course; now: Dat
                 </span>
               ) : null}
             </button>
-            {editing === group.id ? (
-              <GroupForm course={course} group={group} onClose={close} />
+            {forms.has(group.id) ? (
+              <Foldable open={forms.isOpen(group.id)}>
+                <GroupForm course={course} group={group} onClose={() => forms.close(group.id)} />
+              </Foldable>
             ) : null}
           </li>
         ))}
         {groups.length > 0 ? (
           <li>
-            {editing === MIN_EXAM ? (
-              <MinExamForm course={course} onClose={close} />
+            {forms.has(MIN_EXAM) ? (
+              <MinExamForm course={course} onClose={() => forms.close(MIN_EXAM)} />
             ) : (
               <FactRow
                 label={t.magen.minExam}
                 value={homeworkMinExam === null ? '' : String(homeworkMinExam)}
                 empty={t.magen.addMinExam}
                 open={false}
-                onOpen={() => setEditing(MIN_EXAM)}
+                onOpen={() => forms.open(MIN_EXAM)}
               />
             )}
           </li>
         ) : null}
       </Rows>
-      {editing === NEW_GROUP ? (
-        <GroupForm course={course} onClose={close} />
+      {forms.has(NEW_GROUP) ? (
+        <GroupForm course={course} onClose={() => forms.close(NEW_GROUP)} />
       ) : (
-        <AddRow onClick={() => setEditing(NEW_GROUP)}>
+        <AddRow onClick={() => forms.open(NEW_GROUP)}>
           {groups.length === 0 ? t.magen.add : t.magen.addAnother}
         </AddRow>
       )}

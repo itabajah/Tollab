@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { VALIDATION_LIMITS, type Homework, type HomeworkGroup } from '@/domain/model'
+import { DATE_LIMITS, fullYear } from '@/lib/dates'
 import { t } from '@/lib/i18n'
 import { readNumber } from '@/lib/readNumber'
 import { safeHref } from '@/lib/safeHref'
@@ -7,6 +8,7 @@ import { useAppActions } from '@/hooks/session'
 import { useUndoable } from '@/hooks/useUndoable'
 import { useToast } from '@/components/ui/Toast'
 import { Button } from '@/components/ui/Button'
+import { DateInput } from '@/components/ui/DateInput'
 import { Field, Input, Select, TextArea } from '@/components/ui/Field'
 import { IconButton } from '@/components/ui/IconButton'
 import { CloseIcon } from '@/components/ui/icons'
@@ -19,7 +21,53 @@ function linkName(label: string): string {
   return number ? t.homework.linkNumber(Number(number)) : label || t.homework.aLink
 }
 
-/** Everything about one piece of homework. Changes save as they are typed. */
+type Due = Pick<Homework, 'dueDate' | 'dueTime'>
+
+/**
+ * The due date and time as they are typed, saved once the user is done with them.
+ * Until then a date is often another one, of the year 2 for example, and saving
+ * that would move the homework in the list under the user's hands.
+ */
+function useDueDraft({ dueDate, dueTime }: Homework, save: (due: Partial<Due>) => void) {
+  const [draft, setDraft] = useState<Partial<Due>>({})
+  const latest = useRef<{ typed: Partial<Due>; save: typeof save }>({ typed: {}, save })
+  useEffect(() => {
+    latest.current.save = save
+  })
+
+  const type = (key: keyof Due, value: string, input: HTMLInputElement) => {
+    // A half-typed date or time reads as empty, which would delete the saved one.
+    if (input.validity.badInput) delete latest.current.typed[key]
+    else latest.current.typed[key] = value
+    setDraft((shown) => ({ ...shown, [key]: value }))
+  }
+  const [commit] = useState(() => () => {
+    const { typed, save } = latest.current
+    latest.current.typed = {}
+    setDraft({})
+    const date = typed.dueDate && fullYear(typed.dueDate)
+    const isReal = !date || (date >= DATE_LIMITS.min && date <= DATE_LIMITS.max)
+    const due = {
+      ...(date === undefined || !isReal ? {} : { dueDate: date }),
+      ...(typed.dueTime === undefined ? {} : { dueTime: typed.dueTime }),
+    }
+    if (Object.keys(due).length > 0) save(due)
+  })
+  useEffect(() => {
+    // Before the page saves everything for the last time.
+    window.addEventListener('beforeunload', commit, true)
+    window.addEventListener('visibilitychange', commit, true)
+    return () => {
+      window.removeEventListener('beforeunload', commit, true)
+      window.removeEventListener('visibilitychange', commit, true)
+      commit()
+    }
+  }, [commit])
+
+  return { due: { dueDate, dueTime, ...draft }, type, commit }
+}
+
+/** Everything about one piece of homework. Changes save as they are typed, except the due date. */
 export function HomeworkEditor({
   courseId,
   groups,
@@ -43,6 +91,8 @@ export function HomeworkEditor({
   const update = (patch: Parameters<typeof updateHomework>[2]) =>
     updateHomework(courseId, homework.id, patch)
 
+  const { due, type, commit } = useDueDraft(homework, update)
+
   const addLink = () => {
     const url = linkUrl.trim()
     if (!url) return
@@ -55,7 +105,12 @@ export function HomeworkEditor({
   }
 
   return (
-    <div className="mb-4 flex flex-col gap-4 rounded-card bg-inset p-4">
+    <div
+      className="mb-4 flex flex-col gap-4 rounded-card bg-inset p-4"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) commit()
+      }}
+    >
       <Field label={t.homework.titleField}>
         {(id) => (
           <Input
@@ -75,11 +130,13 @@ export function HomeworkEditor({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t.homework.dueDate}>
           {(id) => (
-            <Input
+            <DateInput
               id={id}
-              type="date"
-              value={homework.dueDate}
-              onChange={(e) => update({ dueDate: e.target.value })}
+              value={due.dueDate}
+              onChange={(value, input) => type('dueDate', value, input)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commit()
+              }}
             />
           )}
         </Field>
@@ -88,9 +145,12 @@ export function HomeworkEditor({
             <Input
               id={id}
               type="time"
-              value={homework.dueTime}
-              disabled={!homework.dueDate}
-              onChange={(e) => update({ dueTime: e.target.value })}
+              value={due.dueTime}
+              disabled={!due.dueDate}
+              onChange={(e) => type('dueTime', e.target.value, e.target)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commit()
+              }}
             />
           )}
         </Field>
@@ -177,7 +237,14 @@ export function HomeworkEditor({
         )}
       </Field>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" onClick={onClose}>
+        <Button
+          variant="primary"
+          onClick={() => {
+            // A pasted link without a press on "Add" is still meant to stay.
+            addLink()
+            onClose()
+          }}
+        >
           {t.common.close}
         </Button>
         {onMove ? (
