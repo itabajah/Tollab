@@ -13,7 +13,7 @@ What you need today, your week, your whole semester on one map, and a page for e
 [![React 19](https://img.shields.io/badge/React-19-black.svg)](https://react.dev)
 [![Vite 8](https://img.shields.io/badge/Vite-8-black.svg)](https://vite.dev)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-black.svg)](https://www.typescriptlang.org)
-[![tests](https://img.shields.io/badge/tests-1%2C450%2B-black.svg)](#testing--quality)
+[![tests](https://img.shields.io/badge/tests-1%2C500%2B-black.svg)](#testing--quality)
 [![coverage ~96%](https://img.shields.io/badge/coverage-~96%25-black.svg)](#testing--quality)
 
 </div>
@@ -127,7 +127,7 @@ Cloud sync is optional. Without `VITE_FIREBASE_*` env vars the app keeps everyth
 
 Quality is gated in CI on every PR, and again before every publish:
 
-- **More than 1,450 unit & component tests** at **~96% line coverage**, with **per-layer coverage floors** (strictest in `domain/`, looser in `features/`) that fail the build if breached.
+- **More than 1,500 unit & component tests** at **~96% line coverage**, with **per-layer coverage floors** (strictest in `domain/`, looser in `features/`) that fail the build if breached.
 - **Playwright** end-to-end suite (Chromium) covering onboarding, courses, imports, saving, phones and all three languages.
 - `pnpm verify` runs **typecheck → lint (zero warnings) → format check → coverage → build**, and CI additionally enforces a **450 KB gzipped bundle budget**. The reader for PDFs given to the assistant is not counted, because it is only downloaded when one is added.
 - Enforced architecture: `domain → services → store → features` import boundaries are checked by ESLint, not convention.
@@ -144,7 +144,7 @@ Tollab is a personal, per-user app; your schedule lives in your browser and (opt
 
 ## Deployment
 
-GitHub Actions builds `dist/` and publishes to **GitHub Pages** (custom domain via `public/CNAME`). Firebase web config is injected at build time from repository secrets (the Firebase web API key is a public client identifier — access control rests on the RTDB rules + Google Auth, not the key). Every merge into `main` publishes by itself once all checks pass; if a check fails or a Firebase setting is missing, the site stays as it was. The workflow can also be started by hand from the Actions tab.
+GitHub Actions builds `dist/` and publishes to **GitHub Pages** (custom domain via `public/CNAME`). Firebase web config is injected at build time from repository secrets (the Firebase web API key is a public client identifier — access control rests on the RTDB rules + Google Auth, not the key). Every merge into `main` publishes by itself once all checks pass; if a check fails or a Firebase setting is missing, the site stays as it was. The workflow can also be started by hand from the Actions tab. To publish only by hand, add the repository variable `PUBLISH_BY_HAND` with the value `true`; a merge then only runs the checks.
 
 Realtime Database rules live in `database.rules.json` (referenced by `firebase.json`): deny-by-default with per-user isolation and a payload-shape check. Deploy them with the manual **Deploy Firebase Database Rules** workflow (needs `FIREBASE_TOKEN` + `FIREBASE_PROJECT_ID`) or locally via `npx firebase-tools deploy --only database`.
 
