@@ -33,8 +33,13 @@ function inWeek(semester: Semester, sunday: Date): Semester {
   }
 }
 
-/** The longest word that fits across one day on a phone. */
+/** The longest word that fits across one day on a phone, and on the narrowest ones. */
 const PHONE_WORD_MAX = 10
+const SMALL_PHONE_WORD_MAX = 8
+
+/** Whether a word would be broken in the middle. Latin letters are wider than Hebrew ones. */
+const isLongWord = (word: string, max: number) =>
+  word.length > (/[a-z]/i.test(word) ? max - 1 : max)
 
 /** One week: classes by the hour, with exams and homework above their day. */
 export function WeekGrid({
@@ -51,6 +56,7 @@ export function WeekGrid({
   compact?: boolean
 }) {
   const narrow = useMediaQuery('(max-width: 767.98px)')
+  const tiny = useMediaQuery('(max-width: 359.98px)')
   const halfTooNarrow = useMediaQuery('(max-width: 1279.98px)') || compact
   const sunday = weekRangeFor(weekOf).start
   const semester = inWeek(whole, sunday)
@@ -139,6 +145,7 @@ export function WeekGrid({
               key={`${slot.courseId}-${slot.day}-${slot.start}-${slot.lane}`}
               slot={slot}
               narrow={narrow}
+              tiny={tiny}
               small={narrow || compact}
               upright={halfTooNarrow}
               // How many lines of text fit, after padding and the room.
@@ -165,12 +172,15 @@ export function WeekGrid({
 function ClassBlock({
   slot,
   narrow,
+  tiny,
   small,
   upright: uprightWhenShared,
   lines,
 }: {
   slot: PositionedSlot
   narrow: boolean
+  /** On one of the narrowest phones. */
+  tiny: boolean
   small: boolean
   /** Whether a class that shares its hours is too narrow for whole words. */
   upright: boolean
@@ -181,7 +191,9 @@ function ClassBlock({
   const outlined = slot.type === 'tutorial'
   const width = 100 / slot.laneCount
   const shared = slot.laneCount > 1
-  const longWord = slot.courseName.split(/\s+/).some((word) => word.length > PHONE_WORD_MAX)
+  const longWord = slot.courseName
+    .split(/\s+/)
+    .some((word) => isLongWord(word, tiny ? SMALL_PHONE_WORD_MAX : PHONE_WORD_MAX))
   // Too narrow for whole words across, so the name runs along the block instead.
   const upright = shared ? uprightWhenShared : narrow && longWord && lines > 3
   return (
