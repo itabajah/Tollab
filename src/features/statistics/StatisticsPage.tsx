@@ -53,7 +53,9 @@ export function StatisticsPage() {
         key="homework"
         title={t.homework.title}
         counts={homework}
-        note={({ late }) => (late > 0 ? t.courses.late(late) : null)}
+        note={({ late }) =>
+          late > 0 ? <span className="text-error-text">{t.courses.late(late)}</span> : null
+        }
       />
     ) : null,
     recordings.length > 0 ? (
@@ -270,7 +272,7 @@ function Counts({
 }: {
   title: string
   counts: CourseCount[]
-  note: (count: CourseCount) => string | null
+  note: (count: CourseCount) => ReactNode
 }) {
   return (
     <Section title={title}>
