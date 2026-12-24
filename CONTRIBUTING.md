@@ -28,6 +28,16 @@ pnpm lint           # ESLint (--max-warnings 0)
 pnpm format         # Prettier --write
 ```
 
+## Try a real Google sign-in
+
+The tests sign in with a stand-in for Google. To try the real thing before publishing:
+
+1. Copy `.env.example` to `.env.local` and fill in the `VITE_FIREBASE_*` values. They are in the Firebase console, under **Project settings → Your apps**.
+2. Run `pnpm build`, then `pnpm preview`. Unlike `pnpm dev`, this applies the Content Security Policy.
+3. Open http://localhost:4173 (not `127.0.0.1`) and sign in from Settings.
+
+If it fails, check that `localhost` is listed in the Firebase console under **Authentication → Settings → Authorized domains**. The browser's console names anything the policy blocked. This is the live database, so an account's real data opens and changes are saved to it.
+
 ## Ground rules
 
 - **Respect the layers.** Imports flow one way and are enforced by ESLint:
