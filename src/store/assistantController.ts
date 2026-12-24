@@ -408,8 +408,8 @@ export function createAssistantController(
         const undo = undos.get(id)
         if (!undo) continue
         undos.delete(id)
-        undo()
-        setCard(messageId, id, { state: 'undone' })
+        // It stays when the student has edited it since: that edit isn't thrown away.
+        setCard(messageId, id, { state: undo() ? 'undone' : 'impossible' })
       }
     },
     canUndo: (cardId) => undos.has(cardId),

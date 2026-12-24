@@ -336,7 +336,6 @@ export interface StudyShift {
   missing: number
 }
 
-/** What a change did, or would do, for the card that shows it. */
 /** Where the change shows. Missing in chats from before it was kept. */
 interface InCourse {
   courseId?: string
@@ -344,6 +343,7 @@ interface InCourse {
   itemId?: string
 }
 
+/** What a change did, or would do, for the card that shows it. */
 export type ChangeEffect =
   | ({
       kind: 'homework'

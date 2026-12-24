@@ -85,6 +85,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           (canAsk
             ? 'pb-[calc(8rem+env(safe-area-inset-bottom))]'
             : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]'),
+        wide && canAsk && 'pb-10',
       )}
     >
       {wide && semester ? <Sidebar /> : null}

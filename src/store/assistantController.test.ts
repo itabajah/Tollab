@@ -82,6 +82,19 @@ describe('the assistant', () => {
     expect(assistant.canUndo(card.id)).toBe(false)
   })
 
+  it('keeps homework that was edited after it was added', async () => {
+    const { assistant, session, ask, homework, lastMessage } = setup()
+    ask.mockResolvedValue({ reply: 'Added', changes: [add] })
+    await assistant.send('HW 2 is due Sunday')
+    const { updateCourse } = session.appStore.getState()
+    updateCourse('algo', (draft) => {
+      draft.homework[1]!.notes = 'my own notes'
+    })
+    assistant.undo(lastMessage().id)
+    expect(homework()).toEqual(['HW 1', 'HW 2'])
+    expect(lastMessage().cards![0]!.state).toBe('impossible')
+  })
+
   it('sends the semester without grades, and what was said before', async () => {
     const { assistant, ask } = setup()
     ask.mockResolvedValue({ reply: 'Added', changes: [add] })

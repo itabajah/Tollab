@@ -47,6 +47,18 @@ describe('the assistant page', () => {
     expect(semesterNow().courses[1]!.homework).toHaveLength(1)
   })
 
+  it('leads from a change to its place', async () => {
+    const { ask, say, user, semesterNow } = await started()
+    const midterm = { type: 'exam_date', course: 'algebra', exam: 'midterm', date: '2027-01-10' }
+    ask.mockResolvedValue({ reply: 'Added them.', changes: [add, midterm] })
+    await say('Sheet 1 is due Sunday, and the midterm is on 10 January')
+    const added = semesterNow().courses[1]!.homework[1]!
+    const link = screen.getByRole('link', { name: 'Homework added' })
+    expect(link).toHaveAttribute('href', `#/course/algebra/homework/${added.id}`)
+    await user.click(screen.getByRole('link', { name: 'Exam date saved' }))
+    expect(await screen.findByRole('heading', { name: 'Algebra', level: 1 })).toBeVisible()
+  })
+
   it('asks before deleting', async () => {
     const { ask, say, user, semesterNow } = await started()
     const remove = { type: 'delete_homework', homework: 'nodate' }
