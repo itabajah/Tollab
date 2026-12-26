@@ -15,7 +15,24 @@ export const semester = semesterSchema.parse({
       name: 'אלגוריתמים 1',
       color: 'hsl(210, 45%, 50%)',
       grade: '93',
-      schedule: [{ id: 'c1', day: 3, start: '10:30', end: '12:30', type: 'lecture' }],
+      schedule: [
+        { id: 'c1', day: 3, start: '10:30', end: '12:30', type: 'lecture' },
+        { id: 'c8', day: 0, start: '14:30', end: '15:30', type: 'tutorial' },
+      ],
+      recordings: {
+        tabs: [
+          {
+            id: 'lectures',
+            name: 'Lectures',
+            items: [
+              { id: 'v7dk2', name: 'הרצאה 1', watched: true },
+              { id: 'vq03s', name: 'הרצאה 2' },
+              { id: 'v9xe1', name: 'הרצאה 3' },
+            ],
+          },
+          { id: 'tutorials', name: 'Tutorials', items: [{ id: 'vb5h8', name: 'תרגול 1' }] },
+        ],
+      },
       exams: { moedA: '2027-02-14', moedAStart: '09:00', moedB: '2027-03-14' },
       homework: [
         { id: 'h7f2aa', title: 'תרגיל 1', dueDate: '2026-12-06', completed: true },

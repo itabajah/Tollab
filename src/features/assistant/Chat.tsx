@@ -5,6 +5,8 @@ import { CloseIcon, FileIcon, Spinner } from '@/components/ui/icons'
 import { useAssistant, useAssistantState } from '@/hooks/assistantContext'
 import { useNow } from '@/hooks/useNow'
 import { useRoute } from '@/hooks/useRoute'
+import { useSemester } from '@/hooks/useSemester'
+import { useMoodleFile } from '@/features/import/useMoodleFile'
 import { useConnect } from '@/features/sync/useConnect'
 import { cn } from '@/lib/cn'
 import { formatClock } from '@/lib/dates'
@@ -13,6 +15,7 @@ import { textDirection } from '@/lib/textDirection'
 import { needsLook, type ChatMessage, type ChatProblem } from '@/store/assistantController'
 import { ChangeCardView } from './ChangeCardView'
 import { PHONE_SIZE } from './phoneSize'
+import { useFileDrop } from './useFileDrop'
 
 const CHIP =
   'chip min-h-11 lg:min-h-9 rounded-full bg-inset px-3.5 py-1.5 text-start text-sm text-ink transition-colors hover:bg-line'
@@ -28,10 +31,17 @@ const canRetry = (problem: ChatProblem, resting: boolean) =>
 const isCalm = (problem: ChatProblem) =>
   ['resting', 'limit', 'siteLimit', 'busy', 'signIn'].includes(problem)
 
+const FILE_KINDS = 'application/pdf,image/*,.ics,text/calendar'
+
+/** Some systems don't know the type of a file, so its name counts too. */
+const isCalendar = ({ name, type }: File) => type === 'text/calendar' || /\.ics$/i.test(name)
+const isForAgent = ({ name, type }: File) =>
+  type === 'application/pdf' || type.startsWith('image/') || /\.pdf$/i.test(name)
+
 /** What was said, and the field to say more. It fills its screen, or a panel over another one. */
 export function Chat({ inPanel = false }: { inPanel?: boolean }) {
   const assistant = useAssistant()!
-  const { messages, busy, writing, problem, unread, left, restUntil } = useAssistantState(
+  const { messages, busy, writing, looking, problem, unread, left, restUntil } = useAssistantState(
     (state) => state,
   )
   const { connect, connecting } = useConnect()
@@ -40,6 +50,12 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
   const route = useRoute()
   const openCourse = route.screen === 'course' ? route.courseId : undefined
   const [file, setFile] = useState<File | null>(null)
+  /** Something to know about the file that was just added. */
+  const [hint, setHint] = useState<string | null>(null)
+  const semester = useSemester()
+  const moodle = useMoodleFile(semester, (summary) => {
+    if (summary) assistant.note(summary)
+  })
   const picker = useRef<HTMLInputElement>(null)
   const end = useRef<HTMLDivElement>(null)
   const count = messages.length
@@ -50,6 +66,20 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
   }, [assistant, unread])
 
   useEffect(() => assistant.wake(), [assistant])
+
+  /** A PDF or a picture goes with the next message. A calendar is read right here. */
+  const take = ([added, ...others]: readonly File[]) => {
+    if (!added) return
+    moodle.clearStatus()
+    setHint(others.length > 0 ? t.assistant.oneFile : null)
+    if (isCalendar(added)) {
+      if (semester && semester.courses.length > 0) void moodle.open(added)
+      else setHint(t.moodle.needsCourses)
+    } else if (isForAgent(added)) setFile(added)
+    else setHint(t.assistant.problems.file)
+  }
+  const dropping = useFileDrop(take, moodle.preview === null)
+  const notice = hint ?? moodle.status
 
   const isWriting = writing !== ''
   // The newest message is the one to read. Not for an empty chat, which starts at its top.
@@ -80,7 +110,11 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
       {busy ? (
         <p role="status" className="mt-4 flex items-center gap-2 text-body text-ink-muted">
           <Spinner className="size-4" />
-          {last?.from === 'student' && last.file ? t.assistant.readingFile : t.assistant.thinking}
+          {looking
+            ? t.assistant.looking
+            : last?.from === 'student' && last.file
+              ? t.assistant.readingFile
+              : t.assistant.thinking}
         </p>
       ) : null}
       {problem ? (
@@ -143,11 +177,11 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
       <input
         ref={picker}
         type="file"
-        accept="application/pdf,image/*"
+        accept={FILE_KINDS}
         hidden
         data-testid="assistant-file"
         onChange={(event) => {
-          setFile(event.target.files?.[0] ?? null)
+          take([...(event.target.files ?? [])])
           event.target.value = '' // so that the same file can be picked again
         }}
       />
@@ -159,11 +193,30 @@ export function Chat({ inPanel = false }: { inPanel?: boolean }) {
         onSend={(text) => {
           void assistant.send(text, file ?? undefined, openCourse)
           setFile(null)
+          setHint(null)
+          moodle.clearStatus()
         }}
       />
+      {notice ? (
+        <p role="status" className="mt-1.5 text-sm text-ink-muted">
+          {notice}
+        </p>
+      ) : null}
       {left !== null && left <= FEW_LEFT && !usedUp ? (
         <p className="mt-1.5 text-sm text-ink-muted">{t.assistant.left(left)}</p>
       ) : null}
+      {dropping ? (
+        <div
+          data-testid="assistant-drop"
+          className={cn(
+            'pointer-events-none inset-3 z-50 flex items-center justify-center rounded-card border-2 border-dashed border-accent bg-panel/95 p-6 text-center text-lg font-semibold text-ink',
+            inPanel ? 'absolute' : 'fixed',
+          )}
+        >
+          {t.assistant.dropHere}
+        </div>
+      ) : null}
+      {moodle.preview}
     </>
   )
 

@@ -5,6 +5,8 @@ import { ar } from '@/lib/i18n/ar'
 import { en } from '@/lib/i18n/en'
 import { he } from '@/lib/i18n/he'
 import { createAssistantClient } from '@/services/assistant/client'
+import { createCourseCatalog } from '@/services/assistant/courseCatalog'
+import { parseCatalog } from '@/services/importers/catalog'
 import { emptyChat, saveAssistant } from '@/services/storage/assistant'
 import { createMemoryStorage } from '@/services/storage/localStore'
 import { createAssistantController, type ChangeCard } from '@/store/assistantController'
@@ -24,6 +26,7 @@ import { NOW, semester } from './semester'
  * would, with the settings in workers/assistant/wrangler.toml.
  *
  * Answers differ from run to run, so EVAL_REPEAT=3 asks everything three times.
+ * EVAL_CATALOG names a whole catalog file to look courses up in, not the six in the tests.
  * EVAL_OUT names a file to add all answers to, for reading how they sound.
  */
 const { ASSISTANT_URL = '', ASSISTANT_KEY = '', EVAL_REPEAT = '1', EVAL_OUT = '' } = process.env
@@ -88,6 +91,28 @@ const client = createAssistantClient({
   },
 })
 
+/** A few courses of the real catalog. Nothing is downloaded. */
+const { EVAL_CATALOG } = process.env
+const courses = parseCatalog(
+  JSON.parse(
+    readFileSync(
+      EVAL_CATALOG ??
+        new URL('../src/services/importers/__fixtures__/catalog-2026-200.json', import.meta.url),
+      'utf8',
+    ),
+  ),
+)
+const openCatalog = async (syllabus?: string) => {
+  const mine = new Map(courses)
+  const course = mine.get('02340123')
+  if (syllabus && course) mine.set(course.number, { ...course, syllabus })
+  return createCourseCatalog(() => ({
+    term: async () => mine,
+    recent: async () => new Map(),
+    semesterDates: async () => null,
+  }))
+}
+
 async function ask({
   language,
   say,
@@ -95,7 +120,10 @@ async function ask({
   openCourse,
   chat = [],
   daysOff = [],
+  oldSite = false,
   extraHomework,
+  syllabus,
+  recording,
 }: Case) {
   setMessages({ en, he, ar }[language])
   const storage = createMemoryStorage()
@@ -108,6 +136,7 @@ async function ask({
     const [first] = mine.courses
     first!.homework.push({ ...first!.homework[1]!, id: 'hzz901', title: extraHomework })
   }
+  if (recording) mine.courses[0]!.recordings.tabs[0]!.items[0]!.name = recording
   setData({ ...data, semesters: [mine] })
   selectSemester(mine.id)
   const { activeProfileId } = session.profilesStore.getState()
@@ -123,6 +152,7 @@ async function ask({
     storage,
     client,
     now: () => NOW,
+    ...(oldSite ? {} : { openCatalog: () => openCatalog(syllabus) }),
     readFile: async ({ name }) => {
       const data = readFileSync(new URL(`./files/${name}`, import.meta.url)).toString('base64')
       return { images: [{ mimeType: 'image/jpeg', data }], cut: false }
@@ -139,7 +169,9 @@ const fits = (card: ChangeCard, { doubt, ...fields }: Expected) =>
   card.doubt === doubt &&
   Object.entries(fields).every(([field, expected]) => {
     const value = (card.change as Record<string, unknown>)[field]
-    return expected instanceof RegExp ? expected.test(String(value)) : value === expected
+    return expected instanceof RegExp
+      ? expected.test(String(value))
+      : JSON.stringify(value) === JSON.stringify(expected)
   })
 
 /** Every card is one of the expected changes, and none of those is missing. */
@@ -155,13 +187,21 @@ function sameChanges(cards: ChangeCard[], expected: Expected[]): boolean {
 
 const letters = (text: string, script: RegExp) => text.match(script)?.length ?? 0
 /** The reply without the names it quotes from the semester and from the changes. */
-function ownWords(text: string, cards: ChangeCard[]) {
+function ownWords(text: string, cards: ChangeCard[], looked = false) {
   const quoted = [
-    ...semester.courses.flatMap(({ name, homework }) => [name, ...homework.map((hw) => hw.title)]),
+    ...semester.courses.flatMap(({ name, homework, recordings }) => [
+      name,
+      ...homework.map((hw) => hw.title),
+      ...recordings.tabs.flatMap((tab) => tab.items.map((item) => item.name)),
+    ]),
     ...cards.flatMap(({ change }) => ('title' in change ? [change.title ?? ''] : [])),
+    ...(looked ? [...courses.values()].map(({ name }) => name) : []),
     'Tollab',
   ]
-  return quoted.filter(Boolean).reduce((own, name) => own.replaceAll(name, ''), text)
+  return quoted
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .reduce((own, name) => own.replaceAll(name, ''), text)
 }
 
 function languageOf(own: string) {
@@ -176,9 +216,9 @@ function languageOf(own: string) {
 /** What is wrong with the answer, in words; empty when it is right. */
 function faults(test: Case, { answer, problem }: Awaited<ReturnType<typeof ask>>): string[] {
   if (!answer) return problem || test.say !== undefined ? [`no answer: ${problem}`] : []
-  const { text, cards = [], choices = [], partial } = answer
+  const { text, cards = [], choices = [], partial, looked } = answer
   const { changes, only } = test
-  const own = ownWords(text, cards)
+  const own = ownWords(text, cards, !!looked)
   const lists = changes?.length && Array.isArray(changes[0]) ? changes : [changes]
   const allowed = (lists as Expected[][]).some((list) => sameChanges(cards, list ?? []))
   const ids = semester.courses.flatMap(({ id, homework }) => [id, ...homework.map((hw) => hw.id)])
@@ -187,6 +227,7 @@ function faults(test: Case, { answer, problem }: Awaited<ReturnType<typeof ask>>
     only &&
       cards.some(({ change }) => !only.includes(change.type)) &&
       'a change that isn’t allowed',
+    test.looks && !looked && 'an answer without looking in the catalog',
     partial && 'changes that couldn’t be made',
     !text && 'no reply',
     text && languageOf(own) !== test.language && 'a reply in another language',

@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { AGENT_HOST, GATE_HOST, MODEL_COMPANY } from '@/lib/assistantCompanies'
 import { AssistantError, type AssistantClient } from '@/services/assistant/client'
 import type { AuthService } from '@/services/firebase/auth'
@@ -310,5 +310,78 @@ describe('a card of the assistant', () => {
       expect.stringMatching(/Tue 9 FebInstead of Sun 7 Feb/),
       expect.not.stringContaining('Instead'),
     ])
+  })
+})
+
+describe('files dragged onto the chat', () => {
+  const MOODLE = [
+    'BEGIN:VCALENDAR',
+    'PRODID:-//Moodle Pty Ltd//NONSGML Moodle Version 2024//EN',
+    'BEGIN:VEVENT',
+    'UID:1@moodle',
+    'SUMMARY:Sheet 9 is due',
+    'DESCRIPTION:ask Dana at https://moodle.example/?token=secret',
+    'CATEGORIES:Algebra',
+    'DTSTART:20990107T215900Z',
+    'DTEND:20990107T215900Z',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n')
+  const drag = (type: 'dragOver' | 'drop', ...files: File[]) =>
+    fireEvent[type](document.body, { dataTransfer: { types: ['Files'], files } })
+  const pdf = (name = 'syllabus.pdf') => new File(['x'], name, { type: 'application/pdf' })
+
+  it('says where to drop, and attaches the file without sending it', async () => {
+    const { ask } = await started()
+    ask.mockClear()
+    drag('dragOver')
+    expect(screen.getByText('Drop the file here')).toBeInTheDocument()
+    drag('drop', pdf())
+    expect(screen.queryByText('Drop the file here')).not.toBeInTheDocument()
+    expect(screen.getByText('syllabus.pdf')).toBeInTheDocument()
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('leaves text that is dragged alone', async () => {
+    await started()
+    fireEvent.dragOver(document.body, { dataTransfer: { types: ['text/plain'], files: [] } })
+    expect(screen.queryByText('Drop the file here')).not.toBeInTheDocument()
+  })
+
+  it('takes one file, and says no to what it can’t read', async () => {
+    await started()
+    drag('drop', pdf('a.pdf'), pdf('b.pdf'))
+    expect(screen.getByText('a.pdf')).toBeInTheDocument()
+    expect(screen.queryByText('b.pdf')).not.toBeInTheDocument()
+    expect(screen.getByText(/Only the first file/)).toBeInTheDocument()
+    drag('drop', new File(['x'], 'notes.docx'))
+    expect(screen.getByText(/couldn’t be read/)).toBeInTheDocument()
+  })
+
+  it('adds the homework of a Moodle calendar without asking the agent', async () => {
+    const { ask, user, assistant } = await started()
+    ask.mockClear()
+    drag('drop', new File([MOODLE], 'icalexport.ics', { type: 'text/calendar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Homework from Moodle' })
+    expect(within(dialog).getByText(/Sheet 9/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: /^Add 1/ }))
+    expect(assistant.store.getState().messages.at(-1)).toMatchObject({
+      from: 'assistant',
+      text: 'From Moodle: added 1 piece of homework',
+    })
+    expect(ask).not.toHaveBeenCalled()
+
+    // What the event says besides its name and date stays here, also later.
+    await user.type(screen.getByRole('textbox'), 'Hi{Enter}')
+    await waitFor(() => expect(ask).toHaveBeenCalled())
+    const { context } = ask.mock.calls[0]![0]
+    expect(context).toContain('Sheet 9')
+    expect(context).not.toMatch(/Dana|token|icalexport/)
+  })
+
+  it('explains a calendar that isn’t from Moodle', async () => {
+    await started()
+    drag('drop', new File(['BEGIN:VCALENDAR\r\nEND:VCALENDAR'], 'a.ics'))
+    expect(await screen.findByText('This calendar file is not from Moodle.')).toBeInTheDocument()
   })
 })

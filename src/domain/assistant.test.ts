@@ -1,6 +1,7 @@
 import {
   applyChange,
   assistantView,
+  mayBeFromFile,
   readAnswer,
   replySoFar,
   type AssistantChange,
@@ -41,7 +42,7 @@ const apply = (change: AssistantChange, to: Semester = semester) =>
 describe('readAnswer', () => {
   it('reads an object, and a text with one in it', () => {
     const answer = { reply: ' Hi ', changes: [], choices: ['Yes', ' '] }
-    const read = { reply: 'Hi', changes: [], unreadable: 0, choices: ['Yes'] }
+    const read = { reply: 'Hi', changes: [], unreadable: 0, choices: ['Yes'], lookup: [] }
     expect(readAnswer(answer)).toEqual(read)
     expect(readAnswer('```json\n' + JSON.stringify(answer) + '\n```')).toEqual(read)
   })
@@ -292,5 +293,162 @@ describe('replySoFar', () => {
     expect(replySoFar('{"reply": "Line\\nnext\\')).toBe('Line\nnext')
     expect(replySoFar('{"reply": "a\\u05d0\\u05')).toBe('aא')
     expect(replySoFar('{"reply": "ok", "changes": [{"title": "x')).toBe('ok')
+  })
+})
+
+describe('classes, recordings and new courses', () => {
+  const base = semesterSchema.parse({
+    id: 's',
+    name: 'Winter 2026-2027',
+    startDate: '2026-10-28',
+    endDate: '2027-01-28',
+    courses: [
+      {
+        id: 'algo',
+        name: 'Algorithms',
+        number: '02340247',
+        color: '#123456',
+        schedule: [
+          { id: 'c1', day: 3, start: '10:30', end: '12:30', type: 'lecture', room: 'Taub 1' },
+          { id: 'c2', day: 4, start: '23:00', end: '01:00' },
+        ],
+        recordings: {
+          tabs: [
+            {
+              id: 'lectures',
+              name: 'Lectures',
+              items: [
+                { id: 'r1', name: 'One', videoLink: 'https://secret.example/1', watched: true },
+                { id: 'r2', name: 'Two' },
+              ],
+            },
+          ],
+        },
+      },
+      { id: 'bio', name: 'Biology', color: '#123456' },
+    ],
+  })
+  const change = (item: AssistantChange) => applyChange(base, item, NOW)
+  const move = (fields: object) =>
+    change({ type: 'class_time', course: 'algo', class: 'c1', ...fields })
+  const slot = (outcome: ChangeOutcome, id = 'c1') =>
+    made(outcome).semester.courses[0]!.schedule.find((item) => item.id === id)
+
+  it('shows classes with ids and recordings without links', () => {
+    const text = JSON.stringify(assistantView(base, NOW, 'en'))
+    expect(text).toContain('"id":"c1","day":"Wednesday","time":"10:30-12:30"')
+    expect(text).toContain('"id":"r1","name":"One","list":"Lectures","watched":true')
+    expect(text).not.toContain('secret.example')
+    expect(text).not.toContain('can_look_up_courses')
+    expect(text).toContain('"exams_moed_a":"2027-02-01 to 2027-02-25"')
+    expect(assistantView(base, NOW, 'en', undefined, true)).toHaveProperty(
+      'can_look_up_courses',
+      true,
+    )
+  })
+
+  it('leaves out recordings that were watched first when there are too many', () => {
+    const many = structuredClone(base)
+    many.courses[0]!.recordings.tabs[0]!.items = Array.from({ length: 100 }, (_, i) => ({
+      ...base.courses[0]!.recordings.tabs[0]!.items[0]!,
+      id: `r${i}`,
+      watched: i < 50,
+    }))
+    const [course] = assistantView(many, NOW, 'en').courses
+    const { recordings, recordings_not_shown } = course as unknown as {
+      recordings: { watched?: boolean }[]
+      recordings_not_shown: number
+    }
+    expect(recordings).toHaveLength(80)
+    expect(recordings.filter(({ watched }) => !watched)).toHaveLength(50)
+    expect(recordings_not_shown).toBe(20)
+  })
+
+  it('keeps a whole degree of recordings, with links for names, small enough to send', () => {
+    const huge = structuredClone(base)
+    const [course] = huge.courses
+    huge.courses = Array.from({ length: 12 }, (_, c) => {
+      const copy = structuredClone(course!)
+      copy.recordings.tabs[0]!.items = Array.from({ length: 300 }, (_, i) => ({
+        ...course!.recordings.tabs[0]!.items[0]!,
+        id: `recording-${c}-${i}`,
+        name: `https://video.example/${i} ${'a long name '.repeat(100)}`,
+      }))
+      return { ...copy, id: `c${c}` }
+    })
+    const text = JSON.stringify(assistantView(huge, NOW, 'en'))
+    expect(text).not.toContain('video.example')
+    // The server refuses 120,000 characters, and the catalog and the chat come on top.
+    expect(text.length).toBeLessThan(80_000)
+  })
+
+  it('moves a class, as long as before unless its end is given', () => {
+    expect(slot(move({ day: 'Monday', start: '12:00' }))).toMatchObject({
+      day: 1,
+      start: '12:00',
+      end: '14:00',
+      room: 'Taub 1',
+    })
+    expect(slot(move({ end: '13:30' }))).toMatchObject({ day: 3, start: '10:30', end: '13:30' })
+    expect(
+      slot(change({ type: 'class_time', course: 'algo', class: 'c2', day: 'Friday' }), 'c2'),
+    ).toMatchObject({ day: 5, start: '23:00', end: '01:00' })
+  })
+
+  it.each([
+    [{ start: '23:00' }, 'impossible'],
+    [{ end: '09:00' }, 'impossible'],
+    [{ day: 'Wednesday', start: '10:30' }, 'nothingToChange'],
+    [{ class: 'c9', day: 'Monday' }, 'notFound'],
+    [{ course: 'bio', day: 'Monday' }, 'notFound'],
+  ])('does not move a class with %j', (fields, problem) => {
+    expect(move(fields)).toEqual({ ok: false, problem })
+  })
+
+  it('marks recordings, and only those that change', () => {
+    const outcome = made(
+      change({ type: 'watch_recordings', recordings: ['r1', 'r2'], watched: true }),
+    )
+    expect(outcome.effect).toMatchObject({ kind: 'recordings', names: ['Two'], watched: true })
+    const [tab] = outcome.semester.courses[0]!.recordings.tabs
+    expect(tab!.items.map(({ watched }) => watched)).toEqual([true, true])
+    expect(tab!.items[0]!.videoLink).toBe('https://secret.example/1')
+    expect(change({ type: 'watch_recordings', recordings: ['r1'], watched: true })).toMatchObject({
+      problem: 'nothingToChange',
+    })
+    expect(
+      change({ type: 'watch_recordings', recordings: ['r2', 'made-up'], watched: true }),
+    ).toMatchObject({ problem: 'notFound' })
+  })
+
+  it('adds only a course that comes from the catalog, once', () => {
+    const add = { type: 'add_course', number: '02340123', group: '' } as const
+    expect(change(add)).toEqual({ ok: false, problem: 'notFound' })
+    const course = { ...base.courses[1]!, id: 'os', name: 'Systems', number: '02340123' }
+    const added = { course, someStudents: false }
+    const outcome = made(applyChange(base, add, NOW, added))
+    expect(outcome.semester.courses.map(({ id }) => id)).toEqual(['algo', 'bio', 'os'])
+    expect(
+      applyChange(outcome.semester, add, NOW, { ...added, course: { ...course, id: 'x' } }),
+    ).toEqual({ ok: false, problem: 'nothingToChange' })
+  })
+
+  it('takes the dates of the semester along only when it has none', () => {
+    const course = { ...base.courses[1]!, id: 'os', name: 'Systems', number: '02340123' }
+    const dates = { startDate: '2026-11-01', endDate: '2027-01-20', daysOff: [] }
+    const add = { type: 'add_course', number: '02340123', group: '' } as const
+    const start = (semester: Semester) =>
+      made(applyChange(semester, add, NOW, { course, dates, someStudents: false })).semester
+        .startDate
+    expect(start(base)).toBe('2026-10-28')
+    expect(start({ ...base, startDate: '', endDate: '' })).toBe('2026-11-01')
+  })
+
+  it('treats classes and courses after a file as if they came from it', () => {
+    for (const item of [
+      { type: 'class_time', course: 'algo', class: 'c1', day: 'Monday' },
+      { type: 'add_course', number: '02340123', group: '' },
+    ] as const)
+      expect(mayBeFromFile(item, 'Monday', base.courses, NOW)).toBe(true)
   })
 })

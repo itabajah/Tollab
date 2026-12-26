@@ -15,13 +15,13 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
-      testIgnore: ['assistant.spec.ts', 'cloud.spec.ts'],
+      testIgnore: ['assistant*.spec.ts', 'cloud.spec.ts'],
     },
     {
       // The assistant is only in a build that has its address.
       name: 'assistant',
       use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:4174' },
-      testMatch: 'assistant.spec.ts',
+      testMatch: 'assistant*.spec.ts',
     },
     {
       // Signing in is only in a build that has Firebase settings. These are made up.

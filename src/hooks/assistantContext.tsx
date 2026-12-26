@@ -11,6 +11,7 @@ const noAssistant = createStore<AssistantState>(() => ({
   messages: [],
   busy: false,
   writing: '',
+  looking: false,
   problem: null,
   unread: false,
   left: null,
