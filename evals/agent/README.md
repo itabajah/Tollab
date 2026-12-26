@@ -1,7 +1,8 @@
 # The assistant's agent, saved outside Kotama
 
 Everything that makes up the agent, so that it can run somewhere else if Kotama is no
-longer an option. Saved on 24 December 2026 and compared with the published agent.
+longer an option. Saved on 26 December 2026, with the instructions for looking up courses,
+moving classes and marking recordings.
 
 | File             | What it is                                                    |
 | ---------------- | ------------------------------------------------------------- |
@@ -73,6 +74,6 @@ sends the system message above with every question.
 
 Sign-in, the daily limits, the chat, the cards and the checks don't change.
 
-Then run the 65 requests in `evals/` against the new service before students use it.
-`evals/assistant.eval.ts` says how. They take a few cents. On Kotama 128 of 130 answers
-were right. Another model can need other instructions, even one that is better.
+Then run the 90 requests in `evals/` against the new service before students use it.
+`evals/assistant.eval.ts` says how. They take a few cents. On Kotama 177 of 180 answers
+were right, and the other three only mixed languages. Another model can need other instructions, even one that is better.

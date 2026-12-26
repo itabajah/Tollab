@@ -101,6 +101,10 @@ if (import.meta.env.VITE_ASSISTANT_URL) {
         onLeft: (left) => assistant?.store.setState({ left }),
       }),
       readFile,
+      openCatalog: async () => {
+        const { createCourseCatalog } = await import('./services/assistant/courseCatalog')
+        return createCourseCatalog()
+      },
       needsSignIn: !ownServer,
       onTurnOff: () => void passes?.revoke().catch(() => {}),
     })

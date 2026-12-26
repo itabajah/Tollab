@@ -1028,10 +1028,10 @@ export const en = {
   },
 
   assistant: {
-    sees: 'Sees your courses, homework, exams and study plan. Not your grades.',
+    sees: 'Sees your courses, recordings, homework, exams and study plan. Not your grades.',
     introTitle: 'Tell it what changed, and it organizes the rest',
     intro:
-      'Ask about your semester, or say what is new. It adds homework and exam dates and updates your study plan. You can also give it a syllabus as a PDF or a photo. Every change can be undone until you close Tollab.',
+      'Ask about your semester, or say what is new. It adds homework, exam dates and courses, updates your study plan and looks up courses in the Technion catalog. You can also give it a syllabus as a PDF or a photo, or the calendar file from Moodle. Every change can be undone until you close Tollab.',
     daily: 'Once a day, when you open Tollab, it looks at the week ahead and suggests changes.',
     turnOn: 'Agree and turn on',
     decline: 'Not now',
@@ -1040,9 +1040,11 @@ export const en = {
       title: 'What is sent, and to whom',
       before: 'Nothing is sent before you agree.',
       sent: 'What is sent',
-      semester: 'Your courses, classes, homework and how it counts, exams and study plan',
+      semester:
+        'Your courses, classes, recordings (their names and which ones you watched), homework and how it counts, exams and study plan',
       chat: 'Everything you write in the chat',
-      files: 'The files you add, with everything in them',
+      files:
+        'The PDFs and photos you add, with everything in them. A calendar file from Moodle is read only on this device; the homework you add from it is then part of your semester.',
       account:
         'The code of your Tollab account, which is not your name. It only goes to Tollab’s assistant server, to count your messages.',
       notSent: 'What is not sent',
@@ -1067,9 +1069,12 @@ export const en = {
     you: 'You',
     placeholder: 'Ask, or say what’s new',
     send: 'Send',
-    addFile: 'Add a PDF or a photo',
+    addFile: 'Add a PDF, a photo or a Moodle calendar',
+    dropHere: 'Drop the file here',
+    oneFile: 'Only the first file was added. Add one at a time.',
     thinking: 'Thinking…',
     readingFile: 'Reading the file…',
+    looking: 'Looking in the course catalog…',
     urgent: 'What’s most urgent today?',
     plan: 'Plan my week',
     dailyTitle: 'For the week ahead',
@@ -1096,6 +1101,10 @@ export const en = {
       hours: 'Study hours updated',
       rules: 'Homework rules saved',
       minExam: 'Minimum exam grade saved',
+      classTime: 'Class time changed',
+      watched: 'Marked as watched',
+      unwatched: 'Marked as not watched',
+      course: 'Course added',
     },
     would: {
       added: 'Add homework',
@@ -1109,7 +1118,13 @@ export const en = {
       hours: 'Update study hours',
       rules: 'Save homework rules',
       minExam: 'Save the minimum exam grade',
+      classTime: 'Change the class time',
+      watched: 'Mark as watched',
+      unwatched: 'Mark as not watched',
+      course: 'Add the course',
     },
+    /** On the card of a new course, when its group isn't known. */
+    noClasses: 'Without class times. You can add them on the course page.',
     ask: 'Ask the assistant',
     syllabus: 'Add a syllabus',
     acceptSure: (n: number) => `Accept the ${n} without a warning`,
@@ -1155,7 +1170,7 @@ export const en = {
       failed: 'The assistant didn’t manage to answer.',
       locked:
         'This PDF is locked with a password. Save a copy without it, or add a photo of the page.',
-      file: 'This file couldn’t be read. Try a PDF or a photo.',
+      file: 'This file couldn’t be read. Try a PDF, a photo or the calendar file from Moodle.',
     },
   },
 
