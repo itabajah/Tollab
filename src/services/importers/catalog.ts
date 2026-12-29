@@ -38,6 +38,14 @@ export interface CatalogEntry {
   lecturer: string
   faculty: string
   syllabus: string
+  /** As published: numbers of courses, with ו- and או between them. */
+  prerequisites: string
+  /** Courses to take at the same time. */
+  corequisites: string
+  /** Numbers of courses that give no more credit points next to this one. */
+  noExtraCredit: string[]
+  /** What the Technion writes to those who register. */
+  notes: string
   exams: ExamDates
   /** Who a final exam date is for, when it is only for some students. */
   examNotes: { A: string; B: string }
@@ -51,6 +59,10 @@ const KEY_POINTS = 'נקודות'
 const KEY_LECTURER = 'אחראים'
 const KEY_FACULTY = 'פקולטה'
 const KEY_SYLLABUS = 'סילבוס'
+const KEY_PREREQUISITES = 'מקצועות קדם'
+const KEY_COREQUISITES = 'מקצועות צמודים'
+const KEY_NO_EXTRA_CREDIT = 'מקצועות ללא זיכוי נוסף'
+const KEY_NOTES = 'הערות'
 const KEY_MOED_A = 'מועד א'
 const KEY_MOED_B = 'מועד ב'
 const KEY_MIDTERM = 'בוחן'
@@ -123,6 +135,14 @@ function parseMidterms(general: Record<string, unknown>): Midterm[] {
   )
 }
 
+/** Three fields: the same material, and courses that hold this one or are held by it. */
+function parseNoExtraCredit(general: Record<string, unknown>): string[] {
+  const all = ['', ' (מכילים)', ' (מוכלים)'].flatMap(
+    (kind) => fieldText(general, KEY_NO_EXTRA_CREDIT + kind).match(/\d{6,8}/g) ?? [],
+  )
+  return [...new Set(all)]
+}
+
 function parseClasses(item: unknown): CatalogClass[] {
   const schedule = (item as { schedule?: unknown }).schedule
   if (!Array.isArray(schedule)) return []
@@ -181,6 +201,10 @@ export function parseCatalog(raw: unknown): Map<string, CatalogEntry> {
       lecturer: fieldText(general, KEY_LECTURER),
       faculty: fieldText(general, KEY_FACULTY),
       syllabus: fieldText(general, KEY_SYLLABUS),
+      prerequisites: fieldText(general, KEY_PREREQUISITES),
+      corequisites: fieldText(general, KEY_COREQUISITES),
+      noExtraCredit: parseNoExtraCredit(general),
+      notes: fieldText(general, KEY_NOTES),
       exams: parseExams(general),
       examNotes: {
         A: restriction(fieldText(general, KEY_MOED_A)),

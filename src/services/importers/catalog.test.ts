@@ -45,6 +45,10 @@ describe('parseCatalog', () => {
       },
       examNotes: { A: '', B: '' },
       midterms: [],
+      prerequisites: '',
+      corequisites: '',
+      noExtraCredit: [],
+      notes: '',
       classes: [],
     })
   })

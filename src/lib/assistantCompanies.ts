@@ -17,4 +17,4 @@ export const MODEL_COMPANY = {
  * What a student agreed to. Another company changes it by itself; raise the number
  * when more is sent than before. Either way everyone is asked again.
  */
-export const CONSENT = `${GATE_HOST.name}+${AGENT_HOST.name}+${MODEL_COMPANY.name}/2`
+export const CONSENT = `${GATE_HOST.name}+${AGENT_HOST.name}+${MODEL_COMPANY.name}/3`

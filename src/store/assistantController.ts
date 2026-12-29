@@ -10,8 +10,10 @@ import {
   type AssistantChange,
   type ChangeEffect,
   type ChangeOutcome,
+  type NewCourse,
 } from '@/domain/assistant'
 import { dateDoubt, type DateDoubt } from '@/domain/dateDoubt'
+import { canonicalCourseNumber } from '@/domain/courseIdentity'
 import { newId } from '@/domain/ids'
 import type { Semester } from '@/domain/model'
 import { semesterPhase } from '@/domain/semesterPhase'
@@ -23,6 +25,7 @@ import {
   type AssistantImage,
   type AssistantProblem,
 } from '@/services/assistant/client'
+import type { CourseCatalog, CourseLookup } from '@/services/assistant/courseCatalog'
 import { LockedFileError, type ReadFile } from '@/services/assistant/readFile'
 import {
   emptyChat,
@@ -48,6 +51,8 @@ export interface ChangeCard {
   semesterId?: string
   /** What looks wrong about its date. */
   doubt?: DateDoubt
+  /** The course it adds, as the catalog had it when it was looked up. */
+  added?: NewCourse
 }
 
 /** What has to be decided on its own, so "accept all" leaves it alone. */
@@ -68,6 +73,8 @@ export interface ChatMessage {
   partial?: boolean
   /** Only the first pages of the file were sent. */
   cut?: boolean
+  /** What was looked up in the catalog for it. */
+  looked?: string[]
 }
 
 export type ChatProblem = AssistantProblem | 'file' | 'locked'
@@ -79,6 +86,8 @@ export interface AssistantState {
   busy: boolean
   /** The reply that is being written, as far as it got. */
   writing: string
+  /** It is reading the course catalog. */
+  looking: boolean
   /** Why the last message got no answer. */
   problem: ChatProblem | null
   /** There are suggestions the student hasn't seen. */
@@ -107,6 +116,8 @@ export interface AssistantController {
   /** One card, or without `cardId` all that need no look of their own. */
   accept: (messageId: string, cardId?: string) => void
   skip: (messageId: string, cardId: string) => void
+  /** Says in the chat what Tollab did by itself, without asking the agent. */
+  note: (text: string) => void
   /** One card, or without `cardId` all that can still be undone. */
   undo: (messageId: string, cardId?: string) => void
   /** Undo works until the page is closed. */
@@ -123,6 +134,8 @@ export interface AssistantControllerOptions {
   storage: StorageLike
   client: AssistantClient
   readFile: (file: File) => Promise<ReadFile>
+  /** Loads the course catalog. Without it the agent can't look courses up. */
+  openCatalog?: () => Promise<CourseCatalog>
   needsSignIn?: boolean
   onTurnOff?: () => void
   now?: () => Date
@@ -137,6 +150,11 @@ const CONFIRMS_FILE =
 const MESSAGES_KEPT = 40
 /** How much of the chat goes along with a question. */
 const MESSAGES_SENT = 8
+/** How often one question can look something up. Every time is another request. */
+const LOOKUPS_MAX = 2
+/** What was looked up stays known for a few messages, so "add it" needs no second look. */
+const LOOKED_MESSAGES = 6
+const LOOKED_MAX = 4
 /** The agent stays ready for a while. */
 const WAKE_EVERY_MS = 5 * 60_000
 
@@ -187,6 +205,7 @@ export function createAssistantController(
       messages: mine.messages as ChatMessage[],
       busy: false,
       writing: '',
+      looking: false,
       problem: null,
       unread: mine.unread,
       left: null,
@@ -195,7 +214,14 @@ export function createAssistantController(
   }
 
   const store = createStore<AssistantState>(opened)
-  const empty = { messages: [], busy: false, writing: '', problem: null, unread: false }
+  const empty = {
+    messages: [],
+    busy: false,
+    writing: '',
+    looking: false,
+    problem: null,
+    unread: false,
+  }
 
   let open = profileId()
   const reopen = () => {
@@ -267,12 +293,17 @@ export function createAssistantController(
   }
 
   /** Makes a change in its semester, if it can be made. Another one may be open by now. */
-  const make = (cardId: string, change: AssistantChange, semesterId?: string): ChangeOutcome => {
+  const make = (
+    cardId: string,
+    change: AssistantChange,
+    semesterId?: string,
+    added?: NewCourse,
+  ): ChangeOutcome => {
     const semester = semesterId
       ? session.appStore.getState().data.semesters.find(({ id }) => id === semesterId)
       : semesterNow()
     if (!semester) return { ok: false, problem: 'notFound' }
-    const outcome = applyChange(semester, change, now())
+    const outcome = applyChange(semester, change, now(), added)
     if (!outcome.ok) return outcome
     undos.set(
       cardId,
@@ -286,6 +317,24 @@ export function createAssistantController(
       }),
     )
     return outcome
+  }
+
+  let catalog: Promise<CourseCatalog> | null = null
+  const openCatalog = (): Promise<CourseCatalog> => {
+    catalog ??= options.openCatalog!().catch((error: unknown) => {
+      // Tried again at the next question.
+      catalog = null
+      throw error
+    })
+    return catalog
+  }
+  /** Not being able to look is an answer too: the agent then says so. */
+  const lookUp = async (semester: Semester, wanted: string[]): Promise<CourseLookup> => {
+    try {
+      return await (await openCatalog()).lookup(semester, wanted)
+    } catch {
+      return { facts: { unavailable: true }, numbers: [] }
+    }
   }
 
   /** The agent only recovers when nobody asks it anything, not even to get ready. */
@@ -329,15 +378,39 @@ export function createAssistantController(
     // The question itself is the prompt, not part of what came before it.
     const before = store.getState().messages.slice(0, kind === 'check' ? undefined : -1)
     const afterFile = kind === 'chat' && before.some(({ file }) => file !== undefined)
-    const context = [
-      'SEMESTER',
-      JSON.stringify(
-        assistantView(semester, now(), session.language.getState().language, openCourse),
-      ),
-      'CHAT',
-      before.slice(-MESSAGES_SENT).map(chatLine).join('\n') || '(none)',
-      ...(afterFile ? [CONFIRMS_FILE] : []),
-    ].join('\n')
+    // Nobody asked for the daily check, and a file alone is about homework and exams.
+    const mayLook = !!options.openCatalog && kind !== 'check' && prompt !== FILE_ONLY
+    let looked = mayLook
+      ? [...before.slice(-LOOKED_MESSAGES)]
+          .reverse()
+          .flatMap((message) => message.looked ?? [])
+          .slice(0, LOOKED_MAX)
+      : []
+    let found = looked.length > 0 ? await lookUp(semester, looked) : null
+    let looks = 0
+    const contextNow = () =>
+      [
+        'SEMESTER',
+        JSON.stringify(
+          assistantView(
+            semester,
+            now(),
+            session.language.getState().language,
+            openCourse,
+            mayLook && looks < LOOKUPS_MAX,
+          ),
+        ),
+        ...(found ? ['CATALOG', JSON.stringify(found.facts)] : []),
+        'CHAT',
+        before.slice(-MESSAGES_SENT).map(chatLine).join('\n') || '(none)',
+        ...(afterFile ? [CONFIRMS_FILE] : []),
+      ].join('\n')
+    const isGone = () => {
+      // Another profile or semester is open: the answer is about data that isn't there.
+      catchUp()
+      return chat !== started || semesterNow()?.id !== semester.id
+    }
+    if (isGone()) return false
 
     const showWriting = (text: string) => {
       const writing = replySoFar(text)
@@ -350,15 +423,24 @@ export function createAssistantController(
     let answer: AssistantAnswer | null = null
     for (let attempt = 0; attempt < 2 && !answer; attempt++) {
       const output = await ask(
-        { prompt, context, images },
+        { prompt, context: contextNow(), images },
         // Nobody waits for the daily check.
         kind === 'check' ? undefined : showWriting,
       )
-      // Another profile or semester is open: the answer is about data that isn't there.
-      catchUp()
-      if (chat !== started) return false
-      if (semesterNow()?.id !== semester.id) return false
+      if (isGone()) return false
       answer = readAnswer(output)
+      if (answer && answer.lookup.length > 0 && mayLook && looks < LOOKUPS_MAX) {
+        looks += 1
+        looked = [...new Set([...answer.lookup, ...looked])]
+        store.setState({ writing: '', looking: true })
+        found = await lookUp(semester, looked)
+        if (isGone()) return false
+        store.setState({ looking: false })
+        // The same question again, now with what was found. It isn't a failed attempt.
+        answer = null
+        attempt = -1
+        continue
+      }
       const empty = answer?.reply === '' && answer.changes.length === 0
       if (empty && kind !== 'check') answer = null
     }
@@ -369,28 +451,49 @@ export function createAssistantController(
     let partial = answer.unreadable > 0 || changes.length < answer.changes.length
     // How it would be with all that waits, so that the same thing isn't suggested twice.
     let planned: Semester | null = null
+    const books = found && found.numbers.length > 0 ? await openCatalog() : null
+    if (isGone()) return false
+    /** Only a course that was looked up for this answer: a number alone may be made up. */
+    const newCourse = ({ number, group }: { number: string; group: string }) =>
+      found?.numbers.includes(canonicalCourseNumber(number))
+        ? (books?.newCourse(session.appStore.getState().data, planned ?? semesterNow()!, {
+            number,
+            group,
+          }) ?? undefined)
+        : undefined
     const cards = changes.flatMap((change): ChangeCard[] => {
       const id = newId()
       const doubt = dateDoubt(planned ?? semesterNow()!, change, now())
       const look = doubt ? { doubt } : {}
+      const added = change.type === 'add_course' ? newCourse(change) : undefined
       const waits =
         kind !== 'chat' ||
         change.type === 'delete_homework' ||
         (afterFile && mayBeFromFile(change, prompt, semester.courses, now()))
       const outcome = waits
-        ? applyChange(planned ?? semesterNow()!, change, now())
-        : make(id, change, semester.id)
+        ? applyChange(planned ?? semesterNow()!, change, now(), added)
+        : make(id, change, semester.id, added)
       if (!outcome.ok) {
         if (outcome.problem !== 'nothingToChange') partial = true
         return []
       }
       if (waits && (kind !== 'chat' || afterFile)) planned = outcome.semester
       else if (planned) {
-        const both = applyChange(planned, change, now())
+        const both = applyChange(planned, change, now(), added)
         if (both.ok) planned = both.semester
       }
       const state = waits ? 'waiting' : 'done'
-      return [{ id, change, effect: outcome.effect, state, semesterId: semester.id, ...look }]
+      return [
+        {
+          id,
+          change,
+          effect: outcome.effect,
+          state,
+          semesterId: semester.id,
+          ...look,
+          ...(added ? { added } : {}),
+        },
+      ]
     })
 
     if (!answer.reply && cards.length === 0) {
@@ -406,6 +509,7 @@ export function createAssistantController(
       ...(kind === 'check' ? { check: true } : {}),
       ...(partial && kind !== 'check' ? { partial } : {}),
       ...(cut ? { cut } : {}),
+      ...(looks > 0 ? { looked } : {}),
     })
     if (kind === 'check') set({ unread: true })
     return true
@@ -435,7 +539,7 @@ export function createAssistantController(
       problem = error instanceof AssistantError ? error.problem : 'failed'
     }
     if (chat !== started) return true
-    set({ busy: false, writing: '', problem })
+    set({ busy: false, writing: '', looking: false, problem })
     return true
   }
 
@@ -508,13 +612,17 @@ export function createAssistantController(
         if (card.state !== 'waiting') continue
         if (cardId === undefined ? needsLook(card) : card.id !== cardId) continue
         // What was accepted before it may have changed what it does.
-        const outcome = make(card.id, card.change, card.semesterId)
+        const outcome = make(card.id, card.change, card.semesterId, card.added)
         setCard(
           messageId,
           card.id,
           outcome.ok ? { state: 'done', effect: outcome.effect } : { state: 'impossible' },
         )
       }
+    },
+    note: (text) => {
+      if (catchUp() || !store.getState().on) return
+      add({ from: 'assistant', text })
     },
     skip: (messageId, cardId) => setCard(messageId, cardId, { state: 'skipped' }),
     undo(messageId, cardId) {

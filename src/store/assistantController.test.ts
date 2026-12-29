@@ -1,5 +1,6 @@
 import { semesterSchema } from '@/domain/model'
 import { AssistantError, type AssistantClient } from '@/services/assistant/client'
+import type { CourseCatalog } from '@/services/assistant/courseCatalog'
 import { LockedFileError } from '@/services/assistant/readFile'
 import { forgetOwner } from '@/services/storage/accounts'
 import { STORAGE_KEYS } from '@/services/storage/keys'
@@ -37,6 +38,15 @@ function setup() {
     cut: false,
   }))
   const onTurnOff = vi.fn()
+  const lookup = vi.fn<CourseCatalog['lookup']>(async (_, wanted) => ({
+    facts: { looked_up: wanted },
+    numbers: ['02340123'],
+  }))
+  const newCourse = vi.fn<CourseCatalog['newCourse']>((_, __, { number }) => ({
+    course: { ...semester.courses[0]!, id: 'os', name: 'Systems', number, homework: [] },
+    someStudents: false,
+  }))
+  const openCatalog = vi.fn(async (): Promise<CourseCatalog> => ({ lookup, newCourse }))
   const open = () =>
     createAssistantController({
       session,
@@ -44,6 +54,7 @@ function setup() {
       client: { ask, wake },
       readFile,
       onTurnOff,
+      openCatalog,
       now: () => now,
     })
   const assistant = open()
@@ -55,6 +66,10 @@ function setup() {
     wake,
     readFile,
     onTurnOff,
+    openCatalog,
+    lookup,
+    newCourse,
+    courses: () => session.appStore.getState().data.semesters[0]!.courses.map(({ name }) => name),
     assistant,
     open,
     state: () => assistant.store.getState(),
@@ -593,4 +608,125 @@ describe('two tabs', () => {
     expect(state()).toMatchObject({ on: true, problem: null })
     expect(state().messages).toHaveLength(4)
   })
+})
+
+describe('looking in the course catalog', () => {
+  const wants = (...lookup: string[]) => ({ reply: '', lookup })
+  const addSystems = { type: 'add_course', number: '02340123', group: '' }
+  const contexts = (ask: ReturnType<typeof setup>['ask']) =>
+    ask.mock.calls.map(([{ context }]) => context)
+
+  it('asks the same again with what it found, and shows one answer', async () => {
+    const { assistant, ask, lookup, state } = setup()
+    ask.mockResolvedValueOnce(wants('מערכות הפעלה'))
+    ask.mockResolvedValueOnce({ reply: 'It needs two courses.' })
+    await assistant.send('What does Systems need?')
+
+    expect(ask.mock.calls.map(([{ prompt }]) => prompt)).toEqual([
+      'What does Systems need?',
+      'What does Systems need?',
+    ])
+    expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ id: 's' }), ['מערכות הפעלה'])
+    const [first, second] = contexts(ask)
+    expect(first).toContain('"can_look_up_courses":true')
+    expect(first).not.toContain('CATALOG')
+    expect(second).toContain('CATALOG\n{"looked_up":["מערכות הפעלה"]}')
+    expect(state().messages.map(({ text }) => text)).toEqual([
+      'What does Systems need?',
+      'It needs two courses.',
+    ])
+    expect(state()).toMatchObject({ busy: false, looking: false, problem: null })
+  })
+
+  it('stops looking after two times', async () => {
+    const { assistant, ask, lookup, state } = setup()
+    ask.mockImplementation(async () => wants(`course ${ask.mock.calls.length}`))
+    await assistant.send('Hi')
+    expect(lookup).toHaveBeenCalledTimes(2)
+    expect(contexts(ask)[2]).not.toContain('can_look_up_courses')
+    expect(state().problem).toBe('failed')
+    // Two that looked, and two attempts at an answer.
+    expect(ask).toHaveBeenCalledTimes(4)
+  })
+
+  it('still knows the course in the next message, and adds it with undo', async () => {
+    const { assistant, ask, courses, lastMessage } = setup()
+    ask.mockResolvedValueOnce(wants('Systems')).mockResolvedValueOnce({ reply: 'Here it is.' })
+    await assistant.send('Tell me about Systems')
+    ask.mockResolvedValueOnce({ reply: 'Added.', changes: [addSystems] })
+    await assistant.send('Add it')
+    expect(ask).toHaveBeenCalledTimes(3)
+    expect(contexts(ask)[2]).toContain('CATALOG')
+    expect(courses()).toEqual(['Algorithms', 'Systems'])
+    assistant.undo(lastMessage().id)
+    expect(courses()).toEqual(['Algorithms'])
+  })
+
+  it('adds no course that wasn’t looked up', async () => {
+    const { assistant, ask, courses, newCourse, lastMessage } = setup()
+    ask.mockResolvedValue({ reply: 'Added.', changes: [addSystems] })
+    await assistant.send('Add Systems')
+    expect(lastMessage()).toMatchObject({ partial: true })
+    ask.mockResolvedValueOnce(wants('x')).mockResolvedValueOnce({
+      reply: 'Added.',
+      changes: [{ ...addSystems, number: '09999999' }],
+    })
+    await assistant.send('Add another')
+    expect(newCourse).not.toHaveBeenCalled()
+    expect(courses()).toEqual(['Algorithms'])
+  })
+
+  it('waits for the student after a file, and adds it after a reload too', async () => {
+    const { assistant, ask, courses, lastMessage, open } = setup()
+    ask.mockResolvedValueOnce(wants('Systems'))
+    ask.mockResolvedValueOnce({ reply: 'Is this it?', changes: [addSystems] })
+    await assistant.send('Add this course', new File([], 'a.pdf'))
+    expect(lastMessage().cards![0]!.state).toBe('waiting')
+    expect(courses()).toEqual(['Algorithms'])
+
+    const again = open()
+    again.accept(again.store.getState().messages.at(-1)!.id)
+    expect(courses()).toEqual(['Algorithms', 'Systems'])
+  })
+
+  it('answers without the catalog when it can’t be loaded', async () => {
+    const { assistant, ask, openCatalog, state } = setup()
+    openCatalog.mockRejectedValueOnce(new Error('offline'))
+    ask.mockResolvedValueOnce(wants('x')).mockResolvedValueOnce({ reply: 'I can’t read it now.' })
+    await assistant.send('Hi')
+    expect(contexts(ask)[1]).toContain('CATALOG\n{"unavailable":true}')
+    expect(state().problem).toBeNull()
+  })
+
+  it('drops the answer when the chat is cleared while it looks', async () => {
+    const { assistant, ask, lookup, state } = setup()
+    ask.mockResolvedValue(wants('x'))
+    lookup.mockImplementation(async () => {
+      assistant.clear()
+      return { facts: {}, numbers: [] }
+    })
+    await assistant.send('Hi')
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(state()).toMatchObject({ messages: [], looking: false })
+  })
+
+  it('offers it neither to the daily check nor to a file alone', async () => {
+    const { assistant, ask } = setup()
+    ask.mockResolvedValue({ reply: 'Hello' })
+    await assistant.dailyCheck()
+    await assistant.send('', new File([], 'a.pdf'))
+    for (const context of contexts(ask)) expect(context).not.toContain('can_look_up_courses')
+  })
+})
+
+it('notes what Tollab did itself, and tells the agent nothing of a file', async () => {
+  const { assistant, ask, state } = setup()
+  assistant.note('From Moodle: added 3')
+  ask.mockResolvedValue({ reply: 'Hello', changes: [add] })
+  await assistant.send('HW 2 is due Sunday')
+  expect(ask.mock.calls[0]![0].context).toContain('You: From Moodle: added 3')
+  expect(state().messages.at(-1)!.cards![0]!.state).toBe('done')
+  assistant.turnOff()
+  assistant.note('late')
+  expect(state().messages).toEqual([])
 })

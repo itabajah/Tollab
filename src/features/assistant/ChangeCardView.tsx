@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import type { ChangeEffect, StudyShift } from '@/domain/assistant'
+import type { ChangeEffect, ClassTime, StudyShift } from '@/domain/assistant'
+import { classLabel } from '@/domain/classType'
 import { Button } from '@/components/ui/Button'
 import { CheckIcon } from '@/components/ui/icons'
 import { useAssistant } from '@/hooks/assistantContext'
@@ -28,6 +29,12 @@ function titleKey(effect: ChangeEffect): TitleKey {
       return 'rules'
     case 'minExam':
       return 'minExam'
+    case 'classTime':
+      return 'classTime'
+    case 'recordings':
+      return effect.watched ? 'watched' : 'unwatched'
+    case 'course':
+      return 'course'
   }
 }
 
@@ -43,8 +50,12 @@ function placeHref(effect: ChangeEffect): string | null {
       const kind = effect.kind === 'homework' ? 'homework' : 'midterm'
       return courseHref(courseId, itemId ? { kind, id: itemId } : undefined)
     }
+    case 'recordings':
+      return effect.courseId ? courseHref(effect.courseId, { kind: 'recordings' }) : null
     case 'homeworkRules':
     case 'minExam':
+    case 'classTime':
+    case 'course':
       return effect.courseId ? courseHref(effect.courseId) : null
     default:
       return routeHref({ screen: 'exams' })
@@ -106,6 +117,52 @@ function Before({ was }: { was: Extract<ChangeEffect, { kind: 'homework' }>['was
         ),
       })}
     </span>
+  )
+}
+
+const classWhen = ({ day, start, end }: ClassTime) =>
+  t.dates.weekdayTime(day, t.dates.range(start, end))
+
+/** More recordings than this are counted: the names of a whole list say little. */
+const NAMES_MAX = 3
+
+function CourseDetail({ effect }: { effect: Extract<ChangeEffect, { kind: 'course' }> }) {
+  const { course, number, classes, moedA, moedB, someStudents } = effect
+  return (
+    <>
+      <bdi>{course}</bdi>
+      {number ? (
+        <>
+          {t.common.comma}
+          <bdi>{number}</bdi>
+        </>
+      ) : null}
+      {classes.map((slot, i) => (
+        <span key={i} className="block">
+          {classWhen(slot)}
+          {classLabel(slot) ? (
+            <>
+              {t.common.comma}
+              <bdi>{classLabel(slot)}</bdi>
+            </>
+          ) : null}
+        </span>
+      ))}
+      {classes.length === 0 ? <span className="block">{t.assistant.noClasses}</span> : null}
+      {(['A', 'B'] as const).map((moed) => {
+        const date = moed === 'A' ? moedA : moedB
+        return date ? (
+          <span key={moed} className="block">
+            {t.exam.moed(moed)}
+            {': '}
+            {formatDay(date)}
+          </span>
+        ) : null
+      })}
+      {someStudents ? (
+        <span className="block font-medium text-warning-text">{t.courses.someStudents}</span>
+      ) : null}
+    </>
   )
 }
 
@@ -192,6 +249,43 @@ function Detail({ effect }: { effect: ChangeEffect }): ReactNode {
           <Shift shift={effect.shift} />
         </>
       )
+    case 'classTime': {
+      const label = classLabel(effect.class)
+      return (
+        <>
+          <bdi>{effect.course}</bdi>
+          {label ? (
+            <>
+              {t.common.comma}
+              <bdi>{label}</bdi>
+            </>
+          ) : null}
+          <span className="block">{classWhen(effect.class)}</span>
+          <span className="block">
+            {fill(t.assistant.insteadOf, { before: classWhen(effect.before) })}
+          </span>
+        </>
+      )
+    }
+    case 'recordings': {
+      const { names, course } = effect
+      const shown = names.length <= NAMES_MAX ? names : []
+      return (
+        <>
+          <bdi>{course}</bdi>
+          {shown.map((name, i) => (
+            <span key={i} className="block">
+              <bdi>{name}</bdi>
+            </span>
+          ))}
+          {shown.length === 0 ? (
+            <span className="block">{t.today.recordings(names.length)}</span>
+          ) : null}
+        </>
+      )
+    }
+    case 'course':
+      return <CourseDetail effect={effect} />
   }
 }
 

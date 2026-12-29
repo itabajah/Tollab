@@ -5,6 +5,7 @@ import { withExamDates } from './course'
 import { groupNamed, guessGroup, homeworkOf, namesGroup, saveGroup } from './homeworkGroups'
 import { isOverdue, sortHomework } from './homework'
 import { examNodeId, midtermNodeId, newId } from './ids'
+import { isSameCourse } from './courseIdentity'
 import {
   clampText,
   hhmmSchema,
@@ -16,9 +17,13 @@ import {
   type Course,
   type Homework,
   type Midterm,
+  type ScheduleSlot,
   type Semester,
 } from './model'
+import { tabLabel } from './recordings'
+import { semesterTerm } from './semester'
 import { semesterStudy } from './studyPlan'
+import { technionCalendar } from './technionCalendar'
 import { parseQuickAdd } from './quickAdd'
 import { addDays, formatClock, formatYmd, parseYmd } from '@/lib/dates'
 
@@ -112,6 +117,27 @@ export const assistantChangeSchema = z.discriminatedUnion('type', [
     weekday: z.number().int().min(0).max(6),
     hours: halfHours(24),
   }),
+  z.object({
+    type: z.literal('class_time'),
+    course: z.string(),
+    class: z.string(),
+    day: z.enum(DAY_NAMES).optional(),
+    start: hhmmSchema.optional(),
+    /** Without it the class stays as long as it was. */
+    end: hhmmSchema.optional(),
+  }),
+  z.object({
+    type: z.literal('watch_recordings'),
+    recordings: z.array(z.string()).min(1).max(200),
+    watched: z.boolean().default(true),
+  }),
+  z.object({
+    type: z.literal('add_course'),
+    /** Of a course that was looked up in the catalog. */
+    number: z.union([z.string(), z.number().transform(String)]),
+    /** The registration group whose classes it gets; none when it isn't known. */
+    group: z.union([z.string(), z.number().transform(String)]).default(''),
+  }),
 ])
 export type AssistantChange = z.infer<typeof assistantChangeSchema>
 
@@ -122,6 +148,8 @@ export interface AssistantAnswer {
   unreadable: number
   /** Next messages the student can send with one tap. */
   choices: string[]
+  /** Courses it wants to see in the Technion catalog before it answers. */
+  lookup: string[]
 }
 
 const REPLY_MAX = 2000
@@ -129,11 +157,14 @@ const REPLY_MAX = 2000
 const CHANGES_MAX = 40
 const CHOICES_MAX = 3
 const CHOICE_LENGTH_MAX = 80
+const LOOKUP_MAX = 5
+const LOOKUP_LENGTH_MAX = 100
 
 const answerSchema = z.object({
   reply: z.string().default(''),
   changes: z.array(z.unknown()).default([]),
   choices: z.array(z.string()).default([]).catch([]),
+  lookup: z.array(z.string()).default([]).catch([]),
 })
 
 /** The JSON object in a text: models like to put a code fence or a word around it. */
@@ -195,6 +226,8 @@ export function mayBeFromFile(
   courses: readonly Course[],
   now: Date,
 ): boolean {
+  // Neither has a date the student could have written, and both change the timetable.
+  if (change.type === 'class_time' || change.type === 'add_course') return true
   if (!isFromFile(change) && change.type !== 'day_off') return false
   const [date, time] =
     'due_date' in change
@@ -211,7 +244,7 @@ export function mayBeFromFile(
 export function readAnswer(output: unknown): AssistantAnswer | null {
   const parsed = answerSchema.safeParse(typeof output === 'string' ? jsonIn(output) : output)
   if (!parsed.success) return null
-  const { reply, changes, choices } = parsed.data
+  const { reply, changes, choices, lookup } = parsed.data
   const read = changes
     .slice(0, CHANGES_MAX)
     .map((item) => assistantChangeSchema.safeParse(withoutNulls(item)))
@@ -223,6 +256,10 @@ export function readAnswer(output: unknown): AssistantAnswer | null {
       .map((choice) => clampText(choice.trim(), CHOICE_LENGTH_MAX))
       .filter(Boolean)
       .slice(0, CHOICES_MAX),
+    lookup: lookup
+      .map((course) => course.trim().slice(0, LOOKUP_LENGTH_MAX))
+      .filter(Boolean)
+      .slice(0, LOOKUP_MAX),
   }
 }
 
@@ -233,6 +270,10 @@ export function readAnswer(output: unknown): AssistantAnswer | null {
 const DAYS_AHEAD = 14
 /** Finished homework is only sent to recognise it by name. */
 const DONE_MAX = 15
+/** Of the whole semester: a long playlist has hundreds, and too long a question is refused. */
+const RECORDINGS_MAX = 320
+const RECORDINGS_OF_COURSE_MAX = 80
+const RECORDING_NAME_MAX = 80
 
 /** Models get weekdays wrong when they work them out themselves. */
 function weekdayOf(ymd: string): string | undefined {
@@ -251,9 +292,35 @@ function compact<T extends Record<string, unknown>>(value: T): Partial<T> {
 
 const sum = (numbers: readonly number[]) => numbers.reduce((total, n) => total + n, 0)
 
+/** Links stay out, also one that was typed as a name. */
+const recordingName = (name: string) =>
+  clampText(name.replace(/\bhttps?:\/\/\S+/gi, '').trim(), RECORDING_NAME_MAX)
+
+/** The recordings of a course by name. The ones still to watch matter most. */
+function recordingsView({ recordings }: Course, max: number) {
+  const all = recordings.tabs.flatMap((tab) =>
+    tab.items.map((item) => ({ item, tab: tabLabel(tab) })),
+  )
+  const watched = all.filter(({ item }) => item.watched).length
+  const extra = Math.max(0, all.length - max)
+  let skip = Math.min(extra, watched)
+  const shown = all.filter(({ item }) => !(item.watched && skip-- > 0)).slice(0, max)
+  return {
+    recordings: shown.map(({ item, tab }) =>
+      compact({
+        id: item.id,
+        name: recordingName(item.name),
+        list: tab,
+        watched: item.watched || undefined,
+      }),
+    ),
+    recordings_not_shown: extra || undefined,
+  }
+}
+
 /**
- * The semester as the assistant sees it. Grades, marks, notes, links and
- * recordings are left out on purpose: the screen promises it.
+ * The semester as the assistant sees it. Grades, marks, notes and links are left
+ * out on purpose: the screen promises it.
  */
 export function assistantView(
   semester: Semester,
@@ -261,10 +328,20 @@ export function assistantView(
   language: string,
   /** The course whose page is open. */
   openCourse?: string,
+  /** Whether courses can be looked up in the catalog. An agent that isn't told never asks. */
+  canLookUp = false,
 ) {
   const today = formatYmd(now)
   const study = semesterStudy(semester, today)
   const { plan } = study
+  const calendar = technionCalendar(semesterTerm(semester), today)
+  const recorded = semester.courses.filter(({ recordings }) =>
+    recordings.tabs.some(({ items }) => items.length > 0),
+  ).length
+  const recordingsEach = Math.min(
+    RECORDINGS_OF_COURSE_MAX,
+    Math.floor(RECORDINGS_MAX / Math.max(1, recorded)),
+  )
   const missing = new Map(study.shortfalls.map(({ examId, hours }) => [examId, hours]))
   const studied = (examId: string) =>
     sum(plan.sessions.filter((s) => s.done && s.examId === examId).map((s) => s.hours))
@@ -277,21 +354,28 @@ export function assistantView(
       return `${DAY_NAMES[day.getDay()]} ${formatYmd(day)}`
     }),
     ...(semester.courses.some(({ id }) => id === openCourse) ? { open_course: openCourse } : {}),
+    ...(canLookUp ? { can_look_up_courses: true } : {}),
     semester: compact({
       name: semester.name,
       first_class_day: semester.startDate,
       last_class_day: semester.endDate,
       days_without_classes: semester.daysOff.filter((day) => day >= today),
     }),
+    ...(calendar ? { technion_calendar: calendar } : {}),
     courses: semester.courses.map((course) =>
       compact({
         id: course.id,
         name: course.name,
         classes: course.schedule.map((slot) =>
-          [DAY_NAMES[slot.day], `${slot.start}-${slot.end}`, slot.type, slot.room]
-            .filter((part) => part && part !== 'other')
-            .join(' '),
+          compact({
+            id: slot.id,
+            day: DAY_NAMES[slot.day],
+            time: `${slot.start}-${slot.end}`,
+            type: slot.type === 'other' ? slot.title : slot.type,
+            room: slot.room,
+          }),
         ),
+        ...recordingsView(course, recordingsEach),
         homework: [
           ...sortHomework(
             course.homework.filter((item) => !item.completed),
@@ -407,6 +491,28 @@ export type ChangeEffect =
   | { kind: 'dayOff'; date: string; off: boolean; shift: StudyShift }
   | { kind: 'examHours'; exam: string; label: string; hours: number; shift: StudyShift }
   | { kind: 'weekdayHours'; weekday: number; hours: number; shift: StudyShift }
+  | ({ kind: 'classTime'; course: string; class: ClassTime; before: ClassTime } & InCourse)
+  | ({ kind: 'recordings'; course: string; names: string[]; watched: boolean } & InCourse)
+  | ({
+      kind: 'course'
+      course: string
+      number: string
+      classes: ClassTime[]
+      moedA: string
+      moedB: string
+      /** An exam date in the catalog is only for some of the students. */
+      someStudents: boolean
+    } & InCourse)
+
+export type ClassTime = Pick<ScheduleSlot, 'day' | 'start' | 'end' | 'type' | 'title' | 'number'>
+
+/** A course as the catalog has it, ready to be added to the semester. */
+export interface NewCourse {
+  course: Course
+  /** The Technion's dates, when the semester had none. */
+  dates?: Pick<Semester, 'startDate' | 'endDate' | 'daysOff'>
+  someStudents: boolean
+}
 
 export type ChangeProblem = 'notFound' | 'nothingToChange' | 'impossible'
 export type ChangeOutcome =
@@ -548,11 +654,41 @@ function replacedDate(old: [string, string], next: [string, string]): Replaced {
 }
 const wasOf = (was: Replaced) => (Object.keys(was).length > 0 ? { was } : {})
 
+const classTime = ({ day, start, end, type, title, number }: ScheduleSlot): ClassTime => ({
+  day,
+  start,
+  end,
+  type,
+  title,
+  number,
+})
+
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
+
+/** The class at its new time, as long as before unless its end is given. Null when it can't be. */
+function movedClass(
+  slot: ScheduleSlot,
+  { day, start = slot.start, end }: Extract<AssistantChange, { type: 'class_time' }>,
+): ScheduleSlot | null {
+  const until = end ? minutes(end) : minutes(slot.end) + (minutes(start) - minutes(slot.start))
+  // A class that already runs past midnight may go on doing so.
+  const overnight = slot.end < slot.start
+  if (until < 0 || until >= 24 * 60 || (until <= minutes(start) && !overnight)) return null
+  const clock = [Math.floor(until / 60), until % 60].map((n) => String(n).padStart(2, '0'))
+  return { ...slot, day: day ? DAY_NAMES.indexOf(day) : slot.day, start, end: clock.join(':') }
+}
+
 /**
  * The semester with one change made. Nothing is guessed: an id that isn't in the
  * semester, or a change that leaves it as it was, is refused.
  */
-export function applyChange(semester: Semester, change: AssistantChange, now: Date): ChangeOutcome {
+export function applyChange(
+  semester: Semester,
+  change: AssistantChange,
+  now: Date,
+  /** For `add_course`: the course, read from the catalog. */
+  added?: NewCourse | null,
+): ChangeOutcome {
   const today = formatYmd(now)
   const { studyPlan } = semester
   const withPlan = (patch: Partial<typeof studyPlan>): Semester => ({
@@ -739,6 +875,86 @@ export function applyChange(semester: Semester, change: AssistantChange, now: Da
       })
       const shift = studyShift(semester, next, today)
       return { ok: true, semester: next, effect: { kind: 'weekdayHours', weekday, hours, shift } }
+    }
+    case 'class_time': {
+      const course = semester.courses.find(({ id }) => id === change.course)
+      const slot = course?.schedule.find(({ id }) => id === change.class)
+      if (!course || !slot) return failed('notFound')
+      const next = movedClass(slot, change)
+      if (!next) return failed('impossible')
+      if ((['day', 'start', 'end'] as const).every((field) => next[field] === slot[field]))
+        return failed('nothingToChange')
+      return {
+        ok: true,
+        semester: withCourse(semester, {
+          ...course,
+          schedule: course.schedule.map((item) => (item === slot ? next : item)),
+        }),
+        effect: {
+          kind: 'classTime',
+          course: course.name,
+          courseId: course.id,
+          class: classTime(next),
+          before: classTime(slot),
+        },
+      }
+    }
+    case 'watch_recordings': {
+      const { watched } = change
+      const wanted = new Set(change.recordings)
+      const isWanted = ({ id }: { id: string }) => wanted.has(id)
+      const course = semester.courses.find(({ recordings }) =>
+        recordings.tabs.some(({ items }) => items.some(isWanted)),
+      )
+      if (!course) return failed('notFound')
+      const items = course.recordings.tabs.flatMap((tab) => tab.items).filter(isWanted)
+      // One that isn't there, or is another course's, would be missing on the card.
+      if (items.length < wanted.size) return failed('notFound')
+      const changed = items.filter((item) => item.watched !== watched)
+      if (changed.length === 0) return failed('nothingToChange')
+      return {
+        ok: true,
+        semester: withCourse(semester, {
+          ...course,
+          recordings: {
+            tabs: course.recordings.tabs.map((tab) => ({
+              ...tab,
+              items: tab.items.map((item) => (isWanted(item) ? { ...item, watched } : item)),
+            })),
+          },
+        }),
+        effect: {
+          kind: 'recordings',
+          course: course.name,
+          courseId: course.id,
+          names: changed.map(({ name }) => name),
+          watched,
+        },
+      }
+    }
+    case 'add_course': {
+      if (!added) return failed('notFound')
+      const { course, dates, someStudents } = added
+      if (semester.courses.some((item) => item.id === course.id || isSameCourse(item, course)))
+        return failed('nothingToChange')
+      return {
+        ok: true,
+        semester: {
+          ...semester,
+          ...(dates && !semester.startDate && !semester.endDate ? dates : {}),
+          courses: [...semester.courses, course],
+        },
+        effect: {
+          kind: 'course',
+          course: course.name,
+          courseId: course.id,
+          number: course.number,
+          classes: course.schedule.map(classTime),
+          moedA: course.exams.moedA,
+          moedB: course.exams.moedB,
+          someStudents,
+        },
+      }
     }
   }
 }
